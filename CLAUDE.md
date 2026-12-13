@@ -1,0 +1,49 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Tolmach is an offline, real-time speech-to-speech translator (Rust workspace, prototype). A daemon (`tolmachd`) captures audio, runs ASR → MT → TTS (or one direct S2S engine) and plays the result into an output; on Linux it creates PipeWire virtual devices (`tolmach_mic`, `tolmach_call`) that call apps can use. README.md has the full design notes and a "What is real and what is stubbed" table — check it before assuming an engine has been run on real weights.
+
+## Commands
+
+```sh
+cargo build --release                        # full build (first build compiles llama.cpp and CTranslate2: slow)
+cargo build -p tolmachd --no-default-features   # stubs + WAV only: fast, no C++/PipeWire deps
+cargo test --workspace                       # all tests that need no models or audio hardware
+cargo test -p tolmach-core pipeline          # one crate / filter by test name
+cargo run -p tolmachd -- dry-run             # synthetic input -> stub engines -> dry-run-output.wav
+cargo run -p tolmachd -- dry-run --s2s       # same through the direct S2S path
+cargo run -p tolmachd -- check -c <config>   # validate a config and show what would run
+```
+
+Other `tolmachd` subcommands: `init`, `run`, `stop`, `status`, `devices`, `engines`, `translate`, `bench` (per-stage latency on this machine).
+
+Real-model tests are `#[ignore]` and gated on env vars pointing at model dirs (models fetched by `scripts/download-models.sh` into `~/.local/share/tolmach/models`, catalogue in `docs/models.md`):
+
+```sh
+TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama -- --ignored
+TOLMACH_TEST_CT2=$M/quickmt-en-ru cargo test -p tolmach-ct2 -- --ignored --nocapture
+TOLMACH_TEST_ONLINE_ASR=<dir> TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru cargo test -p tolmach-sherpa online -- --ignored --nocapture
+TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa real_piper -- --ignored --nocapture
+```
+
+## Build notes
+
+- System deps (Debian/Ubuntu): `build-essential cmake clang libclang-dev pkg-config libpipewire-0.3-dev libspa-0.2-dev libasound2-dev`; `espeak-ng` at run time for Piper voices (run as a child process, never linked — it is GPL).
+- `tolmach-sherpa` downloads prebuilt sherpa-onnx + ONNX Runtime during the build. Offline: set `SHERPA_ONNX_LIB_DIR` to a dir containing `libsherpa-onnx-c-api.so` and `libonnxruntime.so`. With the shared `sherpa` feature, `apps/tolmachd/build.rs` adds an `$ORIGIN` rpath so the binary finds those libs beside itself.
+- `tolmachd` features: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire` (default); `sherpa-static`, `cuda`, `vulkan` opt-in.
+
+## Architecture
+
+- **`tolmach-core`** holds everything platform- and runtime-independent: engine traits (`AsrEngine`/`AsrStream`, `Translator`/`TranslatorSession`, `TtsEngine`/`TtsSession`, `S2sEngine`/`S2sStream` in `engine.rs`), audio endpoint traits + resampler, energy VAD, the session pipeline, TOML config, events, the control protocol, stub engines and test signals. It must not depend on any OS audio API or ML runtime.
+- **Engines are picked by `kind` in config via `Registry`** (`registry.rs`, `role + kind` → factory). Each engine crate exposes `pub fn register(&mut Registry)`; `apps/tolmachd/src/main.rs` calls them behind cargo features. Adding an engine = new crate (or module) implementing the traits + a `register` call there. This is the intended open-core seam (a closed crate can register more kinds).
+- **Engines are `Send + Sync`, loaded once into an `EngineSet`** and shared by all sessions; each session opens its own per-stream state (llama context, recognizer state, etc.) through the `*Stream`/`*Session` traits.
+- **Pipeline** (`pipeline.rs`, `spawn_session`): each stage (capture, asr, mt, tts or s2s, playback) is its own named thread connected by bounded crossbeam channels, plus a supervisor thread. Stages emit partial results and per-stage latency (`asr_finalize`, `mt`, `tts_first_audio`, `end_to_end`) as `Event`s. Audio real-time callbacks in `tolmach-audio` talk to the pipeline via lock-free ring buffers — never block in them.
+- **Daemon + thin GUI**: `tolmach-gui` (eframe/egui) only edits the TOML config and talks to the daemon over a Unix socket (`$XDG_RUNTIME_DIR/tolmach.sock`, JSON lines, `tolmach_core::control`); it launches `tolmachd` found next to its own executable. Keep audio/model logic out of the GUI.
+- **Virtual devices** are native PipeWire streams (`media.class = Audio/Source` / `Audio/Sink`) in `tolmach-audio/src/pipewire_virtual.rs`, not PulseAudio null-sink modules.
+- Endpoint kinds in config: `default`, `device`, `virtual_mic`, `virtual_speaker`, `wav_file`, `synthetic`, `null`. Example configs: `config/tolmach.example.toml` (stubs), `config/models.example.toml` (real models), `config/dry-run.toml`.
+- `tolmach-cloud` is protocol/config only — no transport yet.
+
+## Conventions
+
+- Only suggest models whose license allows commercial use (see `docs/models.md`); licensing of the project itself is undecided (open core planned), so don't add license headers/fields.
