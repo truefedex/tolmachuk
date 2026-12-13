@@ -1,0 +1,151 @@
+//! # tolmach-audio
+//!
+//! Turns [`Endpoint`]s from the config into [`AudioInput`]/[`AudioOutput`]
+//! objects the pipeline can use.
+//!
+//! | endpoint          | Linux                          | Windows / macOS (planned)                    |
+//! |-------------------|--------------------------------|----------------------------------------------|
+//! | `default`, `device` | cpal (ALSA / PipeWire-ALSA)  | cpal (WASAPI / CoreAudio)                    |
+//! | `virtual_mic`     | PipeWire stream, class Audio/Source | needs a virtual audio driver (bundled VB-Cable-like driver / AudioServerPlugIn) |
+//! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | same driver, or WASAPI loopback capture of the call app |
+//! | `wav_file`, `synthetic`, `null` | everywhere          | everywhere                                    |
+
+use anyhow::bail;
+use tolmach_core::audio::{AudioInput, AudioOutput};
+use tolmach_core::config::{Endpoint, GeneralConfig};
+use tolmach_core::testing::{speech_like_signal, MemoryInput};
+
+mod file;
+mod null;
+mod ring;
+
+#[cfg(feature = "cpal")]
+mod device;
+#[cfg(all(feature = "pipewire", target_os = "linux"))]
+mod pipewire_virtual;
+
+pub use file::{WavInput, WavOutput};
+pub use null::{NullInput, NullOutput};
+
+#[derive(Debug, Clone)]
+pub struct DeviceInfo {
+    pub name: String,
+    pub is_input: bool,
+    pub is_output: bool,
+    pub is_default: bool,
+}
+
+/// Which optional backends this build contains (for `tolmachd devices` / GUI).
+pub fn backends() -> Vec<&'static str> {
+    let mut v = vec!["wav_file", "synthetic", "null"];
+    if cfg!(feature = "cpal") {
+        v.push("cpal (default/device)");
+    }
+    if cfg!(all(feature = "pipewire", target_os = "linux")) {
+        v.push("pipewire (virtual_mic/virtual_speaker)");
+    }
+    v
+}
+
+pub fn list_devices() -> tolmach_core::Result<Vec<DeviceInfo>> {
+    #[cfg(feature = "cpal")]
+    {
+        device::list()
+    }
+    #[cfg(not(feature = "cpal"))]
+    {
+        Ok(Vec::new())
+    }
+}
+
+pub fn open_input(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Result<Box<dyn AudioInput>> {
+    let rate = general.device_sample_rate;
+    Ok(match ep {
+        Endpoint::WavFile { path, realtime } => Box::new(WavInput::open(path, *realtime)?),
+        Endpoint::Synthetic { utterances, realtime } => Box::new(MemoryInput::new(
+            16_000,
+            speech_like_signal(16_000, *utterances),
+            *realtime,
+            format!("synthetic ({utterances} utterances)"),
+        )),
+        Endpoint::Null => Box::new(NullInput::new(rate)),
+        Endpoint::Default | Endpoint::Device { .. } => open_device_input(ep, rate)?,
+        Endpoint::VirtualSpeaker { name, description } => {
+            open_virtual_speaker(name, description.as_deref(), rate)?
+        }
+        Endpoint::VirtualMic { .. } => bail!("virtual_mic is an output endpoint"),
+    })
+}
+
+pub fn open_output(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+    let rate = general.device_sample_rate;
+    Ok(match ep {
+        Endpoint::WavFile { path, .. } => Box::new(WavOutput::create(path, rate)?),
+        Endpoint::Null => Box::new(NullOutput::new(rate)),
+        Endpoint::Default | Endpoint::Device { .. } => open_device_output(ep, rate)?,
+        Endpoint::VirtualMic { name, description } => open_virtual_mic(name, description.as_deref(), rate)?,
+        Endpoint::VirtualSpeaker { .. } | Endpoint::Synthetic { .. } => {
+            bail!("{} is an input endpoint", ep.kind_str())
+        }
+    })
+}
+
+#[allow(unused_variables)]
+fn open_device_input(ep: &Endpoint, rate: u32) -> tolmach_core::Result<Box<dyn AudioInput>> {
+    #[cfg(feature = "cpal")]
+    {
+        return device::open_input(device_name(ep), rate);
+    }
+    #[allow(unreachable_code)]
+    {
+        bail!("this build has no physical device support (enable the `cpal` feature)")
+    }
+}
+
+#[allow(unused_variables)]
+fn open_device_output(ep: &Endpoint, rate: u32) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+    #[cfg(feature = "cpal")]
+    {
+        return device::open_output(device_name(ep), rate);
+    }
+    #[allow(unreachable_code)]
+    {
+        bail!("this build has no physical device support (enable the `cpal` feature)")
+    }
+}
+
+#[cfg(feature = "cpal")]
+fn device_name(ep: &Endpoint) -> Option<&str> {
+    match ep {
+        Endpoint::Device { name } => Some(name.as_str()),
+        _ => None,
+    }
+}
+
+#[allow(unused_variables)]
+fn open_virtual_mic(name: &str, description: Option<&str>, rate: u32) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    {
+        return pipewire_virtual::open_virtual_mic(name, description, rate);
+    }
+    #[allow(unreachable_code)]
+    {
+        bail!("virtual devices are not available in this build/OS (Linux needs the `pipewire` feature)")
+    }
+}
+
+#[allow(unused_variables)]
+fn open_virtual_speaker(
+    name: &str,
+    description: Option<&str>,
+    rate: u32,
+) -> tolmach_core::Result<Box<dyn AudioInput>> {
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    {
+        return pipewire_virtual::open_virtual_speaker(name, description, rate);
+    }
+    #[allow(unreachable_code)]
+    {
+        bail!("virtual devices are not available in this build/OS (Linux needs the `pipewire` feature)")
+    }
+}

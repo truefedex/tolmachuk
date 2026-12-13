@@ -1,0 +1,29 @@
+[package]
+name = "tolmachd"
+description = "Tolmach daemon and CLI: runs translation sessions, virtual devices and the control socket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["llama", "cpal", "pipewire"]
+llama = ["dep:tolmach-llama"]
+cpal = ["tolmach-audio/cpal"]
+pipewire = ["tolmach-audio/pipewire"]
+cuda = ["llama", "tolmach-llama/cuda"]
+vulkan = ["llama", "tolmach-llama/vulkan"]
+
+[dependencies]
+tolmach-core.workspace = true
+tolmach-audio.workspace = true
+tolmach-cloud.workspace = true
+tolmach-llama = { workspace = true, optional = true }
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+ctrlc = "3"

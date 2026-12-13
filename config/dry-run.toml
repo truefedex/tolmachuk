@@ -1,0 +1,30 @@
+# Self-contained dry run: synthetic speech-like input -> stub engines -> WAV file.
+#   cargo run -p tolmachd -- run --config config/dry-run.toml
+# (or simply `tolmachd dry-run`, which uses the same setup built in code).
+
+[general]
+log_level = "info"
+
+[engines.asr]
+role = "asr"
+kind = "stub"
+script = ["Добрий вечір.", "Це тестовий прогін конвеєра.", "До побачення!"]
+
+[engines.mt]
+role = "mt"
+kind = "stub"
+
+[engines.tts]
+role = "tts"
+kind = "stub"
+sample_rate = 22050
+
+[[sessions]]
+name = "dry-run"
+source_lang = "uk"
+target_lang = "en"
+input = { kind = "synthetic", utterances = 3 }
+output = { kind = "wav_file", path = "dry-run-output.wav" }
+asr = "asr"
+mt = "mt"
+tts = "tts"

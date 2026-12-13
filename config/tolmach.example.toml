@@ -1,0 +1,85 @@
+# Tolmach example configuration.
+# Copy to ~/.config/tolmach/config.toml (or let the settings GUI create it).
+#
+# Two sessions model a typical call:
+#   * "me-to-them":  your real microphone (uk) -> translated voice (en) on a
+#                    virtual microphone "Tolmach Mic" that you select in Zoom/Meet/Discord.
+#   * "them-to-me":  the call app plays into a virtual speaker "Tolmach Call Audio";
+#                    Tolmach translates it (en -> uk) and plays it on your headphones.
+#
+# Out of the box every engine is a stub (deterministic fake text and beeps), so the
+# whole audio path can be tested without downloading models.
+
+[general]
+log_level = "info"
+device_sample_rate = 48000
+# control_socket = "/run/user/1000/tolmach.sock"   # default: $XDG_RUNTIME_DIR/tolmach.sock
+
+# ------------------------------------------------------------------ engines --
+# Engines are loaded once and shared by all sessions that reference them.
+# Only engines referenced by an enabled session are loaded.
+
+[engines.asr_stub]
+role = "asr"
+kind = "stub"
+# Fake transcripts are taken from this list in turn, one per utterance.
+script = ["Привіт, мене звати Федір.", "Як справи?", "Давайте почнемо зустріч."]
+
+[engines.mt_stub]
+role = "mt"
+kind = "stub"
+
+[engines.tts_stub]
+role = "tts"
+kind = "stub"
+sample_rate = 22050
+
+# Local LLM translation through llama.cpp (build with the default `llama` feature).
+# Any instruction-tuned GGUF works; dedicated MT models (Hy-MT, TranslateGemma,
+# Seed-X ...) give the best quality/speed. Not used by the sessions below until
+# you change `mt = "mt_llama"`.
+[engines.mt_llama]
+role = "mt"
+kind = "llama"
+model = "~/models/translator.gguf"
+threads = 4
+context_size = 2048
+max_tokens = 256
+gpu_layers = 0
+# "chat" = use the model's own chat template; "raw" = use `prompt` verbatim.
+prompt_mode = "chat"
+system_prompt = "You are a professional simultaneous interpreter. Translate the user's message from {source} to {target}. Output only the translation."
+history = 4
+
+# Paid cloud backend for weak machines (client side only; protocol in docs/cloud.md).
+[engines.mt_cloud]
+role = "mt"
+kind = "cloud"
+endpoint = "wss://api.example.invalid/v1/translate"
+api_key_env = "TOLMACH_CLOUD_KEY"
+
+# ----------------------------------------------------------------- sessions --
+
+[[sessions]]
+name = "me-to-them"
+source_lang = "uk"
+target_lang = "en"
+input = { kind = "default" }
+output = { kind = "virtual_mic", name = "tolmach_mic", description = "Tolmach Mic (translated)" }
+asr = "asr_stub"
+mt = "mt_stub"
+tts = "tts_stub"
+
+[sessions.vad]
+hangover_ms = 450
+max_utterance_ms = 12000
+
+[[sessions]]
+name = "them-to-me"
+source_lang = "en"
+target_lang = "uk"
+input = { kind = "virtual_speaker", name = "tolmach_call", description = "Tolmach Call Audio" }
+output = { kind = "default" }
+asr = "asr_stub"
+mt = "mt_stub"
+tts = "tts_stub"

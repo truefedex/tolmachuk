@@ -1,0 +1,21 @@
+[package]
+name = "tolmach-llama"
+description = "Machine translation for Tolmach through llama.cpp (llama-cpp-2 bindings)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# GPU offload; pass through to llama.cpp's build.
+cuda = ["llama-cpp-2/cuda"]
+vulkan = ["llama-cpp-2/vulkan"]
+metal = ["llama-cpp-2/metal"]
+
+[dependencies]
+tolmach-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+crossbeam-channel.workspace = true
+llama-cpp-2 = "0.1.161"

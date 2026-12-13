@@ -1,0 +1,211 @@
+//! `tolmachd` — the Tolmach daemon and command-line tool.
+//!
+//! ```text
+//! tolmachd init                 write an example config to the default location
+//! tolmachd run [-c FILE]        run all enabled sessions (virtual devices appear while it runs)
+//! tolmachd dry-run              synthetic speech -> stub engines -> WAV, no devices or models needed
+//! tolmachd translate -e ID TXT  try an MT engine from the config on a piece of text
+//! tolmachd devices | engines    list audio devices / engine kinds compiled into this build
+//! tolmachd status               ask a running daemon over the control socket
+//! ```
+
+mod control_server;
+mod daemon;
+
+use anyhow::{bail, Context};
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+use tolmach_core::config::{Config, EngineRole};
+use tolmach_core::registry::{EngineSet, Registry};
+
+#[derive(Parser)]
+#[command(name = "tolmachd", version, about = "Offline real-time speech-to-speech translator (prototype)")]
+struct Cli {
+    /// Config file (default: platform config dir, e.g. ~/.config/tolmach/config.toml).
+    #[arg(short, long, global = true)]
+    config: Option<PathBuf>,
+    /// Log filter, overrides the config (e.g. "debug", "tolmach_core=trace").
+    #[arg(long, global = true)]
+    log: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Write the example configuration.
+    Init {
+        #[arg(long)]
+        force: bool,
+    },
+    /// Run all enabled sessions until Ctrl+C or `tolmachd stop`.
+    Run,
+    /// Self-contained pipeline test: synthetic (or WAV) input, stub engines, WAV output.
+    DryRun {
+        /// Read speech from this WAV instead of the synthetic signal.
+        #[arg(long)]
+        input: Option<PathBuf>,
+        #[arg(long, default_value = "dry-run-output.wav")]
+        output: PathBuf,
+        #[arg(long, default_value_t = 3)]
+        utterances: u32,
+        /// Use the direct speech-to-speech code path instead of ASR→MT→TTS.
+        #[arg(long)]
+        s2s: bool,
+        /// Pace the input in real time (like a microphone).
+        #[arg(long)]
+        realtime: bool,
+    },
+    /// Translate a text with an MT engine from the config.
+    Translate {
+        #[arg(short, long)]
+        engine: String,
+        #[arg(long, default_value = "uk")]
+        from: String,
+        #[arg(long, default_value = "en")]
+        to: String,
+        text: Vec<String>,
+    },
+    /// List audio devices and audio backends in this build.
+    Devices,
+    /// List engine kinds compiled into this build.
+    Engines,
+    /// Validate the config and print what would run.
+    Check,
+    /// Status of a running daemon.
+    Status,
+    /// Ask a running daemon to stop.
+    Stop,
+}
+
+/// All engine kinds available in this build: core stubs + optional crates.
+/// A closed-source `tolmach-pro` crate would add its `register` call here.
+pub fn registry() -> Registry {
+    let mut r = Registry::with_builtin();
+    #[cfg(feature = "llama")]
+    tolmach_llama::register(&mut r);
+    tolmach_cloud::register(&mut r);
+    r
+}
+
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let config_path = cli.config.clone().unwrap_or_else(Config::default_path);
+
+    let load = || -> anyhow::Result<Config> {
+        if !config_path.exists() {
+            bail!("no config at {} (run `tolmachd init` or pass --config)", config_path.display());
+        }
+        let cfg = Config::load(&config_path)?;
+        cfg.validate()?;
+        Ok(cfg)
+    };
+
+    let log_level = match (&cli.log, &cli.cmd) {
+        (Some(l), _) => l.clone(),
+        (None, Cmd::Run | Cmd::Check) => load().map(|c| c.general.log_level).unwrap_or_else(|_| "info".into()),
+        _ => "info".into(),
+    };
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_new(&log_level).unwrap_or_else(|_| "info".into()))
+        .with_writer(std::io::stderr)
+        .init();
+
+    match cli.cmd {
+        Cmd::Init { force } => {
+            if config_path.exists() && !force {
+                bail!("{} already exists (use --force to overwrite)", config_path.display());
+            }
+            if let Some(dir) = config_path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&config_path, tolmach_core::config::EXAMPLE_TOML)?;
+            println!("wrote {}", config_path.display());
+        }
+        Cmd::Run => {
+            let cfg = load()?;
+            daemon::run(cfg, Some(config_path), true)?;
+        }
+        Cmd::DryRun { input, output, utterances, s2s, realtime } => {
+            daemon::dry_run(input, output, utterances, s2s, realtime)?;
+        }
+        Cmd::Translate { engine, from, to, text } => {
+            let cfg = load()?;
+            let ecfg = cfg.engines.get(&engine).with_context(|| format!("no engine {engine:?} in config"))?;
+            if ecfg.role != EngineRole::Mt {
+                bail!("engine {engine:?} is not an MT engine");
+            }
+            let mut set = EngineSet::default();
+            set.insert(engine.clone(), registry().build(&engine, ecfg)?);
+            let mt = set.mt(&engine)?;
+            let params = tolmach_core::engine::StreamParams::new("cli", from.as_str(), to.as_str());
+            let mut session = mt.start_session(&params)?;
+            let t0 = std::time::Instant::now();
+            let out = session.translate(&text.join(" "), &mut |_| {})?;
+            println!("{out}");
+            eprintln!("({} ms)", t0.elapsed().as_millis());
+        }
+        Cmd::Devices => {
+            println!("audio backends in this build: {}", tolmach_audio::backends().join(", "));
+            match tolmach_audio::list_devices() {
+                Ok(devs) if devs.is_empty() => println!("no physical devices found"),
+                Ok(devs) => {
+                    for d in devs {
+                        let dir = match (d.is_input, d.is_output) {
+                            (true, true) => "in/out",
+                            (true, false) => "in",
+                            (false, true) => "out",
+                            _ => "-",
+                        };
+                        println!("{:6} {}{}", dir, d.name, if d.is_default { "  (default)" } else { "" });
+                    }
+                }
+                Err(e) => println!("cannot list devices: {e:#}"),
+            }
+        }
+        Cmd::Engines => {
+            let r = registry();
+            for role in EngineRole::ALL {
+                println!("{:4} {}", role.as_str(), r.kinds(role).join(", "));
+            }
+        }
+        Cmd::Check => {
+            let cfg = load()?;
+            println!("config OK: {}", config_path.display());
+            for s in cfg.sessions.iter() {
+                println!(
+                    "  {:12} {}  {} -> {}  [{} -> {}]  {}",
+                    s.name,
+                    if s.enabled { "on " } else { "off" },
+                    s.source_lang,
+                    s.target_lang,
+                    s.input.kind_str(),
+                    s.output.kind_str(),
+                    match &s.s2s {
+                        Some(e) => format!("s2s={e}"),
+                        None => format!(
+                            "asr={} mt={} tts={}",
+                            s.asr.as_deref().unwrap_or("-"),
+                            s.mt.as_deref().unwrap_or("-"),
+                            s.tts.as_deref().unwrap_or("-")
+                        ),
+                    }
+                );
+            }
+        }
+        Cmd::Status => {
+            let cfg = load().ok();
+            let sock = control_server::socket_path(cfg.as_ref());
+            let resp = tolmach_core::control::request(&sock, &tolmach_core::control::Request::Status)
+                .with_context(|| format!("daemon not reachable at {}", sock.display()))?;
+            println!("{}", serde_json::to_string_pretty(&resp)?);
+        }
+        Cmd::Stop => {
+            let cfg = load().ok();
+            let sock = control_server::socket_path(cfg.as_ref());
+            tolmach_core::control::request(&sock, &tolmach_core::control::Request::Shutdown)?;
+            println!("stop requested");
+        }
+    }
+    Ok(())
+}

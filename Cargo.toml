@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tolmach-core",
+    "crates/tolmach-audio",
+    "crates/tolmach-llama",
+    "crates/tolmach-cloud",
+    "apps/tolmachd",
+    "apps/tolmach-gui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+authors = ["Fedir"]
+# License is intentionally not decided yet (open-core: see README "Licensing").
+publish = false
+
+[workspace.dependencies]
+tolmach-core = { path = "crates/tolmach-core" }
+tolmach-audio = { path = "crates/tolmach-audio" }
+tolmach-llama = { path = "crates/tolmach-llama" }
+tolmach-cloud = { path = "crates/tolmach-cloud" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+clap = { version = "4", features = ["derive"] }
+dirs = "6"
+hound = "3.5"
+ringbuf = "0.4"
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "accesskit"] }
+
+[profile.release]
+lto = "thin"

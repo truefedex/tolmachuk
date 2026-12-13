@@ -1,0 +1,264 @@
+//! Voice activity detection and utterance segmentation.
+//!
+//! The prototype ships an adaptive energy VAD: cheap, zero dependencies, and
+//! good enough on a headset mic. The real product should put Silero VAD (ONNX,
+//! MIT) or the VAD built into the chosen streaming ASR behind the same
+//! [`VadSegmenter`] interface.
+//!
+//! Segmentation matters for latency: the cascade translates per utterance, so
+//! `hangover_ms` (how long a pause ends a phrase) and `max_utterance_ms` (forced
+//! split of long monologues) directly trade latency against translation quality.
+
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VadConfig {
+    /// Analysis frame length.
+    pub frame_ms: u32,
+    /// A frame is voiced when it is this many dB above the tracked noise floor...
+    pub threshold_db: f32,
+    /// ...and louder than this absolute level.
+    pub min_level_dbfs: f32,
+    /// Voiced time needed before we believe speech started (rejects clicks).
+    pub min_speech_ms: u32,
+    /// Silence that ends an utterance.
+    pub hangover_ms: u32,
+    /// Audio kept from before the detected onset so first phonemes aren't cut.
+    pub pre_roll_ms: u32,
+    /// Force-split utterances longer than this.
+    pub max_utterance_ms: u32,
+}
+
+impl Default for VadConfig {
+    fn default() -> Self {
+        Self {
+            frame_ms: 20,
+            threshold_db: 12.0,
+            min_level_dbfs: -45.0,
+            min_speech_ms: 100,
+            hangover_ms: 450,
+            pre_roll_ms: 200,
+            max_utterance_ms: 12_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum VadEvent {
+    SpeechStart,
+    /// Samples belonging to the current utterance (pre-roll included).
+    Audio(Vec<f32>),
+    SpeechEnd { forced: bool },
+}
+
+#[derive(Debug)]
+enum State {
+    Silence { voiced_ms: u32 },
+    Speech { silence_ms: u32, utterance_ms: u32 },
+}
+
+pub struct VadSegmenter {
+    cfg: VadConfig,
+    frame_len: usize,
+    pending: Vec<f32>,
+    pre_roll: VecDeque<f32>,
+    pre_roll_len: usize,
+    noise_floor_db: f32,
+    state: State,
+}
+
+fn to_db(rms: f32) -> f32 {
+    20.0 * rms.max(1e-9).log10()
+}
+
+impl VadSegmenter {
+    pub fn new(cfg: VadConfig, sample_rate: u32) -> Self {
+        let frame_len = (sample_rate as usize * cfg.frame_ms.max(1) as usize / 1000).max(1);
+        let pre_roll_len = sample_rate as usize * cfg.pre_roll_ms as usize / 1000;
+        Self {
+            noise_floor_db: -70.0,
+            frame_len,
+            pending: Vec::with_capacity(frame_len),
+            pre_roll: VecDeque::with_capacity(pre_roll_len + frame_len),
+            pre_roll_len,
+            state: State::Silence { voiced_ms: 0 },
+            cfg,
+        }
+    }
+
+    pub fn in_speech(&self) -> bool {
+        matches!(self.state, State::Speech { .. })
+    }
+
+    pub fn noise_floor_db(&self) -> f32 {
+        self.noise_floor_db
+    }
+
+    pub fn push(&mut self, mut samples: &[f32], out: &mut Vec<VadEvent>) {
+        while !samples.is_empty() {
+            let need = self.frame_len - self.pending.len();
+            let take = need.min(samples.len());
+            self.pending.extend_from_slice(&samples[..take]);
+            samples = &samples[take..];
+            if self.pending.len() == self.frame_len {
+                let frame = std::mem::take(&mut self.pending);
+                self.process_frame(&frame, out);
+                self.pending = frame;
+                self.pending.clear();
+            }
+        }
+    }
+
+    /// End of stream: close an open utterance.
+    pub fn flush(&mut self, out: &mut Vec<VadEvent>) {
+        if self.in_speech() {
+            if !self.pending.is_empty() {
+                out.push(VadEvent::Audio(std::mem::take(&mut self.pending)));
+            }
+            out.push(VadEvent::SpeechEnd { forced: false });
+        }
+        self.pending.clear();
+        self.pre_roll.clear();
+        self.state = State::Silence { voiced_ms: 0 };
+    }
+
+    fn process_frame(&mut self, frame: &[f32], out: &mut Vec<VadEvent>) {
+        let level = to_db(crate::audio::rms(frame));
+        let voiced = level > self.cfg.min_level_dbfs
+            && level > self.noise_floor_db + self.cfg.threshold_db;
+        let fm = self.cfg.frame_ms;
+
+        match &mut self.state {
+            State::Silence { voiced_ms } => {
+                if voiced {
+                    *voiced_ms += fm;
+                } else {
+                    *voiced_ms = 0;
+                    // Track the noise floor only while nobody talks.
+                    self.noise_floor_db = 0.95 * self.noise_floor_db + 0.05 * level;
+                }
+                self.pre_roll.extend(frame.iter().copied());
+                // keep pre-roll plus the not-yet-confirmed onset
+                let keep = self.pre_roll_len + *voiced_ms as usize * self.frame_len / fm as usize;
+                while self.pre_roll.len() > keep.max(self.frame_len) {
+                    self.pre_roll.pop_front();
+                }
+                if *voiced_ms >= self.cfg.min_speech_ms.max(fm) {
+                    let utterance_ms = (self.pre_roll.len() * fm as usize / self.frame_len) as u32;
+                    out.push(VadEvent::SpeechStart);
+                    out.push(VadEvent::Audio(self.pre_roll.drain(..).collect()));
+                    self.state = State::Speech { silence_ms: 0, utterance_ms };
+                }
+            }
+            State::Speech { silence_ms, utterance_ms } => {
+                out.push(VadEvent::Audio(frame.to_vec()));
+                *utterance_ms += fm;
+                if voiced {
+                    *silence_ms = 0;
+                } else {
+                    *silence_ms += fm;
+                }
+                if *silence_ms >= self.cfg.hangover_ms {
+                    out.push(VadEvent::SpeechEnd { forced: false });
+                    self.state = State::Silence { voiced_ms: 0 };
+                } else if *utterance_ms >= self.cfg.max_utterance_ms {
+                    out.push(VadEvent::SpeechEnd { forced: true });
+                    out.push(VadEvent::SpeechStart);
+                    self.state = State::Speech { silence_ms: 0, utterance_ms: 0 };
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: u32 = 16_000;
+
+    fn tone(ms: u32, amp: f32) -> Vec<f32> {
+        let n = SR as usize * ms as usize / 1000;
+        (0..n)
+            .map(|i| amp * (2.0 * std::f32::consts::PI * 220.0 * i as f32 / SR as f32).sin())
+            .collect()
+    }
+
+    fn noise(ms: u32, amp: f32) -> Vec<f32> {
+        // deterministic pseudo noise
+        let n = SR as usize * ms as usize / 1000;
+        let mut x: u32 = 12345;
+        (0..n)
+            .map(|_| {
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                amp * ((x >> 16) as f32 / 32_768.0 - 1.0)
+            })
+            .collect()
+    }
+
+    fn run(cfg: VadConfig, input: &[f32]) -> Vec<VadEvent> {
+        let mut vad = VadSegmenter::new(cfg, SR);
+        let mut ev = Vec::new();
+        for block in input.chunks(333) {
+            vad.push(block, &mut ev);
+        }
+        vad.flush(&mut ev);
+        ev
+    }
+
+    fn summarize(ev: &[VadEvent]) -> Vec<String> {
+        ev.iter()
+            .filter_map(|e| match e {
+                VadEvent::SpeechStart => Some("start".to_string()),
+                VadEvent::SpeechEnd { forced } => Some(format!("end{}", if *forced { "!" } else { "" })),
+                VadEvent::Audio(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn two_utterances_in_noise() {
+        let mut input = noise(500, 0.002);
+        input.extend(tone(800, 0.3));
+        input.extend(noise(700, 0.002));
+        input.extend(tone(600, 0.3));
+        input.extend(noise(700, 0.002));
+        let ev = run(VadConfig::default(), &input);
+        assert_eq!(summarize(&ev), vec!["start", "end", "start", "end"]);
+        // the utterance audio covers at least the tone
+        let speech: usize = ev
+            .iter()
+            .map(|e| if let VadEvent::Audio(a) = e { a.len() } else { 0 })
+            .sum();
+        assert!(speech >= SR as usize * 1400 / 1000, "speech samples {speech}");
+    }
+
+    #[test]
+    fn clicks_are_ignored() {
+        let mut input = noise(300, 0.002);
+        input.extend(tone(40, 0.5)); // shorter than min_speech_ms
+        input.extend(noise(600, 0.002));
+        assert!(summarize(&run(VadConfig::default(), &input)).is_empty());
+    }
+
+    #[test]
+    fn long_monologue_is_split() {
+        let cfg = VadConfig { max_utterance_ms: 1000, ..Default::default() };
+        let mut input = noise(200, 0.002);
+        input.extend(tone(2500, 0.3));
+        input.extend(noise(600, 0.002));
+        let s = summarize(&run(cfg, &input));
+        assert_eq!(s.first().map(String::as_str), Some("start"));
+        assert!(s.iter().filter(|x| *x == "end!").count() >= 2, "{s:?}");
+        assert_eq!(s.last().map(String::as_str), Some("end"));
+    }
+
+    #[test]
+    fn flush_closes_open_utterance() {
+        let mut input = noise(200, 0.002);
+        input.extend(tone(500, 0.3));
+        assert_eq!(summarize(&run(VadConfig::default(), &input)), vec!["start", "end"]);
+    }
+}

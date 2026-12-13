@@ -1,0 +1,538 @@
+//! The streaming pipeline that runs one translation *session*
+//! (one direction of one conversation).
+//!
+//! ```text
+//!  AudioInput ─► capture ─► asr ─► mt ─► tts ─► playback ─► AudioOutput
+//!               (resample,   │      │      │    (resample)
+//!                VAD)        └──────┴──────┴──► events (subtitles, latency)
+//!
+//!  direct mode:  capture ─► s2s ─► playback
+//! ```
+//!
+//! Every stage is a dedicated OS thread connected by bounded channels, so the
+//! stages overlap: utterance N is being spoken while N+1 is being translated
+//! and N+2 recognised. Inference is blocking CPU/GPU work, so plain threads are
+//! a better fit than an async runtime here. Shutdown is a cascade: the capture
+//! thread stops (stop flag, end of file, or error) and drops its sender, every
+//! following stage drains its queue and exits, and the output is finished last.
+
+use crate::audio::{AudioInput, AudioOutput, LinearResampler, ReadResult};
+use crate::config::SessionConfig;
+use crate::engine::*;
+use crate::event::{Event, EventKind, EventSender};
+use crate::registry::EngineSet;
+use crate::vad::{VadConfig, VadEvent, VadSegmenter};
+use anyhow::anyhow;
+use crossbeam_channel::{bounded, Receiver, Sender};
+use parking_lot::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// What turns speech in one language into speech in another.
+#[derive(Clone)]
+pub enum Processor {
+    Cascade { asr: Arc<dyn AsrEngine>, mt: Arc<dyn Translator>, tts: Arc<dyn TtsEngine> },
+    Direct(Arc<dyn S2sEngine>),
+}
+
+impl Processor {
+    pub fn from_session(cfg: &SessionConfig, engines: &EngineSet) -> crate::Result<Self> {
+        if let Some(id) = &cfg.s2s {
+            return Ok(Processor::Direct(engines.s2s(id)?));
+        }
+        let get = |o: &Option<String>, what: &str| {
+            o.clone().ok_or_else(|| anyhow!("session {:?}: no {what} engine", cfg.name))
+        };
+        Ok(Processor::Cascade {
+            asr: engines.asr(&get(&cfg.asr, "asr")?)?,
+            mt: engines.mt(&get(&cfg.mt, "mt")?)?,
+            tts: engines.tts(&get(&cfg.tts, "tts")?)?,
+        })
+    }
+
+    fn input_rate(&self) -> u32 {
+        match self {
+            Processor::Cascade { asr, .. } => asr.sample_rate(),
+            Processor::Direct(s) => s.input_sample_rate(),
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match self {
+            Processor::Cascade { asr, mt, tts } => {
+                format!("{} → {} → {}", asr.name(), mt.name(), tts.name())
+            }
+            Processor::Direct(s) => format!("direct {}", s.name()),
+        }
+    }
+}
+
+pub struct SessionSpec {
+    pub params: StreamParams,
+    pub vad: VadConfig,
+    pub processor: Processor,
+}
+
+impl SessionSpec {
+    pub fn from_config(cfg: &SessionConfig, engines: &EngineSet) -> crate::Result<Self> {
+        let mut params = StreamParams::new(cfg.name.clone(), cfg.source_lang.clone(), cfg.target_lang.clone());
+        params.voice = cfg.voice.clone();
+        params.speed = cfg.speed;
+        Ok(Self { params, vad: cfg.vad.clone(), processor: Processor::from_session(cfg, engines)? })
+    }
+}
+
+// ------------------------------------------------------------ messages ----
+
+enum Seg {
+    Audio(Vec<f32>),
+    End { at: Instant },
+}
+
+struct Committed {
+    text: String,
+    /// When the speaker stopped (None if the ASR committed mid-utterance).
+    origin: Instant,
+}
+
+struct ToSpeak {
+    text: String,
+    origin: Instant,
+}
+
+const QUEUE: usize = 1024;
+
+// --------------------------------------------------------------- context ----
+
+#[derive(Clone)]
+struct Ctx {
+    name: String,
+    started: Instant,
+    events: EventSender,
+    stop: Arc<AtomicBool>,
+    error: Arc<Mutex<Option<anyhow::Error>>>,
+}
+
+impl Ctx {
+    fn emit(&self, kind: EventKind) {
+        let _ = self.events.send(Event {
+            seq: 0,
+            session: self.name.clone(),
+            at_ms: self.started.elapsed().as_millis() as u64,
+            kind,
+        });
+    }
+    fn latency(&self, stage: &str, since: Instant) {
+        self.emit(EventKind::Latency { stage: stage.into(), ms: since.elapsed().as_millis() as u64 });
+    }
+    fn fail(&self, stage: &str, err: anyhow::Error) {
+        tracing::error!(session = %self.name, stage, "{err:#}");
+        self.emit(EventKind::Error { message: format!("{stage}: {err:#}") });
+        let mut slot = self.error.lock();
+        if slot.is_none() {
+            *slot = Some(err.context(format!("session {:?}, stage {stage}", self.name)));
+        }
+        self.stop.store(true, Ordering::SeqCst);
+    }
+    fn spawn<F>(&self, stage: &'static str, f: F) -> crate::Result<JoinHandle<()>>
+    where
+        F: FnOnce(&Ctx) -> crate::Result<()> + Send + 'static,
+    {
+        let ctx = self.clone();
+        Ok(std::thread::Builder::new().name(format!("{}:{stage}", self.name)).spawn(move || {
+            if let Err(e) = f(&ctx) {
+                ctx.fail(stage, e);
+            }
+        })?)
+    }
+}
+
+// ---------------------------------------------------------------- handle ----
+
+pub struct SessionHandle {
+    name: String,
+    stop: Arc<AtomicBool>,
+    finished: Arc<AtomicBool>,
+    supervisor: Option<JoinHandle<()>>,
+    error: Arc<Mutex<Option<anyhow::Error>>>,
+}
+
+impl SessionHandle {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    /// Ask the session to stop; queued speech is still flushed to the output.
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+    pub fn is_finished(&self) -> bool {
+        self.finished.load(Ordering::SeqCst)
+    }
+    /// Wait for all threads; returns the first stage error, if any.
+    pub fn join(mut self) -> crate::Result<()> {
+        if let Some(h) = self.supervisor.take() {
+            h.join().map_err(|_| anyhow!("session {:?}: supervisor panicked", self.name))?;
+        }
+        match self.error.lock().take() {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for SessionHandle {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+// ----------------------------------------------------------------- spawn ----
+
+pub fn spawn_session(
+    spec: SessionSpec,
+    mut input: Box<dyn AudioInput>,
+    mut output: Box<dyn AudioOutput>,
+    events: EventSender,
+) -> crate::Result<SessionHandle> {
+    let ctx = Ctx {
+        name: spec.params.session.clone(),
+        started: Instant::now(),
+        events,
+        stop: Arc::new(AtomicBool::new(false)),
+        error: Arc::new(Mutex::new(None)),
+    };
+    ctx.emit(EventKind::SessionStarted {
+        input: input.describe(),
+        output: output.describe(),
+        engines: spec.processor.describe(),
+    });
+
+    let proc_rate = spec.processor.input_rate();
+    let out_rate = output.sample_rate();
+    let (seg_tx, seg_rx) = bounded::<Seg>(QUEUE);
+    let (play_tx, play_rx) = bounded::<Vec<f32>>(QUEUE);
+    let mut threads = Vec::new();
+
+    // capture: input -> resample -> VAD -> segments
+    let vad_cfg = spec.vad.clone();
+    threads.push(ctx.spawn("capture", move |ctx| {
+        let mut rs = LinearResampler::new(input.sample_rate(), proc_rate);
+        let mut vad = VadSegmenter::new(vad_cfg, proc_rate);
+        let mut buf = Vec::new();
+        let mut ev = Vec::new();
+        let forward = |ev: &mut Vec<VadEvent>| -> bool {
+            for e in ev.drain(..) {
+                let msg = match e {
+                    VadEvent::SpeechStart => {
+                        ctx.emit(EventKind::SpeechStart);
+                        continue;
+                    }
+                    VadEvent::Audio(a) => Seg::Audio(a),
+                    VadEvent::SpeechEnd { forced } => {
+                        ctx.emit(EventKind::SpeechEnd { forced });
+                        Seg::End { at: Instant::now() }
+                    }
+                };
+                if seg_tx.send(msg).is_err() {
+                    return false; // downstream is gone
+                }
+            }
+            true
+        };
+        while !ctx.stop.load(Ordering::SeqCst) {
+            match input.read(Duration::from_millis(50))? {
+                ReadResult::Audio(chunk) => {
+                    buf.clear();
+                    rs.process(&chunk.samples, &mut buf);
+                    vad.push(&buf, &mut ev);
+                    if !forward(&mut ev) {
+                        break;
+                    }
+                }
+                ReadResult::Timeout => {}
+                ReadResult::Eof => break,
+            }
+        }
+        vad.flush(&mut ev);
+        forward(&mut ev);
+        Ok(())
+    })?);
+
+    match spec.processor {
+        Processor::Cascade { asr, mt, tts } => {
+            let (mt_tx, mt_rx) = bounded::<Committed>(QUEUE);
+            let (tts_tx, tts_rx) = bounded::<ToSpeak>(QUEUE);
+            let p = spec.params.clone();
+            threads.push(ctx.spawn("asr", move |ctx| asr_stage(ctx, asr, p, seg_rx, mt_tx))?);
+            let p = spec.params.clone();
+            threads.push(ctx.spawn("mt", move |ctx| mt_stage(ctx, mt, p, mt_rx, tts_tx))?);
+            let p = spec.params.clone();
+            threads.push(ctx.spawn("tts", move |ctx| tts_stage(ctx, tts, p, out_rate, tts_rx, play_tx))?);
+        }
+        Processor::Direct(s2s) => {
+            let p = spec.params.clone();
+            threads.push(ctx.spawn("s2s", move |ctx| s2s_stage(ctx, s2s, p, out_rate, seg_rx, play_tx))?);
+        }
+    }
+
+    threads.push(ctx.spawn("playback", move |_ctx| {
+        for block in play_rx {
+            output.write(&block)?;
+        }
+        output.finish()
+    })?);
+
+    let finished = Arc::new(AtomicBool::new(false));
+    let sup_ctx = ctx.clone();
+    let sup_finished = finished.clone();
+    let supervisor = std::thread::Builder::new()
+        .name(format!("{}:supervisor", ctx.name))
+        .spawn(move || {
+            for t in threads {
+                let _ = t.join();
+            }
+            let reason = match &*sup_ctx.error.lock() {
+                Some(e) => format!("error: {e:#}"),
+                None if sup_ctx.stop.load(Ordering::SeqCst) => "stopped".into(),
+                None => "input ended".into(),
+            };
+            sup_ctx.emit(EventKind::SessionStopped { reason });
+            sup_finished.store(true, Ordering::SeqCst);
+        })?;
+
+    Ok(SessionHandle {
+        name: ctx.name.clone(),
+        stop: ctx.stop,
+        finished,
+        supervisor: Some(supervisor),
+        error: ctx.error,
+    })
+}
+
+// ---------------------------------------------------------------- stages ----
+
+fn asr_stage(
+    ctx: &Ctx,
+    asr: Arc<dyn AsrEngine>,
+    params: StreamParams,
+    rx: Receiver<Seg>,
+    tx: Sender<Committed>,
+) -> crate::Result<()> {
+    let mut stream = asr.start_stream(&params)?;
+    let forward = |ts: Vec<Transcript>, origin: Instant| -> crate::Result<()> {
+        for t in ts {
+            ctx.emit(EventKind::Transcript { text: t.text.clone(), is_final: t.is_final });
+            if t.is_final && !t.text.trim().is_empty() {
+                tx.send(Committed { text: t.text, origin }).map_err(|_| anyhow!("mt stage stopped"))?;
+            }
+        }
+        Ok(())
+    };
+    for msg in rx {
+        match msg {
+            Seg::Audio(a) => forward(stream.push_audio(&a)?, Instant::now())?,
+            Seg::End { at } => {
+                let ts = stream.end_utterance()?;
+                ctx.latency("asr_finalize", at);
+                forward(ts, at)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn mt_stage(
+    ctx: &Ctx,
+    mt: Arc<dyn Translator>,
+    params: StreamParams,
+    rx: Receiver<Committed>,
+    tx: Sender<ToSpeak>,
+) -> crate::Result<()> {
+    let mut session = mt.start_session(&params)?;
+    for c in rx {
+        let t0 = Instant::now();
+        let translated = session.translate(&c.text, &mut |partial| {
+            ctx.emit(EventKind::Translation {
+                source: c.text.clone(),
+                text: partial.to_string(),
+                is_final: false,
+            });
+        })?;
+        ctx.latency("mt", t0);
+        ctx.emit(EventKind::Translation { source: c.text.clone(), text: translated.clone(), is_final: true });
+        if !translated.trim().is_empty() {
+            tx.send(ToSpeak { text: translated, origin: c.origin }).map_err(|_| anyhow!("tts stage stopped"))?;
+        }
+    }
+    Ok(())
+}
+
+fn tts_stage(
+    ctx: &Ctx,
+    tts: Arc<dyn TtsEngine>,
+    params: StreamParams,
+    out_rate: u32,
+    rx: Receiver<ToSpeak>,
+    tx: Sender<Vec<f32>>,
+) -> crate::Result<()> {
+    let mut session = tts.start_session(&params)?;
+    let mut rs = LinearResampler::new(tts.sample_rate(), out_rate);
+    for item in rx {
+        ctx.emit(EventKind::Speaking { text: item.text.clone() });
+        let t0 = Instant::now();
+        let mut first = true;
+        session.synthesize(&item.text, &mut |block| {
+            if first {
+                first = false;
+                ctx.latency("tts_first_audio", t0);
+                ctx.latency("end_to_end", item.origin);
+            }
+            let mut out = Vec::with_capacity(block.len() * out_rate as usize / rs.from_rate() as usize + 2);
+            rs.process(block, &mut out);
+            tx.send(out).map_err(|_| anyhow!("playback stopped"))
+        })?;
+    }
+    Ok(())
+}
+
+fn s2s_stage(
+    ctx: &Ctx,
+    s2s: Arc<dyn S2sEngine>,
+    params: StreamParams,
+    out_rate: u32,
+    rx: Receiver<Seg>,
+    tx: Sender<Vec<f32>>,
+) -> crate::Result<()> {
+    let mut stream = s2s.start_stream(&params)?;
+    let mut rs: Option<LinearResampler> = None;
+    let mut origin = Instant::now();
+    let mut first_audio = true;
+    let mut handle = |outs: Vec<S2sOutput>, origin: Instant, first_audio: &mut bool| -> crate::Result<()> {
+        for o in outs {
+            match o {
+                S2sOutput::SourceTranscript(t) => {
+                    ctx.emit(EventKind::Transcript { text: t.text, is_final: t.is_final })
+                }
+                S2sOutput::Translation { text, is_final } => {
+                    ctx.emit(EventKind::Translation { source: String::new(), text, is_final })
+                }
+                S2sOutput::Audio(chunk) => {
+                    if *first_audio {
+                        *first_audio = false;
+                        ctx.latency("end_to_end", origin);
+                    }
+                    let r = match &mut rs {
+                        Some(r) if r.from_rate() == chunk.sample_rate => r,
+                        slot => slot.insert(LinearResampler::new(chunk.sample_rate, out_rate)),
+                    };
+                    let mut out = Vec::new();
+                    r.process(&chunk.samples, &mut out);
+                    tx.send(out).map_err(|_| anyhow!("playback stopped"))?;
+                }
+            }
+        }
+        Ok(())
+    };
+    for msg in rx {
+        match msg {
+            Seg::Audio(a) => handle(stream.push_audio(&a)?, origin, &mut first_audio)?,
+            Seg::End { at } => {
+                origin = at;
+                first_audio = true;
+                handle(stream.end_utterance()?, origin, &mut first_audio)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::registry::{EngineSet, Registry};
+    use crate::testing::{speech_like_signal, MemoryInput, MemoryOutput};
+
+    fn run(session_toml: &str) -> (Vec<Event>, MemoryOutput) {
+        let cfg = Config::from_toml_str(session_toml).unwrap();
+        cfg.validate().unwrap();
+        let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
+        let spec = SessionSpec::from_config(&cfg.sessions[0], &engines).unwrap();
+        let input = MemoryInput::new(48_000, speech_like_signal(48_000, 3), false, "synthetic");
+        let output = MemoryOutput::new(48_000);
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let h = spawn_session(spec, Box::new(input), Box::new(output.clone()), tx).unwrap();
+        h.join().unwrap();
+        (rx.try_iter().collect(), output)
+    }
+
+    const ENGINES: &str = r#"
+        [engines.asr]
+        role = "asr"
+        kind = "stub"
+        script = ["Один.", "Два три.", "Чотири п'ять шість."]
+        [engines.mt]
+        role = "mt"
+        kind = "stub"
+        [engines.tts]
+        role = "tts"
+        kind = "stub"
+        sample_rate = 22050
+        [engines.direct]
+        role = "s2s"
+        kind = "stub"
+        script = ["Один.", "Два три.", "Чотири п'ять шість."]
+    "#;
+
+    fn finals(ev: &[Event]) -> Vec<String> {
+        ev.iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Translation { text, is_final: true, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cascade_translates_every_utterance() {
+        let toml = format!(
+            "{ENGINES}\n[[sessions]]\nname='t'\nsource_lang='uk'\ntarget_lang='en'\n\
+             input={{kind='null'}}\noutput={{kind='null'}}\nasr='asr'\nmt='mt'\ntts='tts'\n"
+        );
+        let (ev, out) = run(&toml);
+        assert_eq!(finals(&ev), vec!["[en] Один.", "[en] Два три.", "[en] Чотири п'ять шість."]);
+        assert!(ev.iter().any(|e| matches!(&e.kind, EventKind::Transcript { is_final: false, .. })));
+        assert!(ev.iter().any(|e| matches!(&e.kind, EventKind::Latency { stage, .. } if stage == "end_to_end")));
+        assert!(matches!(ev.last().unwrap().kind, EventKind::SessionStopped { .. }));
+        assert!(*out.finished.lock());
+        // stub TTS speaks ~55 ms per character at 48 kHz output
+        assert!(out.buffer.lock().len() > 48_000, "output too short");
+    }
+
+    #[test]
+    fn direct_mode_works_too() {
+        let toml = format!(
+            "{ENGINES}\n[[sessions]]\nname='d'\ninput={{kind='null'}}\noutput={{kind='null'}}\ns2s='direct'\n"
+        );
+        let (ev, out) = run(&toml);
+        assert_eq!(finals(&ev).len(), 3);
+        assert!(!out.buffer.lock().is_empty());
+    }
+
+    #[test]
+    fn stop_ends_a_realtime_session_quickly() {
+        let cfg = Config::example();
+        let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
+        let spec = SessionSpec::from_config(&cfg.sessions[0], &engines).unwrap();
+        let input = MemoryInput::new(16_000, speech_like_signal(16_000, 20), true, "rt");
+        let (tx, _rx) = crossbeam_channel::unbounded();
+        let h = spawn_session(spec, Box::new(input), Box::new(MemoryOutput::new(16_000)), tx).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        let t0 = Instant::now();
+        h.stop();
+        h.join().unwrap();
+        assert!(t0.elapsed() < Duration::from_secs(2));
+    }
+}
