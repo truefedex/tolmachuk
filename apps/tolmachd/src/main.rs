@@ -5,10 +5,12 @@
 //! tolmachd run [-c FILE]        run all enabled sessions (virtual devices appear while it runs)
 //! tolmachd dry-run              synthetic speech -> stub engines -> WAV, no devices or models needed
 //! tolmachd translate -e ID TXT  try an MT engine from the config on a piece of text
+//! tolmachd bench --wav F.wav    measure ASR/MT/TTS latency of a session on this computer
 //! tolmachd devices | engines    list audio devices / engine kinds compiled into this build
 //! tolmachd status               ask a running daemon over the control socket
 //! ```
 
+mod bench;
 mod control_server;
 mod daemon;
 
@@ -66,6 +68,37 @@ enum Cmd {
         to: String,
         text: Vec<String>,
     },
+    /// Measure the latency of a session's engines on this computer (no audio devices).
+    Bench {
+        /// Session to measure (default: the first enabled ASR→MT→TTS session).
+        #[arg(short, long)]
+        session: Option<String>,
+        /// Speech in the session's source language (any WAV; one utterance per file).
+        #[arg(long)]
+        wav: Vec<PathBuf>,
+        /// A phrase to speak with a TTS engine and use as input (repeatable).
+        #[arg(long)]
+        say: Vec<String>,
+        /// TTS engine for --say (default: a TTS of another session that speaks
+        /// this session's source language).
+        #[arg(long)]
+        say_engine: Option<String>,
+        /// Measured runs per input.
+        #[arg(long, default_value_t = 5)]
+        runs: usize,
+        /// Unmeasured runs first (model warm-up).
+        #[arg(long, default_value_t = 1)]
+        warmup: usize,
+        /// ASR feed block size.
+        #[arg(long, default_value_t = 20)]
+        chunk_ms: u32,
+        /// Save the translated speech of each input as WAV here.
+        #[arg(long)]
+        save_dir: Option<PathBuf>,
+        /// Print raw measurements as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// List audio devices and audio backends in this build.
     Devices,
     /// List engine kinds compiled into this build.
@@ -84,6 +117,10 @@ pub fn registry() -> Registry {
     let mut r = Registry::with_builtin();
     #[cfg(feature = "llama")]
     tolmach_llama::register(&mut r);
+    #[cfg(any(feature = "sherpa", feature = "sherpa-static"))]
+    tolmach_sherpa::register(&mut r);
+    #[cfg(feature = "ct2")]
+    tolmach_ct2::register(&mut r);
     tolmach_cloud::register(&mut r);
     r
 }
@@ -103,6 +140,7 @@ fn main() -> anyhow::Result<()> {
 
     let log_level = match (&cli.log, &cli.cmd) {
         (Some(l), _) => l.clone(),
+        (None, Cmd::Bench { .. }) => "warn".into(),
         (None, Cmd::Run | Cmd::Check) => load().map(|c| c.general.log_level).unwrap_or_else(|_| "info".into()),
         _ => "info".into(),
     };
@@ -144,6 +182,11 @@ fn main() -> anyhow::Result<()> {
             let out = session.translate(&text.join(" "), &mut |_| {})?;
             println!("{out}");
             eprintln!("({} ms)", t0.elapsed().as_millis());
+        }
+        Cmd::Bench { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json } => {
+            let cfg = load()?;
+            let args = bench::BenchArgs { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json };
+            bench::run(&cfg, &registry(), args)?;
         }
         Cmd::Devices => {
             println!("audio backends in this build: {}", tolmach_audio::backends().join(", "));

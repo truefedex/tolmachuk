@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Download the models used by config/models.example.toml.
+#
+#   scripts/download-models.sh                 # the default set (English <-> Russian)
+#   scripts/download-models.sh asr-parakeet mt-en-uk
+#   scripts/download-models.sh --list
+#   TOLMACH_MODELS=/data/models scripts/download-models.sh
+#
+# Models go to $TOLMACH_MODELS (default ~/.local/share/tolmach/models), one
+# directory per model. Already present models are skipped. Each downloaded
+# file's SHA-256 is written to SHA256SUMS in that directory the first time and
+# checked on later downloads, so a changed upstream file is noticed.
+#
+# Licenses (all allow commercial use; see docs/models.md for the attribution
+# each one asks for):
+#   Nemotron 3.5 ASR       NVIDIA Open Model License (OpenMDW)
+#   Parakeet TDT 0.6B v3   CC-BY-4.0
+#   Kokoro 82M             Apache-2.0
+#   Piper voices           per voice MODEL_CARD (irina: see card)
+#   quickmt                CC-BY-4.0
+set -euo pipefail
+
+DIR="${TOLMACH_MODELS:-$HOME/.local/share/tolmach/models}"
+# Mirrors can be set with TOLMACH_SHERPA_BASE / TOLMACH_HF_BASE.
+SHERPA="${TOLMACH_SHERPA_BASE:-https://github.com/k2-fsa/sherpa-onnx/releases/download}"
+HF="${TOLMACH_HF_BASE:-https://huggingface.co}"
+QUICKMT_FILES=(model.bin config.json source_vocabulary.json target_vocabulary.json src.spm.model tgt.spm.model)
+
+declare -A DESC=(
+  [asr-nemotron]="Nemotron 3.5 ASR streaming 0.6B int8, ~40 languages, live partials (~700 MB)"
+  [asr-nemotron-en]="Nemotron speech streaming 0.6B int8, English only (~700 MB)"
+  [asr-parakeet]="Parakeet TDT 0.6B v3 int8, 25 European languages, whole-utterance (~650 MB)"
+  [tts-kokoro]="Kokoro 82M multi-language v1.0 (English, Chinese), 24 kHz (~330 MB)"
+  [tts-piper-ru]="Piper ru_RU irina medium (Russian), needs espeak-ng installed (~65 MB)"
+  [tts-piper-uk]="Piper uk_UA ukrainian_tts medium (Ukrainian), needs espeak-ng (~75 MB)"
+  [mt-en-ru]="quickmt English -> Russian, CTranslate2 (~400 MB)"
+  [mt-ru-en]="quickmt Russian -> English, CTranslate2 (~410 MB)"
+  [mt-en-uk]="quickmt English -> Ukrainian, CTranslate2"
+  [mt-uk-en]="quickmt Ukrainian -> English, CTranslate2"
+)
+ORDER=(asr-nemotron asr-nemotron-en asr-parakeet tts-kokoro tts-piper-ru tts-piper-uk mt-en-ru mt-ru-en mt-en-uk mt-uk-en)
+DEFAULT=(asr-nemotron tts-kokoro tts-piper-ru mt-en-ru mt-ru-en)
+
+need() { command -v "$1" >/dev/null 2>&1 || { echo "error: '$1' is required" >&2; exit 1; }; }
+
+# fetch URL DEST: resumable download through a .part file, then SHA-256 bookkeeping.
+fetch() {
+  local url="$1" dest="$2" name sum known
+  name="${dest#"$DIR"/}"; name="${name%.tmp}"   # e.g. quickmt-en-ru/model.bin
+  echo "  downloading $url"
+  curl -fL --retry 3 --continue-at - -o "$dest.part" "$url"
+  mv "$dest.part" "$dest"
+  sum="$(sha256sum "$dest" | cut -d' ' -f1)"
+  known="$(awk -v n="$name" '$2 == n { print $1 }' "$DIR/SHA256SUMS" 2>/dev/null || true)"
+  if [[ -z "$known" ]]; then
+    echo "$sum  $name" >>"$DIR/SHA256SUMS"
+  elif [[ "$known" != "$sum" ]]; then
+    echo "error: $name has SHA-256 $sum, expected $known (from $DIR/SHA256SUMS)." >&2
+    echo "       Upstream changed the file, or the download is damaged. Delete the line to accept it." >&2
+    rm -f "$dest"
+    exit 1
+  fi
+}
+
+# sherpa ARCHIVE_STEM RELEASE_TAG: download and unpack a sherpa-onnx release archive.
+sherpa() {
+  local stem="$1" tag="$2"
+  if [[ -d "$DIR/$stem" ]]; then echo "  $stem already present"; return; fi
+  fetch "$SHERPA/$tag/$stem.tar.bz2" "$DIR/$stem.tar.bz2"
+  tar -xjf "$DIR/$stem.tar.bz2" -C "$DIR"
+  rm -f "$DIR/$stem.tar.bz2"
+}
+
+# quickmt PAIR: download a quickmt CTranslate2 model from Hugging Face.
+quickmt() {
+  local repo="quickmt-$1" f
+  if [[ -f "$DIR/$repo/model.bin" ]]; then echo "  $repo already present"; return; fi
+  mkdir -p "$DIR/$repo"
+  for f in "${QUICKMT_FILES[@]}"; do
+    [[ -f "$DIR/$repo/$f" ]] && continue
+    fetch "$HF/quickmt/$repo/resolve/main/$f" "$DIR/$repo/$f.tmp"
+    mv "$DIR/$repo/$f.tmp" "$DIR/$repo/$f"
+  done
+}
+
+get() {
+  echo "$1: ${DESC[$1]}"
+  case "$1" in
+    asr-nemotron)    sherpa sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 asr-models ;;
+    asr-nemotron-en) sherpa sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25 asr-models ;;
+    asr-parakeet)    sherpa sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 asr-models ;;
+    tts-kokoro)      sherpa kokoro-multi-lang-v1_0 tts-models ;;
+    tts-piper-ru)    sherpa vits-piper-ru_RU-irina-medium tts-models ;;
+    tts-piper-uk)    sherpa vits-piper-uk_UA-ukrainian_tts-medium tts-models ;;
+    mt-*)            quickmt "${1#mt-}" ;;
+    *) echo "unknown model '$1' (see --list)" >&2; exit 1 ;;
+  esac
+}
+
+if [[ "${1:-}" == "--list" || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  echo "Models (default set: ${DEFAULT[*]}):"
+  for m in "${ORDER[@]}"; do printf '  %-16s %s\n' "$m" "${DESC[$m]}"; done
+  echo "Target directory: $DIR"
+  exit 0
+fi
+
+need curl; need tar; need sha256sum; need bzip2
+mkdir -p "$DIR"
+models=("$@")
+[[ ${#models[@]} -eq 0 ]] && models=("${DEFAULT[@]}")
+for m in "${models[@]}"; do get "$m"; done
+echo "Done. Models are in $DIR"
+if [[ " ${models[*]} " == *" tts-piper-"* ]] && ! command -v espeak-ng >/dev/null; then
+  echo "Note: Piper voices need espeak-ng for phonemes, e.g. 'sudo apt install espeak-ng'."
+fi

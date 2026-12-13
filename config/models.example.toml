@@ -1,0 +1,123 @@
+# Tolmach configuration with real offline models (English <-> Russian).
+#
+#   scripts/download-models.sh            # ~2.5 GB into ~/.local/share/tolmach/models
+#   sudo apt install espeak-ng            # phonemes for the Piper (Russian) voice
+#   cp config/models.example.toml ~/.config/tolmach/config.toml
+#   tolmachd bench --say "Привет! Как у тебя дела сегодня?"
+#   tolmachd run
+#
+# Models (all allow commercial use; licenses and attribution in docs/models.md):
+#   ASR  Nemotron 3.5 ASR Streaming 0.6B  - multilingual, text appears while you speak
+#   MT   quickmt en-ru / ru-en            - CTranslate2, int8 on CPU
+#   TTS  Kokoro 82M (English), Piper ru_RU irina (Russian)
+#
+# For Ukrainian: scripts/download-models.sh tts-piper-uk mt-en-uk mt-uk-en, then
+# point the engines below at quickmt-en-uk / quickmt-uk-en and the uk voice.
+
+[general]
+log_level = "info"
+device_sample_rate = 48000
+
+# ------------------------------------------------------------------ engines --
+
+# Streaming ASR. One engine serves both sessions (each gets its own stream).
+[engines.asr]
+role = "asr"
+kind = "sherpa_online"
+model_dir = "~/.local/share/tolmach/models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"
+encoder = "encoder.int8.onnx"
+decoder = "decoder.int8.onnx"
+joiner = "joiner.int8.onnx"
+tokens = "tokens.txt"
+# "session": tell the model the session's source language (most accurate);
+# "auto": let it detect; or a fixed code like "ru".
+language = "session"
+threads = 4
+# provider = "cuda"    # with a CUDA build of the sherpa-onnx libraries
+
+# Whole-utterance alternative: Parakeet TDT 0.6B v3 (25 European languages).
+# Often more accurate, but text appears only after you stop speaking.
+# Download with: scripts/download-models.sh asr-parakeet
+[engines.asr_parakeet]
+role = "asr"
+kind = "sherpa_offline"
+model_dir = "~/.local/share/tolmach/models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+model_type = "nemo_transducer"
+encoder = "encoder.int8.onnx"
+decoder = "decoder.int8.onnx"
+joiner = "joiner.int8.onnx"
+tokens = "tokens.txt"
+threads = 4
+
+[engines.mt_ru_en]
+role = "mt"
+kind = "ct2"
+model = "~/.local/share/tolmach/models/quickmt-ru-en"
+source_lang = "ru"
+target_lang = "en"
+threads = 4
+beam_size = 2           # 1 = greedy, a bit faster
+# device = "cuda"       # needs a build with the `cuda` feature
+
+[engines.mt_en_ru]
+role = "mt"
+kind = "ct2"
+model = "~/.local/share/tolmach/models/quickmt-en-ru"
+source_lang = "en"
+target_lang = "ru"
+threads = 4
+beam_size = 2
+
+# English voice. Kokoro speaker ids: 0..53; 3 = af_heart.
+[engines.tts_en]
+role = "tts"
+kind = "sherpa_tts"
+model_type = "kokoro"
+model_dir = "~/.local/share/tolmach/models/kokoro-multi-lang-v1_0"
+model = "model.onnx"
+voices = "voices.bin"
+tokens = "tokens.txt"
+lexicon = "lexicon-us-en.txt,lexicon-zh.txt"
+speaker = 3
+threads = 2
+
+# Russian voice (Piper). Phonemes come from the espeak-ng program.
+[engines.tts_ru]
+role = "tts"
+kind = "sherpa_tts"
+model_type = "vits"
+model_dir = "~/.local/share/tolmach/models/vits-piper-ru_RU-irina-medium"
+model = "ru_RU-irina-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+# ----------------------------------------------------------------- sessions --
+
+[[sessions]]
+name = "me-to-them"
+source_lang = "ru"
+target_lang = "en"
+input = { kind = "default" }
+output = { kind = "virtual_mic", name = "tolmach_mic", description = "Tolmach Mic (translated)" }
+asr = "asr"
+mt = "mt_ru_en"
+tts = "tts_en"
+
+[sessions.vad]
+hangover_ms = 450
+max_utterance_ms = 12000
+
+[[sessions]]
+name = "them-to-me"
+source_lang = "en"
+target_lang = "ru"
+input = { kind = "virtual_speaker", name = "tolmach_call", description = "Tolmach Call Audio" }
+output = { kind = "default" }
+asr = "asr"
+mt = "mt_en_ru"
+tts = "tts_ru"
+
+[sessions.vad]
+hangover_ms = 450
+max_utterance_ms = 12000

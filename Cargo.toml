@@ -4,6 +4,8 @@ members = [
     "crates/tolmach-core",
     "crates/tolmach-audio",
     "crates/tolmach-llama",
+    "crates/tolmach-sherpa",
+    "crates/tolmach-ct2",
     "crates/tolmach-cloud",
     "apps/tolmachd",
     "apps/tolmach-gui",
@@ -21,6 +23,8 @@ publish = false
 tolmach-core = { path = "crates/tolmach-core" }
 tolmach-audio = { path = "crates/tolmach-audio" }
 tolmach-llama = { path = "crates/tolmach-llama" }
+tolmach-sherpa = { path = "crates/tolmach-sherpa", default-features = false }
+tolmach-ct2 = { path = "crates/tolmach-ct2", default-features = false }
 tolmach-cloud = { path = "crates/tolmach-cloud" }
 
 anyhow = "1"

@@ -14,6 +14,7 @@
 //! * [`event`]    – events the pipeline emits (subtitles, latency, errors).
 //! * [`control`]  – JSON-lines protocol between the daemon and the GUI.
 //! * [`stub`]     – deterministic fake engines for dry runs and tests.
+//! * [`text`]     – sentence and clause splitting shared by MT and TTS engines.
 
 pub mod audio;
 pub mod config;
@@ -25,6 +26,7 @@ pub mod pipeline;
 pub mod registry;
 pub mod stub;
 pub mod testing;
+pub mod text;
 pub mod vad;
 
 pub use anyhow::{Error, Result};

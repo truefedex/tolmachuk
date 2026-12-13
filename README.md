@@ -35,8 +35,14 @@ cargo build --release
 ./target/release/tolmachd dry-run            # writes dry-run-output.wav
 ./target/release/tolmachd dry-run --s2s      # same, through the direct S2S path
 
-# 2. Real setup
-./target/release/tolmachd init               # writes ~/.config/tolmach/config.toml
+# 2. Real models (English <-> Russian, ~2.5 GB; see docs/models.md)
+sudo apt install espeak-ng                   # phonemes for Piper voices
+scripts/download-models.sh                   # into ~/.local/share/tolmach/models
+mkdir -p ~/.config/tolmach && cp config/models.example.toml ~/.config/tolmach/config.toml
+./target/release/tolmachd bench --say "Привет! Как у тебя дела сегодня?"   # latency on this PC
+
+# 3. Run it
+./target/release/tolmachd init               # (or) writes the stub config to ~/.config/tolmach/config.toml
 ./target/release/tolmachd check              # validates and shows what would run
 ./target/release/tolmachd run                # until Ctrl+C or `tolmachd stop`
 ./target/release/tolmach-gui                 # settings window, start/stop, live subtitles
@@ -45,7 +51,8 @@ cargo build --release
 tolmachd devices      # audio backends and devices in this build
 tolmachd engines      # engine kinds compiled in
 tolmachd status       # ask the running daemon
-tolmachd translate -e mt_llama --from uk --to en "Добрий день"
+tolmachd translate -e mt_ru_en --from ru --to en "Добрый день"
+tolmachd bench --wav me.wav --runs 10   # measure a session on your own recording
 ```
 
 While `tolmachd run` is up, `pw-cli ls Node` (or `pavucontrol`, `qpwgraph`,
@@ -84,8 +91,10 @@ llama context, its own recognizer state).
 | `crates/tolmach-core` | No audio-backend or model code. Engine traits (`AsrEngine`, `Translator`, `TtsEngine`, `S2sEngine`), audio I/O traits, resampler, energy VAD, session pipeline, config, events, control protocol, engine registry, stub engines, test signals. |
 | `crates/tolmach-audio` | Audio endpoints: PipeWire virtual mic/speaker (Linux), physical devices via cpal (all OSes), WAV files, null. Real-time callbacks talk to the pipeline through lock-free ring buffers. |
 | `crates/tolmach-llama` | `kind = "llama"` translator on llama.cpp through the `llama-cpp-2` crate. |
+| `crates/tolmach-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
+| `crates/tolmach-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
 | `crates/tolmach-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
-| `apps/tolmachd` | Daemon and CLI. |
+| `apps/tolmachd` | Daemon and CLI, including `tolmachd bench` (latency of a session's engines on this computer). |
 | `apps/tolmach-gui` | Settings window (eframe/egui, works on Linux, Windows, macOS). |
 
 ### Key design decisions
@@ -150,13 +159,24 @@ Endpoint kinds: `default`, `device` (by name), `virtual_mic`,
 | Config, validation, control socket, CLI | working |
 | Settings GUI | working: sessions, engines, endpoints, VAD, start/stop daemon, live subtitles |
 | llama.cpp translator | implemented (chat template or raw prompt, KV prefix reuse, history); builds and unit tests pass; not yet run on a real GGUF model |
-| ASR, TTS | **stubs** (scripted transcript, tone "speech") |
+| Streaming ASR (`sherpa_online`: Nemotron 3.5 ASR Streaming, Zipformer, ...) | implemented on sherpa-onnx; builds, unit tests pass; **not yet run on real model weights** |
+| Utterance ASR (`sherpa_offline`: Parakeet TDT v3, Whisper, SenseVoice, ...) | implemented; same state |
+| TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; espeak-ng phonemizer tested; **voices not yet run** |
+| Translation (`ct2`: quickmt, Opus-MT on CTranslate2) | implemented, sentence-by-sentence partials; **not yet run on a real model** |
+| `tolmachd bench` latency measurement | working (checked on stub engines) |
+| Model downloader with checksums (`scripts/download-models.sh`) | working (checked against a local mirror) |
 | Cloud | config and protocol only |
 
-To test the translator with a real model:
+To test engines with real models (after `scripts/download-models.sh`):
 
 ```sh
+M=~/.local/share/tolmach/models
 TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama -- --ignored
+TOLMACH_TEST_CT2=$M/quickmt-en-ru cargo test -p tolmach-ct2 -- --ignored --nocapture
+TOLMACH_TEST_ONLINE_ASR=$M/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 \
+  TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru cargo test -p tolmach-sherpa online -- --ignored --nocapture
+TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
+  cargo test -p tolmach-sherpa real_piper -- --ignored --nocapture
 ```
 
 ## Building
@@ -164,8 +184,19 @@ TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama -- --ignored
 * Rust 1.80+ (developed with 1.97).
 * `tolmach-llama` builds llama.cpp from source: needs `cmake`, a C++ compiler
   and `libclang` (bindgen). First build takes a few minutes.
-* Features of `tolmachd`: `llama`, `cpal`, `pipewire` (all default),
-  `cuda`, `vulkan` (GPU offload for llama.cpp). Example:
+* `tolmach-ct2` builds CTranslate2 from source (cmake, C++17); the first
+  build takes several minutes.
+* `tolmach-sherpa` downloads prebuilt sherpa-onnx + ONNX Runtime libraries
+  from the sherpa-onnx GitHub releases during the build and copies them next
+  to the binary (found through an `$ORIGIN` run path). Offline builds: set
+  `SHERPA_ONNX_LIB_DIR` to a directory with `libsherpa-onnx-c-api.so` and
+  `libonnxruntime.so` (for example from `pip install sherpa-onnx-core`).
+  Ship those two libraries with the binary.
+* Piper voices need the `espeak-ng` program at run time (GPL-3.0; Tolmach
+  runs it as a separate process and does not link it).
+* Features of `tolmachd`: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire` (all
+  default), `sherpa-static` (link sherpa-onnx statically instead of `sherpa`),
+  `cuda` (GPU for llama.cpp and CTranslate2), `vulkan` (GPU offload for llama.cpp). Example:
   `cargo build --release -p tolmachd --features vulkan`. Without features
   (`--no-default-features`) it builds with stubs and WAV files only, which is
   handy for CI and for other platforms before their audio backend exists.
@@ -174,17 +205,16 @@ TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama -- --ignored
 
 ## Next steps
 
-1. **ASR**: streaming recognizer behind `AsrEngine`. Candidates: sherpa-onnx
-   (streaming Zipformer, Apache-2.0, good Rust bindings) or whisper.cpp via
-   `whisper-rs` (not truly streaming; also note it bundles its own ggml, which
-   can clash with llama.cpp's when linked into one binary, so build it as a
-   shared lib or use one ggml).
-2. **TTS**: Piper or Kokoro via ONNX Runtime / sherpa-onnx, streaming by
-   sentence.
+1. Run the real-model engines on a desktop (`scripts/download-models.sh`,
+   the ignored tests above, `tolmachd bench`) and fix what real weights
+   reveal; tune `hangover_ms`, beam size and threads from the numbers.
+2. Start TTS on the MT partial (first sentence) instead of the whole
+   translation, and translate committed ASR segments before the utterance
+   ends, to cut the end-to-end delay further.
 3. **Silero VAD** (ONNX) instead of the energy VAD; echo suppression for the
    "them-to-me" direction so Tolmach does not translate its own voice.
-4. Pick commercial-use models and measure end-to-end latency on a mid-range
-   CPU and GPU; add a model downloader with checksums.
+4. GPU builds: CUDA sherpa-onnx libraries (`provider = "cuda"`) and the
+   `cuda` feature for CTranslate2; measure on a mid-range GPU.
 5. Windows: virtual devices need a driver (VB-CABLE-style or a signed
    AudioDriverKit-like WDM driver); first version can ask the user to install
    a free virtual cable and use `device` endpoints. Control socket over a named
@@ -204,4 +234,5 @@ TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama -- --ignored
 
 Not decided yet. Plan: open core, with the core, daemon, GUI and cloud client
 open source, and premium engines, voices and the cloud service closed. Check
-each model's license before shipping it by default.
+each model's license before shipping it by default; the models suggested in
+`docs/models.md` all allow commercial use (some ask for attribution).

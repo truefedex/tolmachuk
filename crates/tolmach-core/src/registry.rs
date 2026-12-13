@@ -130,6 +130,10 @@ impl EngineSet {
         self.engines.insert(id.into(), h);
     }
 
+    pub fn contains(&self, id: &str) -> bool {
+        self.engines.contains_key(id)
+    }
+
     pub fn asr(&self, id: &str) -> crate::Result<Arc<dyn AsrEngine>> {
         match self.engines.get(id) {
             Some(EngineHandle::Asr(e)) => Ok(e.clone()),

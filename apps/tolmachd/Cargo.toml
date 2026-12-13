@@ -7,11 +7,18 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = ["llama", "cpal", "pipewire"]
+default = ["llama", "sherpa", "ct2", "cpal", "pipewire"]
 llama = ["dep:tolmach-llama"]
+# Speech recognition and synthesis through sherpa-onnx (ONNX Runtime), linked
+# as shared libraries (downloaded by the build; see docs/models.md).
+sherpa = ["dep:tolmach-sherpa", "tolmach-sherpa/shared"]
+# Link sherpa-onnx statically instead (one self-contained binary).
+sherpa-static = ["dep:tolmach-sherpa", "tolmach-sherpa/static"]
+# Translation through CTranslate2 (quickmt, Opus-MT).
+ct2 = ["dep:tolmach-ct2"]
 cpal = ["tolmach-audio/cpal"]
 pipewire = ["tolmach-audio/pipewire"]
-cuda = ["llama", "tolmach-llama/cuda"]
+cuda = ["llama", "tolmach-llama/cuda", "ct2", "tolmach-ct2/cuda"]
 vulkan = ["llama", "tolmach-llama/vulkan"]
 
 [dependencies]
@@ -19,6 +26,10 @@ tolmach-core.workspace = true
 tolmach-audio.workspace = true
 tolmach-cloud.workspace = true
 tolmach-llama = { workspace = true, optional = true }
+tolmach-sherpa = { workspace = true, optional = true }
+tolmach-ct2 = { workspace = true, optional = true }
+hound.workspace = true
+serde.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde_json.workspace = true
@@ -27,3 +38,6 @@ tracing-subscriber.workspace = true
 crossbeam-channel.workspace = true
 parking_lot.workspace = true
 ctrlc = "3"
+
+[dev-dependencies]
+toml.workspace = true
