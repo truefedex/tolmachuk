@@ -114,7 +114,8 @@ Commands below are for PowerShell, from the repository root.
    mkdir $env:APPDATA\tolmach -Force; copy config\models.example.toml $env:APPDATA\tolmach\config.toml
    .\target\release\tolmachd check
    .\target\release\tolmachd bench --say "Привет! Как у тебя дела сегодня?"
-   .\target\release\tolmachd run             # stop with Ctrl+C
+   .\target\release\tolmachd run             # stop with Ctrl+C or `tolmachd stop`
+   .\target\release\tolmach-gui              # settings, start/stop, live subtitles
    ```
 
 6. In the call app (or Chrome for Meet) choose **Tolmach Virtual Microphone** as
@@ -122,10 +123,8 @@ Commands below are for PowerShell, from the repository root.
    System > Sound > Volume mixer, the app's output device (Windows remembers it).
    Use headphones: from speakers your real mic hears the translation.
 
-Not on Windows yet: the control socket (planned as a named pipe), so
-`tolmachd stop`/`status` do not work and the GUI can edit the config and start
-the daemon, but not show its status or stop it; run `tolmachd run` in a
-terminal instead.
+The daemon and the GUI talk over a named pipe, `\\.\pipe\tolmach-<user>`
+(the Windows counterpart of the Unix socket).
 
 ## Architecture
 
@@ -170,7 +169,8 @@ llama context, its own recognizer state).
 
 * **Daemon + thin GUI.** Audio and models live in `tolmachd`; the GUI only
   edits the TOML config and talks to the daemon over a local socket
-  (`$XDG_RUNTIME_DIR/tolmach.sock`, JSON lines, see `tolmach_core::control`).
+  (`$XDG_RUNTIME_DIR/tolmach.sock`; on Windows the named pipe
+  `\\.\pipe\tolmach-<user>`; JSON lines, see `tolmach_core::control`).
   The daemon can run headless (autostart, systemd user unit, tray app later),
   and the GUI toolkit can be swapped without touching the engine.
 * **Engines behind traits, picked by `kind` in config.** The `Registry` maps
@@ -288,7 +288,7 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
    in `drivers/windows/tolmach-vad` (from Microsoft's simpleaudiosample) adds
    "Tolmach Virtual Microphone" (`tolmachd` feeds it over IOCTL) and "Tolmach
    Virtual Speaker" (the call app plays into it, `tolmachd` records it with
-   WASAPI loopback). Both tested with test tones, not yet on a live call. Control socket over a named pipe. macOS: an AudioServerPlugIn (BlackHole-style) for virtual devices.
+   WASAPI loopback). Both tested with test tones, not yet on a live call. macOS: an AudioServerPlugIn (BlackHole-style) for virtual devices.
 6. Closed `tolmach-pro` crate and the cloud transport; packaging (Flatpak,
    .deb, MSI); tray icon; autostart.
 
@@ -298,7 +298,6 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
   the buffered audio to play out.
 * The GUI device field is free text (see `tolmachd devices`); a device picker
   needs the daemon to report devices over the socket.
-* The control socket is Unix-only for now (Windows: see the Windows quick start).
 
 ## Licensing
 

@@ -2,7 +2,7 @@
 //! CLI). One JSON object per line over a local socket:
 //!
 //! * Linux/macOS: Unix domain socket, default `$XDG_RUNTIME_DIR/tolmach.sock`.
-//! * Windows (later): a named pipe `\\.\pipe\tolmach` with the same framing.
+//! * Windows: a named pipe, default `\\.\pipe\tolmach-<user>`, same framing.
 //!
 //! The daemon owns audio and models; the GUI is a thin, restartable client.
 //! That split keeps the GUI toolkit swappable and lets the daemon run headless
@@ -60,37 +60,74 @@ pub struct SessionStatus {
     pub engines: String,
 }
 
-/// Platform default socket path.
+/// Platform default socket path (on Windows a named pipe path).
 pub fn default_socket_path() -> PathBuf {
-    if let Some(dir) = dirs::runtime_dir() {
-        return dir.join("tolmach.sock");
+    #[cfg(windows)]
+    {
+        // Pipe names are machine-wide: one per user, so two users' daemons
+        // do not collide.
+        let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
+        let user: String = user.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect();
+        PathBuf::from(format!(r"\\.\pipe\tolmach-{user}"))
     }
-    let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
-    std::env::temp_dir().join(format!("tolmach-{user}.sock"))
+    #[cfg(not(windows))]
+    {
+        if let Some(dir) = dirs::runtime_dir() {
+            return dir.join("tolmach.sock");
+        }
+        let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
+        std::env::temp_dir().join(format!("tolmach-{user}.sock"))
+    }
 }
 
 /// Send one request and read one response (blocking, with a short timeout).
-#[cfg(unix)]
 pub fn request(path: &std::path::Path, req: &Request) -> crate::Result<Response> {
     use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixStream;
-    use std::time::Duration;
 
-    let mut stream = UnixStream::connect(path)?;
-    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+    let mut stream = connect(path)?;
     let mut line = serde_json::to_string(req)?;
     line.push('\n');
     stream.write_all(line.as_bytes())?;
     let mut reader = BufReader::new(stream);
     let mut resp = String::new();
     reader.read_line(&mut resp)?;
+    if resp.is_empty() {
+        anyhow::bail!("daemon closed the connection without answering");
+    }
     Ok(serde_json::from_str(&resp)?)
 }
 
-#[cfg(not(unix))]
-pub fn request(_path: &std::path::Path, _req: &Request) -> crate::Result<Response> {
-    anyhow::bail!("control socket is not implemented on this platform yet (planned: named pipe)")
+#[cfg(unix)]
+fn connect(path: &std::path::Path) -> crate::Result<std::os::unix::net::UnixStream> {
+    use std::time::Duration;
+    let stream = std::os::unix::net::UnixStream::connect(path)?;
+    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+    Ok(stream)
+}
+
+/// Opens the daemon's named pipe. The daemon answers at once, so there is no
+/// read timeout; while all pipe instances are busy (ERROR_PIPE_BUSY) retry
+/// for up to 3 s.
+#[cfg(windows)]
+fn connect(path: &std::path::Path) -> crate::Result<std::fs::File> {
+    use std::time::{Duration, Instant};
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match std::fs::OpenOptions::new().read(true).write(true).open(path) {
+            Ok(f) => return Ok(f),
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn connect(_path: &std::path::Path) -> crate::Result<std::fs::File> {
+    anyhow::bail!("control socket is not implemented on this platform")
 }
 
 #[cfg(test)]

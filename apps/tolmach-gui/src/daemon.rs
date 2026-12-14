@@ -117,13 +117,21 @@ impl DaemonLink {
     /// Launch `tolmachd -c <config> run` detached from the window.
     pub fn launch(&self, config_path: &Path) {
         let exe = daemon_executable();
-        let res = std::process::Command::new(&exe)
-            .arg("-c")
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.arg("-c")
             .arg(config_path)
             .arg("run")
             .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .spawn();
+            .stdout(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            // tolmachd is a console program: without this Windows opens a
+            // console window for it (closing that window would kill it).
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let res = cmd.spawn();
         self.view.lock().note = Some(match res {
             Ok(child) => format!("started {} (pid {})", exe.display(), child.id()),
             Err(e) => format!("could not start {}: {e}", exe.display()),
