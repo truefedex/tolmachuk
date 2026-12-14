@@ -91,10 +91,43 @@ fn err_fn(alive: Arc<AtomicBool>) -> impl FnMut(cpal::Error) + Send + 'static {
 pub fn open_input(name: Option<&str>, _preferred_rate: u32) -> tolmach_core::Result<Box<dyn AudioInput>> {
     let name = name.map(str::to_string);
     let label = name.clone().unwrap_or_else(|| "default".into());
+    open_capture(label, "input", move |host| {
+        let dev = find(host, name.as_deref(), true)?;
+        let cfg = dev.default_input_config()?;
+        Ok((dev, cfg))
+    })
+}
+
+/// Name (part of) of the render endpoint of our Windows driver
+/// (drivers/windows/tolmach-vad): apps play into it, we record it back.
+#[cfg(windows)]
+pub const WINDOWS_VIRTUAL_SPEAKER: &str = "Tolmach Virtual Audio Device";
+
+/// Records what apps play into an output device (WASAPI loopback: cpal turns
+/// an input stream on an output device into a loopback stream).
+#[cfg(windows)]
+pub fn open_loopback_input(name: &str, _preferred_rate: u32) -> tolmach_core::Result<Box<dyn AudioInput>> {
+    let want = name.to_string();
+    open_capture(format!("loopback:{want}"), "loopback of", move |host| {
+        let dev = find(host, Some(&want), false).map_err(|_| {
+            anyhow!(
+                "no output device matching {want:?}: is the Tolmach virtual audio driver installed? \
+                 (drivers/windows/tolmach-vad/README.md)"
+            )
+        })?;
+        let cfg = dev.default_output_config()?;
+        Ok((dev, cfg))
+    })
+}
+
+fn open_capture(
+    label: String,
+    what: &'static str,
+    select: impl FnOnce(&cpal::Host) -> tolmach_core::Result<(cpal::Device, cpal::SupportedStreamConfig)> + Send + 'static,
+) -> tolmach_core::Result<Box<dyn AudioInput>> {
     let ((cons, rate, desc), guard) = run_device(label, move |alive| {
         let host = cpal::default_host();
-        let dev = find(&host, name.as_deref(), true)?;
-        let cfg = dev.default_input_config()?;
+        let (dev, cfg) = select(&host)?;
         let (rate, ch) = (cfg.sample_rate(), cfg.channels() as usize);
         let (mut prod, cons) = ring(rate as usize * 10);
         let stream = match cfg.sample_format() {
@@ -122,7 +155,7 @@ pub fn open_input(name: Option<&str>, _preferred_rate: u32) -> tolmach_core::Res
             other => bail!("unsupported input sample format {other:?}"),
         };
         stream.play()?;
-        Ok((stream, (cons, rate, format!("input '{}' @{rate} Hz", device_label(&dev)))))
+        Ok((stream, (cons, rate, format!("{what} '{}' @{rate} Hz", device_label(&dev)))))
     })?;
     Ok(Box::new(RingInput { cons, rate, label: desc, guard }))
 }
@@ -164,4 +197,49 @@ pub fn open_output(name: Option<&str>, _preferred_rate: u32) -> tolmach_core::Re
         Ok((stream, (prod, rate, format!("output '{}' @{rate} Hz", device_label(&dev)))))
     })?;
     Ok(Box::new(RingOutput { prod, rate, label: desc, guard }))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+    use tolmach_core::audio::ReadResult;
+
+    /// Needs the installed driver. Plays a 440 Hz tone into "Tolmach Virtual
+    /// Speaker" and records it back through WASAPI loopback:
+    /// `cargo test -p tolmach-audio --features cpal virtual_speaker -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn real_virtual_speaker_loopback() {
+        let mut input = open_loopback_input(WINDOWS_VIRTUAL_SPEAKER, 48_000).unwrap();
+        let mut output = open_output(Some(WINDOWS_VIRTUAL_SPEAKER), 48_000).unwrap();
+        println!("{} -> {}", output.describe(), input.describe());
+        let rate = output.sample_rate();
+        let tone: Vec<f32> = (0..rate * 2)
+            .map(|i| 0.3 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / rate as f32).sin())
+            .collect();
+        output.write(&tone).unwrap();
+
+        let (mut n, mut peak, mut crossings, mut prev) = (0usize, 0f32, 0usize, 0f32);
+        let end = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < end {
+            if let ReadResult::Audio(chunk) = input.read(Duration::from_millis(100)).unwrap() {
+                for &s in &chunk.samples {
+                    if s.abs() > 0.01 {
+                        n += 1;
+                        if (s > 0.0) != (prev > 0.0) {
+                            crossings += 1;
+                        }
+                        prev = s;
+                    }
+                    peak = peak.max(s.abs());
+                }
+            }
+        }
+        let hz = crossings as f32 / 2.0 / (n as f32 / input.sample_rate() as f32);
+        println!("{n} non-silent samples, peak {peak:.3}, ~{hz:.0} Hz");
+        assert!(n as u32 > input.sample_rate(), "expected over 1 s of tone back");
+        assert!((peak - 0.3).abs() < 0.05, "peak {peak}");
+        assert!((hz - 440.0).abs() < 20.0, "frequency {hz}");
+    }
 }

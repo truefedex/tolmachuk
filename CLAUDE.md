@@ -31,7 +31,7 @@ TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa
 
 - System deps (Debian/Ubuntu): `build-essential cmake clang libclang-dev pkg-config libpipewire-0.3-dev libspa-0.2-dev libasound2-dev`; `espeak-ng` at run time for Piper voices (run as a child process, never linked — it is GPL).
 - `tolmach-sherpa` downloads prebuilt sherpa-onnx + ONNX Runtime during the build. Offline: set `SHERPA_ONNX_LIB_DIR` to a dir containing `libsherpa-onnx-c-api.so` and `libonnxruntime.so`. With the shared `sherpa` feature, `apps/tolmachd/build.rs` adds an `$ORIGIN` rpath so the binary finds those libs beside itself.
-- `tolmachd` features: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire`, `process-loopback`, `windows-vmic` (default; the last three are no-ops off their OS); `sherpa-static`, `cuda`, `vulkan` opt-in.
+- `tolmachd` features: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire`, `windows-vmic` (default; the last two are no-ops off their OS); `sherpa-static`, `cuda`, `vulkan` opt-in.
 
 ## Architecture
 
@@ -40,9 +40,9 @@ TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa
 - **Engines are `Send + Sync`, loaded once into an `EngineSet`** and shared by all sessions; each session opens its own per-stream state (llama context, recognizer state, etc.) through the `*Stream`/`*Session` traits.
 - **Pipeline** (`pipeline.rs`, `spawn_session`): each stage (capture, asr, mt, tts or s2s, playback) is its own named thread connected by bounded crossbeam channels, plus a supervisor thread. Stages emit partial results and per-stage latency (`asr_finalize`, `mt`, `tts_first_audio`, `end_to_end`) as `Event`s. Audio real-time callbacks in `tolmach-audio` talk to the pipeline via lock-free ring buffers — never block in them.
 - **Daemon + thin GUI**: `tolmach-gui` (eframe/egui) only edits the TOML config and talks to the daemon over a Unix socket (`$XDG_RUNTIME_DIR/tolmach.sock`, JSON lines, `tolmach_core::control`); it launches `tolmachd` found next to its own executable. Keep audio/model logic out of the GUI.
-- **Windows**: the virtual mic is our own WaveRT driver in `drivers/windows/tolmach-vad` (C++/WDK, built with its `build.ps1`, VS 2022 + WDK 26100). `tolmachd` feeds it over IOCTL on `\\.\TolmachVAD` (`tolmach_ioctl.h` <-> `tolmach-audio/src/windows_vmic.rs`: change both together). App audio is captured with WASAPI process loopback, no driver.
+- **Windows**: the virtual mic is our own WaveRT driver in `drivers/windows/tolmach-vad` (C++/WDK, built with its `build.ps1`, VS 2022 + WDK 26100). `tolmachd` feeds it over IOCTL on `\\.\TolmachVAD` (`tolmach_ioctl.h` <-> `tolmach-audio/src/windows_vmic.rs`: change both together). The driver's "Tolmach Virtual Speaker" is the Windows `virtual_speaker`: `tolmachd` records it with WASAPI loopback through cpal.
 - **Virtual devices** are native PipeWire streams (`media.class = Audio/Source` / `Audio/Sink`) in `tolmach-audio/src/pipewire_virtual.rs`, not PulseAudio null-sink modules.
-- Endpoint kinds in config: `default`, `device`, `virtual_mic`, `virtual_speaker`, `process_loopback` (Windows WASAPI per-app capture), `wav_file`, `synthetic`, `null`. Example configs: `config/tolmach.example.toml` (stubs), `config/models.example.toml` (real models), `config/dry-run.toml`.
+- Endpoint kinds in config: `default`, `device`, `virtual_mic`, `virtual_speaker`, `wav_file`, `synthetic`, `null`. Example configs: `config/tolmach.example.toml` (stubs), `config/models.example.toml` (real models), `config/dry-run.toml`.
 - `tolmach-cloud` is protocol/config only — no transport yet.
 
 ## Conventions

@@ -14,6 +14,13 @@ Abstract:
 #ifndef _SIMPLEAUDIOSAMPLE_SPEAKERTOPTABLE_H_
 #define _SIMPLEAUDIOSAMPLE_SPEAKERTOPTABLE_H_
 
+//
+// Endpoint name: MediaCategories\{4139a8a7-6891-43a1-a1ae-350441d81e18}\Name,
+// registered by TolmachVAD.inx ("Tolmach Virtual Speaker").
+// {4139a8a7-6891-43a1-a1ae-350441d81e18}
+DEFINE_GUID(SPEAKER_CUSTOM_NAME,
+    0x4139a8a7, 0x6891, 0x43a1, 0xa1, 0xae, 0x35, 0x04, 0x41, 0xd8, 0x1e, 0x18);
+
 //=============================================================================
 static
 KSDATARANGE SpeakerTopoPinDataRangesBridge[] =
@@ -75,8 +82,10 @@ PCPIN_DESCRIPTOR SpeakerTopoMiniportPins[] =
       SpeakerTopoPinDataRangePointersBridge,            // DataRanges
       KSPIN_DATAFLOW_OUT,                               // DataFlow
       KSPIN_COMMUNICATION_NONE,                         // Communication
-      &KSNODETYPE_SPEAKER,                              // Category
-      NULL,                                             // Name
+      // Not KSNODETYPE_SPEAKER: with it Windows 11 showed "Speakers" despite
+      // the pin Name (observed, undocumented); a line output should use it.
+      &KSNODETYPE_LINE_CONNECTOR,                       // Category
+      &SPEAKER_CUSTOM_NAME,                             // Name
       0                                                 // Reserved
     }
   }

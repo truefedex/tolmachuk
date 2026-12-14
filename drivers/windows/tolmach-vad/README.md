@@ -6,13 +6,19 @@ WaveRT/PortCls driver that exposes
 | endpoint | direction | purpose |
 |---|---|---|
 | **Tolmach Virtual Microphone** | capture | call apps (Zoom, Meet in Chrome, Discord) select it as their mic and hear the translation |
-| Tolmach Virtual Speaker | render | optional; audio played here is discarded for now |
+| **Tolmach Virtual Speaker** | render (line output) | the call app / browser plays the other side here; `tolmachd` records it back, the user hears only the translation |
 
 Hardware ID: `ROOT\TolmachVAD`, service `TolmachVAD`, binary `TolmachVAD.sys`.
 
-Capturing what the *other side* says does not need this driver: `tolmachd`
-grabs the call app's output with WASAPI process loopback (endpoint
-`kind = "process_loopback"`, `process = "chrome.exe"`).
+The speaker is a sink: audio played into it goes nowhere (so the original is not heard)
+and `tolmachd` records it through standard WASAPI loopback (`virtual_speaker` endpoint,
+`crates/tolmach-audio/src/device.rs`). The user points the call app at it once in
+Settings > System > Sound > Volume mixer (app output device).
+
+Endpoint names come from the topology bridge pins' Name GUIDs, registered per device under
+`HKR\MediaCategories` in the INF. The speaker's bridge pin is a `KSNODETYPE_LINE_CONNECTOR`:
+with `KSNODETYPE_SPEAKER` Windows 11 kept calling it "Speakers" (observed). Windows also tends
+to make newly installed endpoints the default devices: switch back in Sound settings.
 
 ## Status: skeleton
 
@@ -23,7 +29,8 @@ grabs the call app's output with WASAPI process loopback (endpoint
   InfVerif passes. MS-PL, see `LICENSE-MS-PL.txt`;
   Microsoft's notices in the sources are kept.
 - Changed vs. upstream: product names, hardware ID, service and binary names, INF converted
-  from UTF-16 to ASCII, the IOCTL feed below (replaces the sample's sine test tone). C++ class names (`CMiniport*SimpleAudioSample`) are left
+  from UTF-16 to ASCII, endpoint names, the IOCTL feed below (replaces the sample's sine
+  test tone). C++ class names (`CMiniport*SimpleAudioSample`) are left
   as in upstream so upstream fixes still merge cleanly.
 - **Microphone feed (IOCTL).** The driver creates a control device `\\.\TolmachVAD`
   (`Source/Main/tolmachctl.cpp`, protocol in `Source/Inc/tolmach_ioctl.h`): user mode
@@ -34,8 +41,8 @@ grabs the call app's output with WASAPI process loopback (endpoint
   overruns; `IOCTL_TOLMACH_RESET` drops the queue. Access: SYSTEM, Administrators and
   interactive users. On the Rust side `virtual_mic` (feature `windows-vmic`,
   `crates/tolmach-audio/src/windows_vmic.rs`) keeps ~100 ms queued in the driver.
-- Render data is discarded (`DoNotCreateDataFiles` defaults to 1, so the sample's
-  "save render to WAV" path stays off).
+- Render data is discarded in the driver (`DoNotCreateDataFiles` defaults to 1, so the
+  sample's "save render to WAV" path stays off); WASAPI loopback still sees it.
 
 ## Build
 

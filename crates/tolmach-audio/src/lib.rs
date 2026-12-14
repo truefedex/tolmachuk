@@ -7,8 +7,7 @@
 //! |-------------------|--------------------------------|----------------------------------------------|
 //! | `default`, `device` | cpal (ALSA / PipeWire-ALSA)  | cpal (WASAPI / CoreAudio)                    |
 //! | `virtual_mic`     | PipeWire stream, class Audio/Source | Windows: own driver `drivers/windows/tolmach-vad` over IOCTL (feature `windows-vmic`); macOS: AudioServerPlugIn |
-//! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | Windows: use `process_loopback` instead     |
-//! | `process_loopback` | —                             | Windows: WASAPI process loopback (feature `process-loopback`) |
+//! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | Windows: WASAPI loopback of the driver's "Tolmach Virtual Speaker" (feature `cpal`) |
 //! | `wav_file`, `synthetic`, `null` | everywhere          | everywhere                                    |
 
 use anyhow::bail;
@@ -24,8 +23,6 @@ mod ring;
 mod device;
 #[cfg(all(feature = "pipewire", target_os = "linux"))]
 mod pipewire_virtual;
-#[cfg(all(feature = "process-loopback", windows))]
-mod process_loopback;
 #[cfg(all(feature = "windows-vmic", windows))]
 pub mod windows_vmic;
 
@@ -52,8 +49,8 @@ pub fn backends() -> Vec<&'static str> {
     if cfg!(all(feature = "windows-vmic", windows)) {
         v.push("tolmachvad (virtual_mic)");
     }
-    if cfg!(all(feature = "process-loopback", windows)) {
-        v.push("wasapi (process_loopback)");
+    if cfg!(all(feature = "cpal", windows)) {
+        v.push("wasapi loopback (virtual_speaker)");
     }
     v
 }
@@ -84,7 +81,6 @@ pub fn open_input(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resul
         Endpoint::VirtualSpeaker { name, description } => {
             open_virtual_speaker(name, description.as_deref(), rate)?
         }
-        Endpoint::ProcessLoopback { process, include_tree } => open_process_loopback(process, *include_tree, rate)?,
         Endpoint::VirtualMic { .. } => bail!("virtual_mic is an output endpoint"),
     })
 }
@@ -96,7 +92,7 @@ pub fn open_output(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resu
         Endpoint::Null => Box::new(NullOutput::new(rate)),
         Endpoint::Default | Endpoint::Device { .. } => open_device_output(ep, rate)?,
         Endpoint::VirtualMic { name, description } => open_virtual_mic(name, description.as_deref(), rate)?,
-        Endpoint::VirtualSpeaker { .. } | Endpoint::ProcessLoopback { .. } | Endpoint::Synthetic { .. } => {
+        Endpoint::VirtualSpeaker { .. } | Endpoint::Synthetic { .. } => {
             bail!("{} is an input endpoint", ep.kind_str())
         }
     })
@@ -160,24 +156,13 @@ fn open_virtual_speaker(
     {
         return pipewire_virtual::open_virtual_speaker(name, description, rate);
     }
+    #[cfg(all(feature = "cpal", windows))]
+    {
+        return device::open_loopback_input(device::WINDOWS_VIRTUAL_SPEAKER, rate);
+    }
     #[allow(unreachable_code)]
     {
-        bail!("virtual devices are not available in this build/OS (Linux needs the `pipewire` feature)")
+        bail!("virtual_speaker is not available in this build/OS (Linux needs the `pipewire` feature, Windows `cpal`)")
     }
 }
 
-#[allow(unused_variables)]
-fn open_process_loopback(
-    process: &str,
-    include_tree: bool,
-    rate: u32,
-) -> tolmach_core::Result<Box<dyn AudioInput>> {
-    #[cfg(all(feature = "process-loopback", windows))]
-    {
-        return process_loopback::open_input(process, include_tree, rate);
-    }
-    #[allow(unreachable_code)]
-    {
-        bail!("process_loopback needs Windows and the `process-loopback` feature")
-    }
-}

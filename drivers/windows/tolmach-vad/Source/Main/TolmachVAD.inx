@@ -42,6 +42,15 @@ HKR,,AssociatedFilters,,"wdmaud,swmidi,redbook"
 HKR,,Driver,,tolmachvad.sys
 
 ;
+; Endpoint names (otherwise Windows names them after the pin category:
+; "Speakers", "Microphone Array"). GUIDs = Name of the topology bridge pins.
+; Per-device MediaCategories in the software key (Windows 10 1809+); the
+; global HKLM one is reserved and breaks driver package isolation.
+;
+HKR,%MediaCategories%\%TolmachMicName.Guid%,Name,,%TolmachMicName%
+HKR,%MediaCategories%\%TolmachSpeakerName.Guid%,Name,,%TolmachSpeakerName%
+
+;
 ; For demo only, please review these power management settings for your architecture. 
 ;
 HKR,PowerSettings,SingleComponentMultiFxStates,3,1,0,0,0  ; Turn on multi Fx support.
@@ -198,5 +207,9 @@ TOLMACHVAD.TopologySpeaker.szPname="Tolmach Virtual Speaker"
 TOLMACHVAD.WaveMicArray1.szPname="Tolmach Virtual Microphone"
 TOLMACHVAD.TopologyMicArray1.szPname="Tolmach Virtual Microphone"
 
-MicArray1CustomName= "Tolmach Virtual Microphone"
+MediaCategories          = "MediaCategories"
+TolmachMicName.Guid      = "{6C8335D8-4B6C-4E2F-BFBB-5E866DCEE944}"
+TolmachSpeakerName.Guid  = "{4139A8A7-6891-43A1-A1AE-350441D81E18}"
+TolmachMicName           = "Tolmach Virtual Microphone"
+TolmachSpeakerName       = "Tolmach Virtual Speaker"
 

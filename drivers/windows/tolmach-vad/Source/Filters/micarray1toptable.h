@@ -16,9 +16,11 @@ Abstract:
 #define _SIMPLEAUDIOSAMPLE_MICARRAY1TOPTABLE_H_
 
 //
-// {6ae81ff4-203e-4fe1-88aa-f2d57775cd4a}
+// Endpoint name: MediaCategories\{6c8335d8-4b6c-4e2f-bfbb-5e866dcee944}\Name,
+// registered by TolmachVAD.inx ("Tolmach Virtual Microphone").
+// {6c8335d8-4b6c-4e2f-bfbb-5e866dcee944}
 DEFINE_GUID(MICARRAY1_CUSTOM_NAME,
-    0x6ae81ff4, 0x203e, 0x4fe1, 0x88, 0xaa, 0xf2, 0xd5, 0x77, 0x75, 0xcd, 0x4a);
+    0x6c8335d8, 0x4b6c, 0x4e2f, 0xbf, 0xbb, 0x5e, 0x86, 0x6d, 0xce, 0xe9, 0x44);
 
 //=============================================================================
 static

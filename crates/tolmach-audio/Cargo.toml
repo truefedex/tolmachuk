@@ -12,8 +12,6 @@ default = []
 cpal = ["dep:cpal"]
 # Virtual microphone / virtual speaker through native PipeWire streams (Linux).
 pipewire = ["dep:pipewire"]
-# Capture one app's audio (e.g. Chrome) through WASAPI process loopback (Windows 10 2004+).
-process-loopback = ["dep:wasapi", "dep:windows"]
 # Windows `virtual_mic`: feeds our TolmachVAD driver (drivers/windows/tolmach-vad) over IOCTL.
 windows-vmic = ["dep:windows"]
 
@@ -29,11 +27,9 @@ cpal = { version = "0.18", optional = true }
 pipewire = { version = "0.10", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-wasapi = { version = "0.28", optional = true }
 windows = { version = "0.62", optional = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",
-    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
 ] }

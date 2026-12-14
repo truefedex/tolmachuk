@@ -146,8 +146,7 @@ tts = "tts_main"
 ```
 
 Endpoint kinds: `default`, `device` (by name), `virtual_mic`,
-`virtual_speaker`, `process_loopback` (Windows: capture one app such as
-`chrome.exe`), `wav_file`, `synthetic`, `null`.
+`virtual_speaker`, `wav_file`, `synthetic`, `null`.
 
 ## What is real and what is stubbed
 
@@ -216,11 +215,11 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
    "them-to-me" direction so Tolmach does not translate its own voice.
 4. GPU builds: CUDA sherpa-onnx libraries (`provider = "cuda"`) and the
    `cuda` feature for CTranslate2; measure on a mid-range GPU.
-5. Windows (branch `feature/windows-vmic`, in progress): the other side of a
-   call is captured with WASAPI process loopback (`process_loopback`, tested on a
-   real process, not yet on a live call);
-   the virtual mic is our own WaveRT driver in `drivers/windows/tolmach-vad`
-   (from Microsoft's simpleaudiosample; `tolmachd` feeds it over IOCTL). Control socket over a named pipe. macOS: an AudioServerPlugIn (BlackHole-style) for virtual devices.
+5. Windows (branch `feature/windows-vmic`, in progress): our own WaveRT driver
+   in `drivers/windows/tolmach-vad` (from Microsoft's simpleaudiosample) adds
+   "Tolmach Virtual Microphone" (`tolmachd` feeds it over IOCTL) and "Tolmach
+   Virtual Speaker" (the call app plays into it, `tolmachd` records it with
+   WASAPI loopback). Both tested with test tones, not yet on a live call. Control socket over a named pipe. macOS: an AudioServerPlugIn (BlackHole-style) for virtual devices.
 6. Closed `tolmach-pro` crate and the cloud transport; packaging (Flatpak,
    .deb, MSI); tray icon; autostart.
 
