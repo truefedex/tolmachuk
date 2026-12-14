@@ -1,0 +1,13 @@
+# CTranslate2 (ct2rs-sys) and sentencepiece are built against the static MSVC
+# runtime (/MT), and the prebuilt sherpa-onnx Windows libraries are the "MT"
+# flavour too, so Rust must link the static CRT as well or link.exe fails with
+# LNK2005/LNK1169 (duplicate std:: symbols from libcpmt and msvcprt).
+# llama.cpp follows via CMAKE_MSVC_RUNTIME_LIBRARY below.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[env]
+# llama.cpp's CMake picks the MSVC runtime from CMAKE_MSVC_RUNTIME_LIBRARY
+# (llama-cpp-sys-2 forwards CMAKE_* variables), not from /MT flags. CMake
+# ignores it for non-MSVC compilers.
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"

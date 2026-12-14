@@ -24,6 +24,8 @@ for weak machines (see [docs/cloud.md](docs/cloud.md)).
 
 ## Quick start
 
+### Linux
+
 ```sh
 # Build dependencies (Debian/Ubuntu)
 sudo apt install build-essential cmake clang libclang-dev pkg-config \
@@ -57,6 +59,73 @@ tolmachd bench --wav me.wav --runs 10   # measure a session on your own recordin
 
 While `tolmachd run` is up, `pw-cli ls Node` (or `pavucontrol`, `qpwgraph`,
 Helvum) shows the two virtual nodes.
+
+### Windows (in progress)
+
+On Windows the virtual devices come from our own audio driver
+([drivers/windows/tolmach-vad](drivers/windows/tolmach-vad/README.md)):
+**Tolmach Virtual Microphone** (the call app's mic: your translated speech) and
+**Tolmach Virtual Speaker** (the call app's output: Tolmach translates it and
+plays the translation to your real headphones; the original is not heard).
+Commands below are for PowerShell, from the repository root.
+
+1. Tools (once): Visual Studio 2022 with "Desktop development with C++" and the
+   Windows Driver Kit component, Windows SDK and WDK 10.0.26100, Rust (MSVC),
+   [Git for Windows](https://git-scm.com/download/win) (its bash runs the model
+   download script), LLVM (`libclang` for llama.cpp bindings) and eSpeak NG
+   (phonemes for Piper voices):
+
+   ```powershell
+   winget install LLVM.LLVM eSpeak-NG.eSpeak-NG
+   $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"   # or set it once in System > Environment Variables
+   ```
+
+2. Build. `.cargo/config.toml` links the static MSVC runtime, which
+   CTranslate2, llama.cpp and the prebuilt sherpa-onnx libraries need; the
+   first build takes a while.
+
+   ```powershell
+   cargo build --release -p tolmachd -p tolmach-gui
+   .\target\release\tolmachd dry-run          # stubs only: writes dry-run-output.wav
+   ```
+
+   Keep `onnxruntime.dll` and `sherpa-onnx-c-api.dll` next to `tolmachd.exe`
+   (the build puts them there).
+
+3. Driver: test-signed for now, so Windows must be in test mode. Follow
+   [drivers/windows/tolmach-vad/README.md](drivers/windows/tolmach-vad/README.md)
+   (`bcdedit /set testsigning on`, reboot, `build.ps1`, `install.ps1` as
+   administrator). Installing it may make the Tolmach devices the Windows
+   defaults: in Settings > System > Sound set your **real** microphone and
+   speakers/headphones back as default, otherwise Tolmach records its own output.
+
+4. Models (~2.5 GB, English <-> Russian). Use Git's bash, not `bash` from
+   PowerShell (that can be WSL, which would put the models into the Linux home):
+
+   ```powershell
+   & "C:\Program Files\Git\bin\bash.exe" scripts/download-models.sh   # into %USERPROFILE%\.local\share\tolmach\models
+   ```
+
+5. Config and run. The default config path is `%APPDATA%\tolmach\config.toml`;
+   `config/models.example.toml` works on Windows as is (the `name` of virtual
+   devices is ignored there: there is one fixed mic and speaker).
+
+   ```powershell
+   mkdir $env:APPDATA\tolmach -Force; copy config\models.example.toml $env:APPDATA\tolmach\config.toml
+   .\target\release\tolmachd check
+   .\target\release\tolmachd bench --say "Привет! Как у тебя дела сегодня?"
+   .\target\release\tolmachd run             # stop with Ctrl+C
+   ```
+
+6. In the call app (or Chrome for Meet) choose **Tolmach Virtual Microphone** as
+   the microphone. Send the app's sound to **Tolmach Virtual Speaker**: Settings >
+   System > Sound > Volume mixer, the app's output device (Windows remembers it).
+   Use headphones: from speakers your real mic hears the translation.
+
+Not on Windows yet: the control socket (planned as a named pipe), so
+`tolmachd stop`/`status` do not work and the GUI can edit the config and start
+the daemon, but not show its status or stop it; run `tolmachd run` in a
+terminal instead.
 
 ## Architecture
 
@@ -181,7 +250,7 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
 
 ## Building
 
-* Rust 1.80+ (developed with 1.97).
+* Rust 1.85+ (developed with 1.97).
 * `tolmach-llama` builds llama.cpp from source: needs `cmake`, a C++ compiler
   and `libclang` (bindgen). First build takes a few minutes.
 * `tolmach-ct2` builds CTranslate2 from source (cmake, C++17); the first
@@ -229,7 +298,7 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
   the buffered audio to play out.
 * The GUI device field is free text (see `tolmachd devices`); a device picker
   needs the daemon to report devices over the socket.
-* The control socket is Unix-only for now.
+* The control socket is Unix-only for now (Windows: see the Windows quick start).
 
 ## Licensing
 
