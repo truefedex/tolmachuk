@@ -7,6 +7,7 @@
 
 mod app;
 mod daemon;
+mod devices;
 
 use std::path::PathBuf;
 

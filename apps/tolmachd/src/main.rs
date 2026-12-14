@@ -100,7 +100,11 @@ enum Cmd {
         json: bool,
     },
     /// List audio devices and audio backends in this build.
-    Devices,
+    Devices {
+        /// Print JSON (`tolmach_core::control::DeviceList`), for the GUI.
+        #[arg(long)]
+        json: bool,
+    },
     /// List engine kinds compiled into this build.
     Engines,
     /// Validate the config and print what would run.
@@ -188,7 +192,18 @@ fn main() -> anyhow::Result<()> {
             let args = bench::BenchArgs { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json };
             bench::run(&cfg, &registry(), args)?;
         }
-        Cmd::Devices => {
+        Cmd::Devices { json: true } => {
+            let mut list = tolmach_core::control::DeviceList {
+                backends: tolmach_audio::backends().into_iter().map(String::from).collect(),
+                ..Default::default()
+            };
+            match tolmach_audio::list_devices() {
+                Ok(devs) => list.devices = devs,
+                Err(e) => list.error = Some(format!("{e:#}")),
+            }
+            println!("{}", serde_json::to_string_pretty(&list)?);
+        }
+        Cmd::Devices { json: false } => {
             println!("audio backends in this build: {}", tolmach_audio::backends().join(", "));
             match tolmach_audio::list_devices() {
                 Ok(devs) if devs.is_empty() => println!("no physical devices found"),
@@ -200,7 +215,8 @@ fn main() -> anyhow::Result<()> {
                             (false, true) => "out",
                             _ => "-",
                         };
-                        println!("{:6} {}{}", dir, d.name, if d.is_default { "  (default)" } else { "" });
+                        let default = if d.default_input || d.default_output { "  (default)" } else { "" };
+                        println!("{:6} {}{}", dir, d.name, default);
                     }
                 }
                 Err(e) => println!("cannot list devices: {e:#}"),

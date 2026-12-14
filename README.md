@@ -50,7 +50,7 @@ mkdir -p ~/.config/tolmach && cp config/models.example.toml ~/.config/tolmach/co
 ./target/release/tolmach-gui                 # settings window, start/stop, live subtitles
 
 # Other commands
-tolmachd devices      # audio backends and devices in this build
+tolmachd devices      # audio backends and devices in this build (--json for scripts and the GUI)
 tolmachd engines      # engine kinds compiled in
 tolmachd status       # ask the running daemon
 tolmachd translate -e mt_ru_en --from ru --to en "Добрый день"
@@ -296,8 +296,6 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
 
 * When nothing reads the virtual mic, stopping a session waits up to 30 s for
   the buffered audio to play out.
-* The GUI device field is free text (see `tolmachd devices`); a device picker
-  needs the daemon to report devices over the socket.
 
 ## Licensing
 

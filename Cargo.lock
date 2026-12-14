@@ -4094,6 +4094,7 @@ dependencies = [
  "anyhow",
  "eframe",
  "parking_lot",
+ "serde_json",
  "tolmach-core",
  "toml 0.8.23",
 ]

@@ -12,3 +12,4 @@ eframe.workspace = true
 anyhow.workspace = true
 toml.workspace = true
 parking_lot.workspace = true
+serde_json.workspace = true

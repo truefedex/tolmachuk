@@ -25,8 +25,9 @@ pub fn list() -> tolmach_core::Result<Vec<DeviceInfo>> {
         let name = device_label(&d);
         let is_input = d.supports_input();
         let is_output = d.supports_output();
-        let is_default = Some(&name) == def_in.as_ref() || Some(&name) == def_out.as_ref();
-        out.push(DeviceInfo { name, is_input, is_output, is_default });
+        let default_input = is_input && Some(&name) == def_in.as_ref();
+        let default_output = is_output && Some(&name) == def_out.as_ref();
+        out.push(DeviceInfo { name, is_input, is_output, default_input, default_output });
     }
     Ok(out)
 }

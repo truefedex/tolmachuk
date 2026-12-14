@@ -117,20 +117,12 @@ impl DaemonLink {
     /// Launch `tolmachd -c <config> run` detached from the window.
     pub fn launch(&self, config_path: &Path) {
         let exe = daemon_executable();
-        let mut cmd = std::process::Command::new(&exe);
+        let mut cmd = background_command(&exe);
         cmd.arg("-c")
             .arg(config_path)
             .arg("run")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null());
-        #[cfg(windows)]
-        {
-            // tolmachd is a console program: without this Windows opens a
-            // console window for it (closing that window would kill it).
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
         let res = cmd.spawn();
         self.view.lock().note = Some(match res {
             Ok(child) => format!("started {} (pid {})", exe.display(), child.id()),
@@ -139,9 +131,24 @@ impl DaemonLink {
     }
 }
 
+/// A command for `tolmachd` that opens no window. tolmachd is a console
+/// program: without this Windows opens a console for it, and closing that
+/// console would kill it.
+pub fn background_command(exe: &Path) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut cmd = std::process::Command::new(exe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 /// `tolmachd` next to this executable (installed or `cargo build` layout),
 /// otherwise whatever is on `PATH`.
-fn daemon_executable() -> PathBuf {
+pub fn daemon_executable() -> PathBuf {
     let name = format!("tolmachd{}", std::env::consts::EXE_SUFFIX);
     if let Ok(me) = std::env::current_exe() {
         if let Some(dir) = me.parent() {

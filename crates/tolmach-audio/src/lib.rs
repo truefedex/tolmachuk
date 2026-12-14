@@ -29,13 +29,7 @@ pub mod windows_vmic;
 pub use file::{WavInput, WavOutput};
 pub use null::{NullInput, NullOutput};
 
-#[derive(Debug, Clone)]
-pub struct DeviceInfo {
-    pub name: String,
-    pub is_input: bool,
-    pub is_output: bool,
-    pub is_default: bool,
-}
+pub use tolmach_core::control::DeviceInfo;
 
 /// Which optional backends this build contains (for `tolmachd devices` / GUI).
 pub fn backends() -> Vec<&'static str> {

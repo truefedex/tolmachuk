@@ -1,4 +1,5 @@
 use crate::daemon::DaemonLink;
+use crate::devices::{DeviceCatalog, View};
 use eframe::egui::{self, Color32, RichText};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -42,6 +43,7 @@ pub struct TolmachApp {
     new_engine_role: EngineRole,
     rename_engine: String,
     daemon: DaemonLink,
+    devices: DeviceCatalog,
 }
 
 impl TolmachApp {
@@ -70,6 +72,7 @@ impl TolmachApp {
             new_engine_role: EngineRole::Mt,
             rename_engine: String::new(),
             daemon,
+            devices: DeviceCatalog::default(),
         }
     }
 
@@ -235,8 +238,9 @@ impl TolmachApp {
         self.sel_session = self.sel_session.min(self.cfg.sessions.len() - 1);
         let engines = self.cfg.engines.clone();
         let idx = self.sel_session;
+        let devices = self.devices.clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
-            session_editor(ui, &mut self.cfg.sessions[idx], &engines);
+            session_editor(ui, &mut self.cfg.sessions[idx], &engines, &devices);
         });
     }
 
@@ -424,7 +428,12 @@ impl TolmachApp {
 
 // --------------------------------------------------------------------- helpers
 
-fn session_editor(ui: &mut egui::Ui, s: &mut SessionConfig, engines: &BTreeMap<String, EngineConfig>) {
+fn session_editor(
+    ui: &mut egui::Ui,
+    s: &mut SessionConfig,
+    engines: &BTreeMap<String, EngineConfig>,
+    devices: &DeviceCatalog,
+) {
     egui::Grid::new("session_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         ui.label("Name");
         ui.text_edit_singleline(&mut s.name);
@@ -440,10 +449,10 @@ fn session_editor(ui: &mut egui::Ui, s: &mut SessionConfig, engines: &BTreeMap<S
         });
         ui.end_row();
         ui.label("Listen to");
-        endpoint_editor(ui, "input", &mut s.input, true);
+        endpoint_editor(ui, "input", &mut s.input, true, devices);
         ui.end_row();
         ui.label("Speak into");
-        endpoint_editor(ui, "output", &mut s.output, false);
+        endpoint_editor(ui, "output", &mut s.output, false, devices);
         ui.end_row();
 
         ui.label("Mode");
@@ -527,7 +536,7 @@ fn engine_row(ui: &mut egui::Ui, label: &str, sel: &mut Option<String>, engines:
     ui.end_row();
 }
 
-fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool) {
+fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool, devices: &DeviceCatalog) {
     let choices: Vec<(&str, Endpoint)> = vec![
         ("System default", Endpoint::Default),
         ("Device", Endpoint::Device { name: String::new() }),
@@ -548,9 +557,7 @@ fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool) 
             }
         });
         match ep {
-            Endpoint::Device { name } => {
-                ui.add(egui::TextEdit::singleline(name).hint_text("part of the device name, see `tolmachd devices`"));
-            }
+            Endpoint::Device { name } => device_picker(ui, id, name, input, devices),
             Endpoint::VirtualMic { name, description } | Endpoint::VirtualSpeaker { name, description } => {
                 ui.horizontal(|ui| {
                     ui.label("node name");
@@ -648,5 +655,50 @@ mod tests {
     fn unique_names() {
         let names = ["session-1", "session-2"];
         assert_eq!(unique_name(names.iter().copied(), "session"), "session-3");
+    }
+}
+
+/// Device chooser: a list from `tolmachd devices --json`, plus the name as
+/// text (the daemon matches any part of it, case-insensitively).
+fn device_picker(ui: &mut egui::Ui, id: &str, name: &mut String, input: bool, devices: &DeviceCatalog) {
+    let view = devices.view(ui.ctx());
+    ui.horizontal(|ui| {
+        let shown = if name.is_empty() { "choose a device…" } else { name.as_str() };
+        egui::ComboBox::from_id_salt((id, "device")).selected_text(shown).width(300.0).show_ui(ui, |ui| match &view {
+            View::Loading => {
+                ui.label("loading…");
+            }
+            View::Failed(e) => {
+                ui.colored_label(Color32::LIGHT_RED, e);
+            }
+            View::Ready(list) => {
+                let mut any = false;
+                for d in list.devices.iter().filter(|d| if input { d.is_input } else { d.is_output }) {
+                    any = true;
+                    let default = if input { d.default_input } else { d.default_output };
+                    let label = if default { format!("{}  (default)", d.name) } else { d.name.clone() };
+                    if ui.selectable_label(*name == d.name, label).clicked() {
+                        *name = d.name.clone();
+                    }
+                }
+                if !any {
+                    ui.label(if input { "no input devices found" } else { "no output devices found" });
+                }
+            }
+        });
+        if ui.button("Refresh").on_hover_text("Read the device list again (after plugging in a headset)").clicked() {
+            devices.refresh(ui.ctx());
+        }
+    });
+    ui.add(egui::TextEdit::singleline(name).hint_text("or type part of the device name").desired_width(300.0));
+    if let View::Ready(list) = &view {
+        let want = name.trim().to_lowercase();
+        let found = list
+            .devices
+            .iter()
+            .any(|d| (if input { d.is_input } else { d.is_output }) && d.name.to_lowercase().contains(&want));
+        if !want.is_empty() && !found {
+            ui.colored_label(Color32::YELLOW, "no connected device matches this name");
+        }
     }
 }

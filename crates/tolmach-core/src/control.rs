@@ -60,6 +60,29 @@ pub struct SessionStatus {
     pub engines: String,
 }
 
+/// One physical audio device, as `tolmachd devices --json` lists it (the GUI's
+/// device picker reads that, so the GUI itself needs no audio backend).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    pub name: String,
+    pub is_input: bool,
+    pub is_output: bool,
+    #[serde(default)]
+    pub default_input: bool,
+    #[serde(default)]
+    pub default_output: bool,
+}
+
+/// Output of `tolmachd devices --json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DeviceList {
+    pub backends: Vec<String>,
+    pub devices: Vec<DeviceInfo>,
+    /// Set when devices could not be enumerated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 /// Platform default socket path (on Windows a named pipe path).
 pub fn default_socket_path() -> PathBuf {
     #[cfg(windows)]
