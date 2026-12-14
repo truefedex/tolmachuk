@@ -102,6 +102,15 @@ pub enum Endpoint {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         description: Option<String>,
     },
+    /// Capture what one application plays (e.g. Chrome during a call), without
+    /// any virtual device: WASAPI process loopback on Windows. `process` is an
+    /// exe name (`chrome.exe`) or a PID. Input-only.
+    ProcessLoopback {
+        process: String,
+        /// Also capture child processes (browsers play audio from a child).
+        #[serde(default = "default_true")]
+        include_tree: bool,
+    },
     /// Read/write a WAV file. `realtime = true` paces reading like a live mic.
     WavFile {
         path: PathBuf,
@@ -119,6 +128,10 @@ pub enum Endpoint {
     Null,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 fn default_synthetic_utterances() -> u32 {
     3
 }
@@ -130,6 +143,7 @@ impl Endpoint {
             Endpoint::Device { .. } => "device",
             Endpoint::VirtualMic { .. } => "virtual_mic",
             Endpoint::VirtualSpeaker { .. } => "virtual_speaker",
+            Endpoint::ProcessLoopback { .. } => "process_loopback",
             Endpoint::WavFile { .. } => "wav_file",
             Endpoint::Synthetic { .. } => "synthetic",
             Endpoint::Null => "null",
@@ -139,7 +153,10 @@ impl Endpoint {
         !matches!(self, Endpoint::VirtualMic { .. })
     }
     pub fn usable_as_output(&self) -> bool {
-        !matches!(self, Endpoint::VirtualSpeaker { .. } | Endpoint::Synthetic { .. })
+        !matches!(
+            self,
+            Endpoint::VirtualSpeaker { .. } | Endpoint::ProcessLoopback { .. } | Endpoint::Synthetic { .. }
+        )
     }
 }
 

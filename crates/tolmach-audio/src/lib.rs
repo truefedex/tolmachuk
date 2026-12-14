@@ -6,8 +6,9 @@
 //! | endpoint          | Linux                          | Windows / macOS (planned)                    |
 //! |-------------------|--------------------------------|----------------------------------------------|
 //! | `default`, `device` | cpal (ALSA / PipeWire-ALSA)  | cpal (WASAPI / CoreAudio)                    |
-//! | `virtual_mic`     | PipeWire stream, class Audio/Source | needs a virtual audio driver (bundled VB-Cable-like driver / AudioServerPlugIn) |
-//! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | same driver, or WASAPI loopback capture of the call app |
+//! | `virtual_mic`     | PipeWire stream, class Audio/Source | Windows: own driver `drivers/windows/tolmach-vad` over IOCTL (feature `windows-vmic`); macOS: AudioServerPlugIn |
+//! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | Windows: use `process_loopback` instead     |
+//! | `process_loopback` | —                             | Windows: WASAPI process loopback (feature `process-loopback`) |
 //! | `wav_file`, `synthetic`, `null` | everywhere          | everywhere                                    |
 
 use anyhow::bail;
@@ -23,6 +24,10 @@ mod ring;
 mod device;
 #[cfg(all(feature = "pipewire", target_os = "linux"))]
 mod pipewire_virtual;
+#[cfg(all(feature = "process-loopback", windows))]
+mod process_loopback;
+#[cfg(all(feature = "windows-vmic", windows))]
+pub mod windows_vmic;
 
 pub use file::{WavInput, WavOutput};
 pub use null::{NullInput, NullOutput};
@@ -43,6 +48,12 @@ pub fn backends() -> Vec<&'static str> {
     }
     if cfg!(all(feature = "pipewire", target_os = "linux")) {
         v.push("pipewire (virtual_mic/virtual_speaker)");
+    }
+    if cfg!(all(feature = "windows-vmic", windows)) {
+        v.push("tolmachvad (virtual_mic)");
+    }
+    if cfg!(all(feature = "process-loopback", windows)) {
+        v.push("wasapi (process_loopback)");
     }
     v
 }
@@ -73,6 +84,7 @@ pub fn open_input(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resul
         Endpoint::VirtualSpeaker { name, description } => {
             open_virtual_speaker(name, description.as_deref(), rate)?
         }
+        Endpoint::ProcessLoopback { process, include_tree } => open_process_loopback(process, *include_tree, rate)?,
         Endpoint::VirtualMic { .. } => bail!("virtual_mic is an output endpoint"),
     })
 }
@@ -84,7 +96,7 @@ pub fn open_output(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resu
         Endpoint::Null => Box::new(NullOutput::new(rate)),
         Endpoint::Default | Endpoint::Device { .. } => open_device_output(ep, rate)?,
         Endpoint::VirtualMic { name, description } => open_virtual_mic(name, description.as_deref(), rate)?,
-        Endpoint::VirtualSpeaker { .. } | Endpoint::Synthetic { .. } => {
+        Endpoint::VirtualSpeaker { .. } | Endpoint::ProcessLoopback { .. } | Endpoint::Synthetic { .. } => {
             bail!("{} is an input endpoint", ep.kind_str())
         }
     })
@@ -128,9 +140,13 @@ fn open_virtual_mic(name: &str, description: Option<&str>, rate: u32) -> tolmach
     {
         return pipewire_virtual::open_virtual_mic(name, description, rate);
     }
+    #[cfg(all(feature = "windows-vmic", windows))]
+    {
+        return windows_vmic::open_virtual_mic(name);
+    }
     #[allow(unreachable_code)]
     {
-        bail!("virtual devices are not available in this build/OS (Linux needs the `pipewire` feature)")
+        bail!("virtual_mic is not available in this build/OS (Linux needs the `pipewire` feature, Windows `windows-vmic`)")
     }
 }
 
@@ -147,5 +163,21 @@ fn open_virtual_speaker(
     #[allow(unreachable_code)]
     {
         bail!("virtual devices are not available in this build/OS (Linux needs the `pipewire` feature)")
+    }
+}
+
+#[allow(unused_variables)]
+fn open_process_loopback(
+    process: &str,
+    include_tree: bool,
+    rate: u32,
+) -> tolmach_core::Result<Box<dyn AudioInput>> {
+    #[cfg(all(feature = "process-loopback", windows))]
+    {
+        return process_loopback::open_input(process, include_tree, rate);
+    }
+    #[allow(unreachable_code)]
+    {
+        bail!("process_loopback needs Windows and the `process-loopback` feature")
     }
 }

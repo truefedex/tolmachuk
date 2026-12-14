@@ -533,6 +533,7 @@ fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool) 
         ("Device", Endpoint::Device { name: String::new() }),
         ("Virtual microphone (others hear this)", Endpoint::VirtualMic { name: "tolmach_mic".into(), description: None }),
         ("Virtual speaker (a call app plays into this)", Endpoint::VirtualSpeaker { name: "tolmach_call".into(), description: None }),
+        ("App audio (Windows: one app, e.g. chrome.exe)", Endpoint::ProcessLoopback { process: "chrome.exe".into(), include_tree: true }),
         ("WAV file", Endpoint::WavFile { path: PathBuf::from(if input { "input.wav" } else { "output.wav" }), realtime: input }),
         ("Synthetic test speech", Endpoint::Synthetic { utterances: 3, realtime: true }),
         ("Nothing", Endpoint::Null),
@@ -571,6 +572,12 @@ fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool) 
                     if input {
                         ui.checkbox(realtime, "real-time pace");
                     }
+                });
+            }
+            Endpoint::ProcessLoopback { process, include_tree } => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(process).hint_text("exe name or PID").desired_width(180.0));
+                    ui.checkbox(include_tree, "include child processes");
                 });
             }
             Endpoint::Synthetic { utterances, realtime } => {

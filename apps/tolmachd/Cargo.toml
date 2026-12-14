@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = ["llama", "sherpa", "ct2", "cpal", "pipewire"]
+default = ["llama", "sherpa", "ct2", "cpal", "pipewire", "process-loopback", "windows-vmic"]
 llama = ["dep:tolmach-llama"]
 # Speech recognition and synthesis through sherpa-onnx (ONNX Runtime), linked
 # as shared libraries (downloaded by the build; see docs/models.md).
@@ -18,6 +18,10 @@ sherpa-static = ["dep:tolmach-sherpa", "tolmach-sherpa/static"]
 ct2 = ["dep:tolmach-ct2"]
 cpal = ["tolmach-audio/cpal"]
 pipewire = ["tolmach-audio/pipewire"]
+# Windows only (no-op elsewhere): `process_loopback` input endpoint.
+process-loopback = ["tolmach-audio/process-loopback"]
+# Windows only (no-op elsewhere): `virtual_mic` through the TolmachVAD driver.
+windows-vmic = ["tolmach-audio/windows-vmic"]
 cuda = ["llama", "tolmach-llama/cuda", "ct2", "tolmach-ct2/cuda"]
 vulkan = ["llama", "tolmach-llama/vulkan"]
 
