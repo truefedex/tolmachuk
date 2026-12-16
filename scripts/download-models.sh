@@ -19,7 +19,6 @@
 #   Piper voices           per voice MODEL_CARD (irina: see card)
 #   quickmt                CC-BY-4.0
 #
-# Optional, not in the default set:
 #   TranslateGemma 4B      Gemma Terms of Use: commercial use allowed; shipping
 #                          it has conditions (docs/models.md, "Attribution")
 set -euo pipefail
@@ -49,7 +48,7 @@ desc() {
   esac
 }
 ORDER=(asr-nemotron asr-nemotron-en asr-parakeet tts-kokoro tts-piper-ru tts-piper-uk mt-en-ru mt-ru-en mt-en-uk mt-uk-en mt-translategemma)
-DEFAULT=(asr-nemotron tts-kokoro tts-piper-ru mt-en-ru mt-ru-en)
+DEFAULT=(asr-nemotron tts-kokoro tts-piper-ru mt-translategemma mt-en-ru mt-ru-en)
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "error: '$1' is required" >&2; exit 1; }; }
 

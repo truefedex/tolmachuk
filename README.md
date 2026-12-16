@@ -88,7 +88,7 @@ cargo build --release
 ./target/release/tolmachd dry-run            # writes dry-run-output.wav
 ./target/release/tolmachd dry-run --s2s      # same, through the direct S2S path
 
-# 2. Real models (English <-> Russian, ~2.5 GB; see docs/models.md)
+# 2. Real models (English <-> Russian, ~4.5 GB; see docs/models.md)
 sudo apt install espeak-ng                   # phonemes for Piper voices
 scripts/download-models.sh                   # into ~/.local/share/tolmach/models
 mkdir -p ~/.config/tolmach && cp config/models.example.toml ~/.config/tolmach/config.toml
@@ -150,7 +150,7 @@ Commands below are for PowerShell, from the repository root.
    defaults: in Settings > System > Sound set your **real** microphone and
    speakers/headphones back as default, otherwise Tolmach records its own output.
 
-4. Models (~2.5 GB, English <-> Russian). Use Git's bash, not `bash` from
+4. Models (~4.5 GB, English <-> Russian). Use Git's bash, not `bash` from
    PowerShell (that can be WSL, which would put the models into the Linux home):
 
    ```powershell

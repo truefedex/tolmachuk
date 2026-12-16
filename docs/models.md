@@ -12,7 +12,7 @@ preset.
 | `asr-nemotron-en` | ASR, streaming | Nemotron speech streaming 0.6B, English | `sherpa_online` | en | same |
 | `asr-parakeet` | ASR, per utterance | Parakeet TDT 0.6B v3 (int8) | `sherpa_offline` | 25 European, incl. ru, uk; auto-detects | CC-BY-4.0 (attribution) |
 | `mt-en-ru`, `mt-ru-en`, `mt-en-uk`, `mt-uk-en` | MT | quickmt | CTranslate2 `ct2` | one direction per model | CC-BY-4.0 (attribution) |
-| `mt-translategemma` (optional) | MT | TranslateGemma 4B, Q4_K_M GGUF (mradermacher build, pinned) | llama.cpp `llama` | any pair | Gemma Terms of Use: commercial use allowed, with conditions (below) |
+| `mt-translategemma` | MT | TranslateGemma 4B, Q4_K_M GGUF (mradermacher build, pinned) | llama.cpp `llama` | any pair | Gemma Terms of Use: commercial use allowed, with conditions (below) |
 | `tts-kokoro` | TTS | Kokoro 82M multi-lang v1.0, 54 speakers, 24 kHz | `sherpa_tts`, `model_type = "kokoro"` | en, zh | Apache-2.0 |
 | `tts-piper-ru` | TTS | Piper ru_RU irina medium | `sherpa_tts`, `model_type = "vits"` + espeak-ng | ru | see `MODEL_CARD` in the archive |
 | `tts-piper-uk` | TTS | Piper uk_UA ukrainian_tts medium | same | uk | see `MODEL_CARD` |
