@@ -8,13 +8,36 @@
 
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tolmach_core::audio::{AudioChunk, AudioInput, AudioOutput, ReadResult};
 
 pub fn ring(capacity: usize) -> (HeapProd<f32>, HeapCons<f32>) {
     HeapRb::<f32>::new(capacity).split()
+}
+
+/// The device side of an input ring: pushes what fits and counts what did
+/// not (never blocks; safe in real-time callbacks).
+pub struct InputProd {
+    prod: HeapProd<f32>,
+    dropped: Arc<AtomicU64>,
+}
+
+impl InputProd {
+    #[inline]
+    pub fn push(&mut self, sample: f32) {
+        if self.prod.try_push(sample).is_err() {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// A ring for a capture device, holding `capacity` samples.
+pub fn input_ring(capacity: usize) -> (InputProd, HeapCons<f32>, Arc<AtomicU64>) {
+    let (prod, cons) = ring(capacity);
+    let dropped = Arc::new(AtomicU64::new(0));
+    (InputProd { prod, dropped: dropped.clone() }, cons, dropped)
 }
 
 /// Keeps a device thread alive; stops and joins it on drop.
@@ -40,6 +63,8 @@ pub struct RingInput {
     pub rate: u32,
     pub label: String,
     pub guard: DeviceGuard,
+    /// Counted by the [`InputProd`] of `cons`'s ring.
+    pub dropped: Arc<AtomicU64>,
 }
 
 impl AudioInput for RingInput {
@@ -67,6 +92,9 @@ impl AudioInput for RingInput {
     }
     fn describe(&self) -> String {
         self.label.clone()
+    }
+    fn dropped_samples(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
     }
 }
 

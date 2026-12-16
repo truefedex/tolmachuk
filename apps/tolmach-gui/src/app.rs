@@ -387,6 +387,10 @@ impl TolmachApp {
                         format!("not spoken, {:.1} s behind: {text}", *backlog_ms as f64 / 1000.0),
                         Some(Color32::from_rgb(200, 160, 60)),
                     ),
+                    EventKind::InputDropped { ms } => (
+                        format!("input lost {ms} ms of audio: the session is not keeping up"),
+                        Some(Color32::from_rgb(220, 90, 60)),
+                    ),
                     EventKind::Error { message } => (format!("error: {message}"), Some(Color32::from_rgb(220, 90, 60))),
                     EventKind::SessionStarted { input, output, .. } => (format!("started: {input} -> {output}"), Some(Color32::GRAY)),
                     EventKind::SessionStopped { reason } => (format!("stopped ({reason})"), Some(Color32::GRAY)),
@@ -558,21 +562,19 @@ fn session_editor(
     ui.collapsing("Keeping up", |ui| {
         ui.label(
             RichText::new(
-                "\"Behind\" is how long after the speaker stopped the translation is heard: \
-                 recognition and translation take 1-3 s, and a translation can take longer to say \
-                 than the original. When it falls behind, it is spoken faster (same pitch, changing \
-                 gradually), up to the fastest speed. Optionally, far behind, phrases are only shown \
-                 as subtitles. Only for outputs that play live (devices, virtual microphone).",
+                "A translation can take longer to say than the original. It is spoken faster (same \
+                 pitch) when needed so that it follows the original at the original's pace, one phrase \
+                 behind: a monologue gets one steady speed, a short reply after a pause plays at 1x. \
+                 Optionally, far behind, phrases are only shown as subtitles. Only for outputs that \
+                 play live (devices, virtual microphone).",
             )
             .small(),
         );
         let c = &mut s.catch_up;
         egui::Grid::new("catch_up_grid").num_columns(2).show(ui, |ui| {
-            ui.label("Speed up when behind by");
-            ui.add(egui::DragValue::new(&mut c.speedup_after_ms).range(0..=30_000).speed(100).suffix(" ms"));
-            ui.end_row();
-            ui.label("Fastest speed when behind by");
-            ui.add(egui::DragValue::new(&mut c.full_speed_after_ms).range(100..=60_000).speed(100).suffix(" ms"));
+            ui.label("Allowed extra delay");
+            ui.add(egui::DragValue::new(&mut c.allowed_delay_ms).range(0..=30_000).speed(100).suffix(" ms"))
+                .on_hover_text("How much later than the original's pace a translation may end; covers recognition and translation time");
             ui.end_row();
             ui.label("Fastest speed");
             ui.add(egui::DragValue::new(&mut c.max_speedup).range(1.0..=4.0).speed(0.05).suffix("x"));

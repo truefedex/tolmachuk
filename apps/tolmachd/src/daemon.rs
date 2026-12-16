@@ -150,6 +150,9 @@ fn print_event(ev: &Event) {
         EventKind::Skipped { text, backlog_ms } => {
             println!("{t} [{}] skipped (playback {:.1} s behind): {text}", ev.session, *backlog_ms as f64 / 1000.0)
         }
+        EventKind::InputDropped { ms } => {
+            println!("{t} [{}] WARNING: input lost {ms} ms of audio (the session is not keeping up)", ev.session)
+        }
         EventKind::Error { message } => println!("{t} [{}] ERROR {message}", ev.session),
         other => tracing::debug!(session = %ev.session, at_ms = ev.at_ms, "{other:?}"),
     }

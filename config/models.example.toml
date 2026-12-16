@@ -119,14 +119,14 @@ min_words = 3
 first_max_words = 6
 max_words = 12
 
-# When the translation is heard late (it can be longer than the original, and
-# recognition + translation take time), speak faster without changing pitch:
-# from speedup_after_ms after the speaker stopped, reaching max_speedup (at
-# most 4.0) at full_speed_after_ms; the speed changes gradually. Above
-# skip_after_ms phrases are only shown as subtitles (0 = never skip).
+# A translation can take longer to say than the original. It is spoken faster
+# (same pitch, at most max_speedup, 4.0 at most) when needed so that it
+# follows the original at the original's pace, one phrase behind, ending at
+# most allowed_delay_ms later than that. A monologue gets one steady speed.
+# Phrases that would start more than skip_after_ms after their speaker
+# stopped are only shown as subtitles (0 = never skip).
 [sessions.catch_up]
-speedup_after_ms = 3000
-full_speed_after_ms = 10000
+allowed_delay_ms = 3000
 max_speedup = 4.0
 skip_after_ms = 0
 
@@ -157,13 +157,13 @@ min_words = 3
 first_max_words = 6
 max_words = 12
 
-# When the translation is heard late (it can be longer than the original, and
-# recognition + translation take time), speak faster without changing pitch:
-# from speedup_after_ms after the speaker stopped, reaching max_speedup (at
-# most 4.0) at full_speed_after_ms; the speed changes gradually. Above
-# skip_after_ms phrases are only shown as subtitles (0 = never skip).
+# A translation can take longer to say than the original. It is spoken faster
+# (same pitch, at most max_speedup, 4.0 at most) when needed so that it
+# follows the original at the original's pace, one phrase behind, ending at
+# most allowed_delay_ms later than that. A monologue gets one steady speed.
+# Phrases that would start more than skip_after_ms after their speaker
+# stopped are only shown as subtitles (0 = never skip).
 [sessions.catch_up]
-speedup_after_ms = 3000
-full_speed_after_ms = 10000
+allowed_delay_ms = 3000
 max_speedup = 4.0
 skip_after_ms = 0

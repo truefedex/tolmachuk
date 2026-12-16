@@ -53,6 +53,11 @@ pub trait AudioInput: Send {
     fn sample_rate(&self) -> u32;
     fn read(&mut self, timeout: Duration) -> crate::Result<ReadResult>;
     fn describe(&self) -> String;
+    /// Samples a live device had to throw away so far because they were not
+    /// read in time (the pipeline fell behind). Files never drop: 0.
+    fn dropped_samples(&self) -> u64 {
+        0
+    }
 }
 
 /// Something the pipeline writes translated speech to: speakers, a virtual

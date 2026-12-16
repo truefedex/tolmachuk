@@ -36,6 +36,9 @@ pub enum EventKind {
     /// A translated phrase was not spoken because playback was this far behind
     /// (see `CatchUpConfig`); it was still shown as a subtitle.
     Skipped { text: String, backlog_ms: u64 },
+    /// The input device threw away this much audio (since the last such
+    /// event) because the session did not read it in time: speech was lost.
+    InputDropped { ms: u64 },
     Error { message: String },
 }
 

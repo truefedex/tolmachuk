@@ -9,11 +9,11 @@
 //! Each device runs its own PipeWire main loop on a dedicated thread; audio is
 //! exchanged with the pipeline through lock-free ring buffers.
 
-use crate::ring::{ring, DeviceGuard, RingInput, RingOutput};
+use crate::ring::{input_ring, ring, DeviceGuard, InputProd, RingInput, RingOutput};
 use anyhow::{anyhow, Context};
 use pipewire as pw;
 use pw::spa;
-use ringbuf::traits::{Consumer, Producer};
+use ringbuf::traits::Consumer;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tolmach_core::audio::{AudioInput, AudioOutput};
@@ -42,16 +42,16 @@ pub fn open_virtual_speaker(
     description: Option<&str>,
     rate: u32,
 ) -> tolmach_core::Result<Box<dyn AudioInput>> {
-    let (prod, cons) = ring(rate as usize * 10);
+    let (prod, cons, dropped) = input_ring(rate as usize * 10);
     let desc = description.unwrap_or("Tolmach virtual speaker").to_string();
     // Stereo, because many call apps refuse or misbehave with mono sinks.
     let guard = spawn(Kind::Speaker, name, &desc, rate, 2, Data::Speaker(prod))?;
-    Ok(Box::new(RingInput { cons, rate, label: format!("virtual speaker '{name}' ({desc})"), guard }))
+    Ok(Box::new(RingInput { cons, rate, label: format!("virtual speaker '{name}' ({desc})"), guard, dropped }))
 }
 
 enum Data {
     Mic(ringbuf::HeapCons<f32>),
-    Speaker(ringbuf::HeapProd<f32>),
+    Speaker(InputProd),
 }
 
 struct UserData {
@@ -168,8 +168,8 @@ fn run_loop(
                             let o = c * 4;
                             acc += f32::from_le_bytes([frame[o], frame[o + 1], frame[o + 2], frame[o + 3]]);
                         }
-                        // drop samples if the pipeline is not keeping up
-                        let _ = prod.try_push(acc * inv);
+                        // drop (and count) samples if the pipeline is not keeping up
+                        prod.push(acc * inv);
                     }
                 }
             }

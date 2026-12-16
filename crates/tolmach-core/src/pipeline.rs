@@ -104,20 +104,31 @@ enum Seg {
 
 struct Committed {
     text: String,
-    /// When the speaker stopped (None if the ASR committed mid-utterance).
+    /// When the speaker stopped (or the ASR committed mid-utterance).
     origin: Instant,
+    /// How long the speaker took to say it.
+    spoken_for: Duration,
 }
 
 /// A piece of translation for the TTS stage: one or more sentences. The
 /// translation of an utterance arrives sentence by sentence while the MT
 /// engine is still generating, so speech can start early.
 struct ToSpeak {
+    /// May be empty: the last piece of an utterance only tells that its
+    /// translation is complete.
     text: String,
+    /// Which utterance this belongs to (counts up per session).
+    utterance: u64,
     /// When the speaker stopped (end of the source utterance).
     origin: Instant,
+    /// How long the speaker took to say the source utterance.
+    spoken_for: Duration,
     /// First piece of its utterance: its first sound is the utterance's
     /// end-to-end latency.
     first: bool,
+    /// Expected characters of this utterance's translation still to come
+    /// after this piece (0 for the last piece).
+    chars_to_come: usize,
 }
 
 /// What the playback thread receives.
@@ -304,7 +315,16 @@ pub fn spawn_session(
             }
             true
         };
+        let (mut dropped, mut dropped_told) = (0u64, Instant::now());
         while !ctx.stop.load(Ordering::SeqCst) {
+            // report audio the device lost, at most once a second
+            let now_dropped = input.dropped_samples();
+            if now_dropped > dropped && dropped_told.elapsed() >= Duration::from_secs(1) {
+                let ms = (now_dropped - dropped) * 1000 / input.sample_rate().max(1) as u64;
+                tracing::warn!(session = %ctx.name, ms, "input audio dropped: the session is not keeping up");
+                ctx.emit(EventKind::InputDropped { ms });
+                (dropped, dropped_told) = (now_dropped, Instant::now());
+            }
             match input.read(Duration::from_millis(50))? {
                 ReadResult::Audio(chunk) => {
                     buf.clear();
@@ -401,22 +421,32 @@ fn asr_stage(
     tx: Sender<Committed>,
 ) -> crate::Result<()> {
     let mut stream = asr.start_stream(&params)?;
-    let forward = |ts: Vec<Transcript>, origin: Instant| -> crate::Result<()> {
+    // When the speech not committed yet began (audio arrives in real time
+    // from live inputs, so arrival time is speaking time).
+    let mut since: Option<Instant> = None;
+    let forward = |ts: Vec<Transcript>, origin: Instant, since: &mut Option<Instant>| -> crate::Result<()> {
         for t in ts {
             ctx.emit(EventKind::Transcript { text: t.text.clone(), is_final: t.is_final });
             if t.is_final && !t.text.trim().is_empty() {
-                tx.send(Committed { text: t.text, origin }).map_err(|_| anyhow!("mt stage stopped"))?;
+                let spoken_for = origin.saturating_duration_since(since.unwrap_or(origin));
+                *since = Some(origin);
+                tx.send(Committed { text: t.text, origin, spoken_for }).map_err(|_| anyhow!("mt stage stopped"))?;
             }
         }
         Ok(())
     };
     for msg in rx {
         match msg {
-            Seg::Audio(a) => forward(stream.push_audio(&a)?, Instant::now())?,
+            Seg::Audio(a) => {
+                let now = Instant::now();
+                since.get_or_insert(now);
+                forward(stream.push_audio(&a)?, now, &mut since)?
+            }
             Seg::End { at } => {
                 let ts = stream.end_utterance()?;
                 ctx.latency("asr_finalize", at);
-                forward(ts, at)?;
+                forward(ts, at, &mut since)?;
+                since = None;
             }
         }
     }
@@ -432,19 +462,32 @@ fn mt_stage(
     tx: Sender<ToSpeak>,
 ) -> crate::Result<()> {
     let mut session = mt.start_session(&params)?;
-    for c in rx {
+    // Translation length / source length in characters, learned per session:
+    // tells TTS how much of a translation is still to come.
+    let mut ratio = 1.1f32;
+    for (utterance, c) in (0u64..).zip(rx) {
         let t0 = Instant::now();
+        let expected = (count_chars(&c.text) as f32 * ratio) as usize;
         // Pieces of the partial translation go to TTS as soon as they are
         // complete (see `EarlySpeechConfig`); `spoken` is what was sent.
         let mut spoken = String::new();
         let mut stopped = false;
-        let speak = |text: &str, spoken: &mut String, stopped: &mut bool| {
+        let speak = |text: &str, spoken: &str, last: bool, stopped: &mut bool| {
             let piece = text.trim();
-            if piece.is_empty() || *stopped {
+            if (piece.is_empty() && !last) || *stopped {
                 return;
             }
-            let first = spoken.trim().is_empty();
-            *stopped = tx.send(ToSpeak { text: piece.to_string(), origin: c.origin, first }).is_err();
+            let said = count_chars(spoken) + count_chars(piece);
+            let chars_to_come = if last { 0 } else { expected.saturating_sub(said).max(1) };
+            let item = ToSpeak {
+                text: piece.to_string(),
+                utterance,
+                origin: c.origin,
+                spoken_for: c.spoken_for,
+                first: spoken.trim().is_empty(),
+                chars_to_come,
+            };
+            *stopped = tx.send(item).is_err();
         };
         let translated = session.translate(&c.text, &mut |partial| {
             ctx.emit(EventKind::Translation {
@@ -457,7 +500,7 @@ fn mt_stage(
             while let Some(rest) = partial.strip_prefix(spoken.as_str()) {
                 let max = if spoken.trim().is_empty() { early.first_max_words } else { early.max_words };
                 let Some(n) = crate::text::early_chunk(rest, early.min_words as usize, max as usize) else { break };
-                speak(&rest[..n], &mut spoken, &mut stopped);
+                speak(&rest[..n], &spoken, false, &mut stopped);
                 spoken.push_str(&rest[..n]);
             }
         })?;
@@ -469,12 +512,20 @@ fn mt_stage(
         if common < spoken.len() {
             tracing::debug!(session = %ctx.name, spoken = %spoken, final_text = %translated, "translation changed after speaking began");
         }
-        speak(&translated[common..], &mut spoken, &mut stopped);
+        speak(&translated[common..], &spoken[..common.min(spoken.len())], true, &mut stopped);
+        let (src, dst) = (count_chars(&c.text), count_chars(&translated));
+        if src >= 20 && dst > 0 {
+            ratio = 0.7 * ratio + 0.3 * (dst as f32 / src as f32).clamp(0.3, 3.0);
+        }
         if stopped {
             return Err(anyhow!("tts stage stopped"));
         }
     }
     Ok(())
+}
+
+fn count_chars(t: &str) -> usize {
+    t.chars().filter(|c| !c.is_whitespace()).count()
 }
 
 /// Byte length of the longest common prefix of `a` and `b`, at a char boundary.
@@ -529,8 +580,8 @@ fn tts_stage(
     // Pieces waiting to be spoken: kept here (not in the channel) so their
     // length counts towards how far behind we are.
     let mut pending: std::collections::VecDeque<ToSpeak> = std::collections::VecDeque::new();
-    let chars = |t: &str| t.chars().filter(|c| !c.is_whitespace()).count();
-    let est_ms = |rate: &SpeechRate, text: &str| (rate.estimate_ms(chars(text)) as f32 / speed) as u64;
+    let chars = count_chars;
+    let allowed = Duration::from_millis(catch_up.allowed_delay_ms as u64);
     loop {
         if pending.is_empty() {
             match rx.recv() {
@@ -540,6 +591,9 @@ fn tts_stage(
         }
         pending.extend(rx.try_iter());
         let item = pending.pop_front().expect("not empty");
+        if item.text.is_empty() {
+            continue; // end of an utterance, nothing more to say
+        }
 
         if clock.realtime {
             // how late after the speaker stopped this piece would start
@@ -557,33 +611,42 @@ fn tts_stage(
         let mut buf = Vec::new();
         for (k, sentence) in sentences.iter().enumerate() {
             if clock.realtime {
-                // Re-decide the speed before every sentence from the worst
-                // lag among what is queued: for each sentence or piece, how
-                // long after its speaker stopped it would be heard (time
-                // already passed + audio queued before it + estimated length
-                // of text before it). So a piece that is late already, a
-                // long translation, or new phrases arriving meanwhile, all
-                // speed up what is said now.
+                // Re-decide the speed before every sentence: plan it over all
+                // that is queued, the rest of each translation still being
+                // generated included, so it holds steady instead of ramping
+                // up as pieces arrive (see `needed_speed`).
                 pending.extend(rx.try_iter());
-                let mut ahead = clock.backlog().as_millis() as u64;
-                let mut behind = 0u64;
-                let mut lag = |origin: Instant, text: &str, ahead: &mut u64| {
-                    behind = behind.max(origin.elapsed().as_millis() as u64 + *ahead);
-                    *ahead += est_ms(&rate, text);
+                let now = Instant::now();
+                let mut plan: Vec<Due> = Vec::new();
+                let mut add = |utterance: u64, origin: Instant, spoken_for: Duration, text_chars: usize, to_come: usize| {
+                    let due = (origin + spoken_for + allowed).saturating_duration_since(now);
+                    match plan.last_mut() {
+                        Some(d) if d.utterance == utterance => {
+                            d.speech_ms += rate.estimate_ms(text_chars);
+                            d.to_come_ms = rate.estimate_ms(to_come);
+                        }
+                        _ => plan.push(Due {
+                            utterance,
+                            due_ms: due.as_millis() as u64,
+                            speech_ms: rate.estimate_ms(text_chars),
+                            to_come_ms: rate.estimate_ms(to_come),
+                        }),
+                    }
                 };
-                for s in &sentences[k..] {
-                    lag(item.origin, s, &mut ahead);
-                }
+                let rest: usize = sentences[k..].iter().map(|s| chars(s)).sum();
+                add(item.utterance, item.origin, item.spoken_for, rest, item.chars_to_come);
                 for p in &pending {
-                    lag(p.origin, &p.text, &mut ahead);
+                    add(p.utterance, p.origin, p.spoken_for, chars(&p.text), p.chars_to_come);
                 }
-                let target = speed * catch_up.speed_factor(behind);
+                let backlog_ms = clock.backlog().as_millis() as u64;
+                let needed = needed_speed(backlog_ms, &plan, speed);
+                let target = (speed * needed.clamp(1.0, catch_up.max_speedup.clamp(1.0, 4.0))).min(4.0);
                 // Change the speed gradually while speech is playing; jump
                 // straight to it after silence.
                 let current = stretch.speed();
-                let next = next_speed(current, target, clock.backlog() >= Duration::from_millis(300));
+                let next = next_speed(current, target, backlog_ms >= 300);
                 if (next - current).abs() > 0.02 {
-                    tracing::debug!(session = %ctx.name, behind_ms = behind, speed = next, "catch-up speed");
+                    tracing::debug!(session = %ctx.name, backlog_ms, needed, speed = next, "catch-up speed");
                     stretch.set_speed(next);
                 }
             }
@@ -615,6 +678,38 @@ fn tts_stage(
         }
     }
     Ok(())
+}
+
+/// One utterance in the speech plan: its translation should be heard by
+/// `due_ms` from now.
+struct Due {
+    utterance: u64,
+    due_ms: u64,
+    /// Queued translated text of it, as speech at 1x...
+    speech_ms: u64,
+    /// ...and the expected rest still being translated.
+    to_come_ms: u64,
+}
+
+/// The speed-up (on top of the session's `speed`) needed so that, playing
+/// the queue in order after the `backlog_ms` of audio already queued, the
+/// translation of every utterance in `plan` ends by when it is due.
+///
+/// An utterance is due as long after its speaker stopped as the speaker took
+/// to say it, plus `allowed_delay_ms`: as if the translation followed the
+/// original at the original's pace, one utterance behind. A continuous
+/// monologue is then spoken at one steady speed (the translation's length
+/// over the original's), and a short reply after a pause at 1x.
+fn needed_speed(backlog_ms: u64, plan: &[Due], speed: f32) -> f32 {
+    let mut speech = 0.0f32;
+    let mut needed = 0.0f32;
+    for d in plan {
+        speech += (d.speech_ms + d.to_come_ms) as f32 / speed;
+        // already late: as fast as allowed (reached gradually, see `next_speed`)
+        let time = d.due_ms as f32 - backlog_ms as f32;
+        needed = needed.max(if time <= 0.0 { f32::INFINITY } else { speech / time });
+    }
+    needed
 }
 
 /// Largest speed change between two sentences while speech is playing.
@@ -779,6 +874,88 @@ mod tests {
         assert_eq!(common_prefix_len("abc", ""), 0);
     }
 
+    /// A speaker talks without pauses in 8 s utterances; each translation
+    /// takes 1.4x as long to say and arrives sentence by sentence from 1.5 s
+    /// after the utterance ends. Simulates TTS (instant) and playback in
+    /// 10 ms steps: the speed must settle and the audio must not stop.
+    #[test]
+    fn monologue_is_spoken_at_a_steady_speed_without_gaps() {
+        const L: u64 = 8000; // utterance length, ms
+        const SENTENCES: u64 = 7;
+        const SENTENCE_MS: u64 = L * 14 / 10 / SENTENCES; // at 1x
+        let arrives = |u: u64, i: u64| L * (u + 1) + 1500 + 300 * i;
+        let allowed = 3000u64;
+        let (mut next, mut backlog, mut speed) = ((0u64, 0u64), 0f32, 1.0f32);
+        let mut queue: std::collections::VecDeque<(u64, u64)> = Default::default();
+        let (mut speeds, mut gaps, mut silent, mut started) = (Vec::new(), Vec::new(), 0u64, false);
+        for now in (0..L * 14).step_by(10) {
+            while next.0 < 12 && arrives(next.0, next.1) <= now {
+                queue.push_back(next);
+                next = if next.1 + 1 == SENTENCES { (next.0 + 1, 0) } else { (next.0, next.1 + 1) };
+            }
+            while let Some((u, i)) = queue.pop_front() {
+                // plan as tts_stage does: this sentence, then the queue
+                let mut plan: Vec<Due> = Vec::new();
+                for (u2, i2) in std::iter::once((u, i)).chain(queue.iter().copied()) {
+                    let to_come = if (u2, i2) == (u, i) || queue.back() == Some(&(u2, i2)) {
+                        // what of this utterance has not arrived yet
+                        let arrived = queue.iter().filter(|q| q.0 == u2).map(|q| q.1).max().unwrap_or(i2);
+                        (SENTENCES - 1 - arrived) * SENTENCE_MS
+                    } else {
+                        0
+                    };
+                    match plan.last_mut() {
+                        Some(d) if d.utterance == u2 => {
+                            d.speech_ms += SENTENCE_MS;
+                            d.to_come_ms = to_come;
+                        }
+                        _ => plan.push(Due {
+                            utterance: u2,
+                            due_ms: (L * (u2 + 2) + allowed).saturating_sub(now),
+                            speech_ms: SENTENCE_MS,
+                            to_come_ms: to_come,
+                        }),
+                    }
+                }
+                let target = needed_speed(backlog as u64, &plan, 1.0).clamp(1.0, 4.0);
+                speed = next_speed(speed, target, backlog >= 300.0);
+                if u >= 3 {
+                    speeds.push(speed);
+                }
+                backlog += SENTENCE_MS as f32 / speed;
+            }
+            if backlog > 0.0 {
+                started = true;
+                if silent >= 300 && now > L * 3 {
+                    gaps.push(silent);
+                }
+                silent = 0;
+                backlog = (backlog - 10.0).max(0.0);
+            } else if started {
+                silent += 10;
+            }
+        }
+        let (lo, hi) = speeds.iter().fold((f32::MAX, 0f32), |(a, b), &s| (a.min(s), b.max(s)));
+        assert!(lo >= 1.1 && hi <= 1.8, "speeds {speeds:?}");
+        assert!(hi - lo <= 0.5, "speeds {speeds:?}");
+        assert!(gaps.iter().all(|&g| g < 1000), "gaps {gaps:?}");
+    }
+
+    #[test]
+    fn planned_speed() {
+        let due = |utterance, due_ms, speech_ms, to_come_ms| Due { utterance, due_ms, speech_ms, to_come_ms };
+        // a short reply after a pause fits: 1x
+        assert!(needed_speed(0, &[due(0, 4000, 2000, 0)], 1.0) <= 1.0);
+        // 11.2 s of translation for an 8 s utterance, 9.5 s left: ~1.2x
+        let n = needed_speed(0, &[due(0, 9500, 1500, 9700)], 1.0);
+        assert!((n - 1.18).abs() < 0.02, "{n}");
+        // a second utterance queued behind counts too
+        let n2 = needed_speed(0, &[due(0, 9500, 1500, 9700), due(1, 17_500, 11_200, 0)], 1.0);
+        assert!(n2 > n, "{n2}");
+        // already late
+        assert!(needed_speed(5000, &[due(0, 1000, 3000, 0)], 1.0).is_infinite());
+    }
+
     #[test]
     fn speed_changes_gradually_while_playing() {
         assert_eq!(next_speed(1.0, 4.0, true), 1.5);
@@ -887,7 +1064,7 @@ mod tests {
     #[test]
     fn skips_when_configured() {
         let (ev, secs) =
-            twelve_phrases(1.0, "speedup_after_ms=1000\nfull_speed_after_ms=3000\nmax_speedup=1.5\nskip_after_ms=5000", true);
+            twelve_phrases(1.0, "allowed_delay_ms=1000\nmax_speedup=1.5\nskip_after_ms=5000", true);
         let spoken = count(&ev, |k| matches!(k, EventKind::Speaking { .. }));
         let skipped = count(&ev, |k| matches!(k, EventKind::Skipped { .. }));
         assert_eq!(spoken + skipped, 24);

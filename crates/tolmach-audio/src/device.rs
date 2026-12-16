@@ -2,11 +2,11 @@
 //! Windows, CoreAudio on macOS). Devices run at their native rate; the
 //! pipeline resamples.
 
-use crate::ring::{ring, DeviceGuard, RingInput, RingOutput};
+use crate::ring::{input_ring, ring, DeviceGuard, RingInput, RingOutput};
 use crate::DeviceInfo;
 use anyhow::{anyhow, bail, Context};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use ringbuf::traits::{Consumer, Producer};
+use ringbuf::traits::Consumer;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -126,17 +126,17 @@ fn open_capture(
     what: &'static str,
     select: impl FnOnce(&cpal::Host) -> tolmach_core::Result<(cpal::Device, cpal::SupportedStreamConfig)> + Send + 'static,
 ) -> tolmach_core::Result<Box<dyn AudioInput>> {
-    let ((cons, rate, desc), guard) = run_device(label, move |alive| {
+    let ((cons, dropped, rate, desc), guard) = run_device(label, move |alive| {
         let host = cpal::default_host();
         let (dev, cfg) = select(&host)?;
         let (rate, ch) = (cfg.sample_rate(), cfg.channels() as usize);
-        let (mut prod, cons) = ring(rate as usize * 10);
+        let (mut prod, cons, dropped) = input_ring(rate as usize * 10);
         let stream = match cfg.sample_format() {
             cpal::SampleFormat::F32 => dev.build_input_stream::<f32, _, _>(
                 cfg.config(),
                 move |data, _| {
                     for f in data.chunks_exact(ch) {
-                        let _ = prod.try_push(f.iter().sum::<f32>() / ch as f32);
+                        prod.push(f.iter().sum::<f32>() / ch as f32);
                     }
                 },
                 err_fn(alive),
@@ -147,7 +147,7 @@ fn open_capture(
                 move |data, _| {
                     for f in data.chunks_exact(ch) {
                         let s: f32 = f.iter().map(|&v| v as f32 / 32768.0).sum();
-                        let _ = prod.try_push(s / ch as f32);
+                        prod.push(s / ch as f32);
                     }
                 },
                 err_fn(alive),
@@ -156,9 +156,9 @@ fn open_capture(
             other => bail!("unsupported input sample format {other:?}"),
         };
         stream.play()?;
-        Ok((stream, (cons, rate, format!("{what} '{}' @{rate} Hz", device_label(&dev)))))
+        Ok((stream, (cons, dropped, rate, format!("{what} '{}' @{rate} Hz", device_label(&dev)))))
     })?;
-    Ok(Box::new(RingInput { cons, rate, label: desc, guard }))
+    Ok(Box::new(RingInput { cons, rate, label: desc, guard, dropped }))
 }
 
 pub fn open_output(name: Option<&str>, _preferred_rate: u32) -> tolmach_core::Result<Box<dyn AudioOutput>> {
