@@ -133,7 +133,7 @@ fn default_synthetic_utterances() -> u32 {
     3
 }
 
-/// macOS device of the Tolmach audio plug-in (not built yet) used by
+/// macOS device of the Tolmach audio plug-in (`drivers/macos/tolmach-audio`) used by
 /// `virtual_mic` when it names no `device`.
 pub const MACOS_VIRTUAL_MIC_DEVICE: &str = "Tolmach Mic";
 /// Same for `virtual_speaker`.
@@ -142,8 +142,8 @@ pub const MACOS_VIRTUAL_SPEAKER_DEVICE: &str = "Tolmach Speaker";
 impl Endpoint {
     /// The Core Audio loopback device a virtual endpoint uses on macOS: its
     /// `device` (a name, or part of one, as in `tolmachd devices`), else the
-    /// Tolmach plug-in's. Until the plug-in exists, any loopback device
-    /// works, e.g. BlackHole, with a different device for each direction.
+    /// Tolmach plug-in's. Any other loopback device works too, e.g.
+    /// BlackHole, with a different device for each direction.
     /// Ignored on Linux and Windows.
     pub fn macos_device(&self) -> Option<&str> {
         match self {

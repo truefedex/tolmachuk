@@ -248,20 +248,15 @@ fn open_output_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Bo
     Ok(Box::new(RingOutput { prod, rate, label: desc, guard }))
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests {
     use super::*;
     use std::time::Instant;
     use tolmach_core::audio::ReadResult;
 
-    /// Needs the installed driver. Plays a 440 Hz tone into "Tolmach Virtual
-    /// Speaker" and records it back through WASAPI loopback:
-    /// `cargo test -p tolmach-audio --features cpal virtual_speaker -- --ignored --nocapture`
-    #[test]
-    #[ignore]
-    fn real_virtual_speaker_loopback() {
-        let mut input = open_loopback_input(WINDOWS_VIRTUAL_SPEAKER, 48_000).unwrap();
-        let mut output = open_output(Some(WINDOWS_VIRTUAL_SPEAKER), 48_000).unwrap();
+    /// Plays 2 s of a 440 Hz tone into `output` and checks that `input`
+    /// records it back.
+    fn tone_comes_back(mut output: Box<dyn AudioOutput>, mut input: Box<dyn AudioInput>) {
         println!("{} -> {}", output.describe(), input.describe());
         let rate = output.sample_rate();
         let tone: Vec<f32> = (0..rate * 2)
@@ -290,5 +285,33 @@ mod tests {
         assert!(n as u32 > input.sample_rate(), "expected over 1 s of tone back");
         assert!((peak - 0.3).abs() < 0.05, "peak {peak}");
         assert!((hz - 440.0).abs() < 20.0, "frequency {hz}");
+    }
+
+    /// Needs the installed driver. Plays a 440 Hz tone into "Tolmach Virtual
+    /// Speaker" and records it back through WASAPI loopback:
+    /// `cargo test -p tolmach-audio --features cpal virtual_speaker -- --ignored --nocapture`
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn real_virtual_speaker_loopback() {
+        let input = open_loopback_input(WINDOWS_VIRTUAL_SPEAKER, 48_000).unwrap();
+        let output = open_output(Some(WINDOWS_VIRTUAL_SPEAKER), 48_000).unwrap();
+        tone_comes_back(output, input);
+    }
+
+    /// Needs the installed plug-in (drivers/macos/tolmach-audio/install.sh).
+    /// Plays a tone into the output side of "Tolmach Mic" and of "Tolmach
+    /// Speaker" and records each back from its input side:
+    /// `cargo test -p tolmach-audio --features cpal macos_plugin -- --ignored --nocapture`
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn real_macos_plugin_loopback() {
+        use tolmach_core::config::{MACOS_VIRTUAL_MIC_DEVICE, MACOS_VIRTUAL_SPEAKER_DEVICE};
+        for dev in [MACOS_VIRTUAL_MIC_DEVICE, MACOS_VIRTUAL_SPEAKER_DEVICE] {
+            let input = open_loopback_device_input(dev).unwrap();
+            let output = open_loopback_device_output(dev).unwrap();
+            tone_comes_back(output, input);
+        }
     }
 }

@@ -151,7 +151,7 @@ All of them stay in the config, with defaults from the model catalogue, and
 | Me/Them labels | `langs::direction()` guesses from the input endpoint kind | `direction` on sessions and in the daemon status |
 | Hardware check | `tolmachd bench` measures one ASR→MT→TTS session. It needs `--wav`, or `--say` with a TTS that speaks the source language, and there is none when only one direction is set up | `tolmachd selftest --json`: all sessions, bundled inputs, a verdict |
 | Close notice | none | Close guard: Slint's `Window::on_close_requested` can keep the window open (tried in the spike) |
-| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default models (Nemotron, quickmt, Kokoro, Piper) run there on the CPU: 0.8–1.1 s end to end on an M4 Pro, 2.6 GB for both sessions (`docs/models.md`). CoreML works but did not help them. llama.cpp runs TranslateGemma on Metal (0.4 s a sentence). `virtual_mic` / `virtual_speaker` use any loopback device by name (tried with real devices standing in; BlackHole for calls until our plug-in exists), so calls work once one is installed | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
+| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default models (Nemotron, quickmt, Kokoro, Piper) run there on the CPU: 0.8–1.1 s end to end on an M4 Pro, 2.6 GB for both sessions (`docs/models.md`). CoreML works but did not help them. llama.cpp runs TranslateGemma on Metal (0.4 s a sentence). `virtual_mic` / `virtual_speaker` use any loopback device by name, by default "Tolmach Mic" / "Tolmach Speaker" of our audio plug-in (`drivers/macos/tolmach-audio`; runs in coreaudiod and carries translations both ways between `tolmachd` sessions, not yet tried with a real call app) | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
 | Text in any language | `tolmach-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
 
 The README table "What is real and what is stubbed" is out of date. It says
@@ -744,12 +744,10 @@ appear under *Listen to* and *Speak to* and cover:
 Per operating system:
 
 - **macOS.**
-  - Until the Tolmach audio plug-in exists (see the prerequisites), only
-    in-person use works out of the box, and the app says so. A user who has
-    installed a loopback device (BlackHole) can pick it per direction; the
-    daemon accepts any device by name already.
-  - Once it exists: detect it in the device list, and say how to install it
-    when it is missing.
+  - Detect the Tolmach audio plug-in in the device list ("Tolmach Mic",
+    "Tolmach Speaker"), and say how to install it when it is missing; until
+    it is installed only in-person use works. A user with another loopback
+    device (BlackHole) can pick it per direction.
   - Explain choosing "Tolmach Mic" as the microphone in the call app, and the
     call's output for *Listen to the call*: the virtual speaker, or a
     Core Audio tap (see the prerequisites).
@@ -816,14 +814,18 @@ comes first.
   no Homebrew `PATH`.
 - **macOS virtual audio devices.**
   - "Tolmach Mic" and "Tolmach Speaker" come from our own AudioServerPlugIn,
-    a user-space Core Audio driver of the BlackHole kind. BlackHole itself is
-    GPL-3.0.
+    `drivers/macos/tolmach-audio`: a user-space Core Audio driver with two
+    loopback devices, written from Apple's headers (BlackHole is GPL-3.0).
+    It runs in coreaudiod on the development Mac (ad hoc signed, installed
+    with `install.sh`), passes the real-device tone test, and carries
+    translations both ways between `tolmachd` sessions. Still to do: a live
+    call in Zoom and in a browser.
   - The daemon side is done: the virtual endpoints play into / record from a
     loopback device by name (`device`, default the plug-in's two names), and
-    `tolmachd check` refuses one device for both directions. The plug-in
-    only has to appear as two loopback devices with those names.
+    `tolmachd check` refuses one device for both directions.
   - It is installed into `/Library/Audio/Plug-Ins/HAL`, which needs an
-    administrator, and Core Audio then reloads it.
+    administrator, and Core Audio then reloads it. For users: a signed and
+    notarized `.pkg` (next item).
   - For *Listen to the call*, Core Audio process taps (macOS 14.2 and later)
     could record the call app's output without a virtual speaker. To
     evaluate.
@@ -927,9 +929,8 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
   - Slint has been tried on a Mac only in snapshots; Phase 6 starts there.
   - The default models run on the Mac's CPU, TranslateGemma on Metal
     (Phase 8 thresholds can be calibrated there).
-  - There is no virtual audio device of our own: until the plug-in exists,
-    calls need a separately installed loopback device (BlackHole), which an
-    average user won't have.
+  - Our audio plug-in runs on the development Mac but has not been in a
+    real call yet, nor on a clean Mac with a signed installer.
   - Signing, notarization and the microphone permission need an Apple
     Developer account and testing on a clean Mac.
 - **Linux comes last.** Slint on Linux is untried too; Linux packages wait

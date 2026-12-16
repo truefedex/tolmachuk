@@ -657,8 +657,8 @@ fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool, 
                 let mic = matches!(ep_kind, "virtual_mic");
                 let plugin = if mic { MACOS_VIRTUAL_MIC_DEVICE } else { MACOS_VIRTUAL_SPEAKER_DEVICE };
                 ui.label(format!(
-                    "Loopback device (empty: \"{plugin}\" of the Tolmach plug-in, not built yet; \
-                     BlackHole works, a different one for each direction)"
+                    "Loopback device (empty: \"{plugin}\" of the Tolmach audio plug-in; \
+                     another one such as BlackHole works too, a different one for each direction)"
                 ));
                 let mut d = device.clone().unwrap_or_default();
                 device_picker(ui, id, &mut d, !mic, devices);

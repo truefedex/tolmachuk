@@ -6,7 +6,7 @@
 //! | endpoint          | Linux                          | Windows / macOS                              |
 //! |-------------------|--------------------------------|----------------------------------------------|
 //! | `default`, `device` | cpal (ALSA / PipeWire-ALSA)  | cpal (WASAPI / CoreAudio)                    |
-//! | `virtual_mic`     | PipeWire stream, class Audio/Source | Windows: own driver `drivers/windows/tolmach-vad` over IOCTL (feature `windows-vmic`); macOS: cpal, plays into the output side of a loopback device (`device`; our plug-in later, BlackHole for now) |
+//! | `virtual_mic`     | PipeWire stream, class Audio/Source | Windows: own driver `drivers/windows/tolmach-vad` over IOCTL (feature `windows-vmic`); macOS: cpal, plays into the output side of a loopback device (`device`; default our plug-in, `drivers/macos/tolmach-audio`) |
 //! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | Windows: WASAPI loopback of the driver's "Tolmach Virtual Speaker" (feature `cpal`); macOS: cpal, records the input side of a loopback device |
 //! | `wav_file`, `synthetic`, `null` | everywhere          | everywhere                                    |
 
@@ -189,9 +189,9 @@ fn macos_hint(e: anyhow::Error, kind: &str, dev: &str) -> anyhow::Error {
         || dev == tolmach_core::config::MACOS_VIRTUAL_SPEAKER_DEVICE;
     if plugin {
         e.context(format!(
-            "{kind} uses the {dev:?} device of the Tolmach audio plug-in, which is not built yet. \
-             Install a loopback device (e.g. BlackHole 2ch and BlackHole 16ch, one per direction) and \
-             set `device = \"BlackHole 2ch\"` in the endpoint"
+            "{kind} uses the {dev:?} device of the Tolmach audio plug-in, which is not installed: \
+             run drivers/macos/tolmach-audio/install.sh, or set `device = \"...\"` in the endpoint \
+             to another loopback device (a different one for each direction)"
         ))
     } else {
         e.context(format!("{kind}: loopback device {dev:?}"))

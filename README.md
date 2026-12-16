@@ -68,21 +68,25 @@ works: the real microphone in, the speakers or headphones out.
    these are loopback devices chosen by name: `tolmachd` plays the
    translation into the output side of one (the call app picks it as its
    microphone) and records the call from the input side of another (the call
-   app plays into it). Our own plug-in will add "Tolmach Mic" and "Tolmach
-   Speaker", the defaults; until then use BlackHole (GPL-3.0, fine as a
-   separately installed test tool, not something we ship), one device per
-   direction:
+   app plays into it). Our audio plug-in adds the two default ones, "Tolmach
+   Mic" and "Tolmach Speaker"
+   ([drivers/macos/tolmach-audio](drivers/macos/tolmach-audio/README.md)):
 
    ```sh
-   brew install --cask blackhole-2ch blackhole-16ch   # asks for an administrator password
+   drivers/macos/tolmach-audio/install.sh   # builds it, asks for an administrator password
    ```
 
-   and add `device = "BlackHole 2ch"` to the `virtual_mic` endpoint and
-   `device = "BlackHole 16ch"` to the `virtual_speaker` one. `tolmachd check`
-   refuses one device for both directions (the translation would loop back).
-   To hear the call yourself as well, make a Multi-Output Device of your
-   speakers and BlackHole 16ch in Audio MIDI Setup and let the call app play
-   into it.
+   In the call app choose "Tolmach Mic" as the microphone and "Tolmach
+   Speaker" as the speaker. To hear the call yourself as well, make a
+   Multi-Output Device of your speakers and Tolmach Speaker in Audio MIDI
+   Setup and let the call app play into it.
+
+   Any other loopback device works too, e.g. BlackHole (GPL-3.0, fine as a
+   separately installed tool, not something we ship): `brew install --cask
+   blackhole-2ch blackhole-16ch`, then `device = "BlackHole 2ch"` in the
+   `virtual_mic` endpoint and `device = "BlackHole 16ch"` in the
+   `virtual_speaker` one. `tolmachd check` refuses one device for both
+   directions (the translation would loop back).
 
    For in-person use without a loopback device, translate one direction at a
    time with one microphone: in `me-to-them` set `output = { kind =
@@ -318,7 +322,7 @@ tts = "tts_main"
 Endpoint kinds: `default`, `device` (by name), `virtual_mic`,
 `virtual_speaker`, `wav_file`, `synthetic`, `null`. On macOS the virtual
 ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
-"Tolmach Speaker", our planned plug-in); Linux and Windows ignore it.
+"Tolmach Speaker", from our plug-in); Linux and Windows ignore it.
 
 ## What is real and what is stubbed
 
@@ -393,8 +397,9 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
    in `drivers/windows/tolmach-vad` (from Microsoft's simpleaudiosample) adds
    "Tolmach Virtual Microphone" (`tolmachd` feeds it over IOCTL) and "Tolmach
    Virtual Speaker" (the call app plays into it, `tolmachd` records it with
-   WASAPI loopback). Both tested with test tones, not yet on a live call. macOS: the daemon side works with any loopback device by name
-   (BlackHole for now); our own AudioServerPlugIn ("Tolmach Mic", "Tolmach Speaker") is still to write.
+   WASAPI loopback). Both tested with test tones, not yet on a live call. macOS: our own AudioServerPlugIn in
+   `drivers/macos/tolmach-audio` ("Tolmach Mic", "Tolmach Speaker") runs in coreaudiod and carries
+   translations both ways between `tolmachd` sessions; not yet tried with a real call app.
 6. Closed `tolmach-pro` crate and the cloud transport; packaging (Flatpak,
    .deb, MSI); tray icon; autostart.
 
