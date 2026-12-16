@@ -276,7 +276,8 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
   runs it as a separate process and does not link it).
 * Features of `tolmachd`: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire` (all
   default), `sherpa-static` (link sherpa-onnx statically instead of `sherpa`),
-  `vulkan` (GPU offload for llama.cpp; see "GPU" in `docs/models.md`). Example:
+  `vulkan` (GPU offload for llama.cpp; see "GPU" in `docs/models.md`; on
+  Windows build it with `scripts\build-vulkan.ps1`). Example:
   `cargo build --release -p tolmachd --features vulkan`. Without features
   (`--no-default-features`) it builds with stubs and WAV files only, which is
   handy for CI and for other platforms before their audio backend exists.

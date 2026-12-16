@@ -75,13 +75,13 @@ GPU support is vendor-neutral: no CUDA-only paths.
 * llama.cpp (`kind = "llama"`): build with `--features vulkan` (any modern
   NVIDIA, AMD or Intel GPU; needs the Vulkan SDK at build time) and set
   `gpu_layers = 99` to put the whole model on the GPU.
-  * Windows: run the build from a Visual Studio developer shell with
-    `CMAKE_GENERATOR=Ninja` and a short target path, e.g.
-    `subst T: <repo>\target` and `CARGO_TARGET_DIR=T:\vk`: llama.cpp's
-    shader generator is a nested CMake project whose MSBuild paths otherwise
-    exceed 260 characters. After switching generators, `cargo clean -p` the
-    crates built with CMake (`llama-cpp-sys-2`, `ct2rs-sys`,
-    `sentencepiece-sys`).
+  * Windows: `.\scripts\build-vulkan.ps1` builds it and copies it into
+    `target\release` next to `tolmach-gui`. A plain `cargo build` fails there:
+    llama.cpp's shader generator is a nested CMake project whose MSBuild paths
+    exceed 260 characters, so the script builds with Ninja from a Visual Studio
+    developer shell into a short path (`target` mapped to `T:` with `subst`,
+    output in `target\vk`). A later plain `cargo build --release` puts a
+    non-Vulkan `tolmachd` back into `target\release`.
 * sherpa-onnx (ASR, TTS): its releases have CPU and CUDA libraries only. A GPU
   needs sherpa-onnx built with ONNX Runtime's DirectML (Windows) or CoreML
   (macOS) provider, then `provider = "directml"` / `"coreml"`.
