@@ -574,7 +574,7 @@ fn session_editor(
         egui::Grid::new("catch_up_grid").num_columns(2).show(ui, |ui| {
             ui.label("Allowed extra delay");
             ui.add(egui::DragValue::new(&mut c.allowed_delay_ms).range(0..=30_000).speed(100).suffix(" ms"))
-                .on_hover_text("How much later than the original's pace a translation may end; covers recognition and translation time");
+                .on_hover_text("How much later than the original's pace a translation may end, at least; raised to the recent recognition + translation time");
             ui.end_row();
             ui.label("Fastest speed");
             ui.add(egui::DragValue::new(&mut c.max_speedup).range(1.0..=4.0).speed(0.05).suffix("x"));

@@ -206,12 +206,14 @@ impl Default for EarlySpeechConfig {
 /// at the original's pace, one utterance behind. A monologue is then spoken
 /// at one steady speed (the translation's length over the original's), and
 /// a short reply after a pause at 1x. The speed changes gradually (at most
-/// 0.5x between sentences); listeners follow lectures at 2-4x.
+/// 0.25x between sentences); listeners follow lectures at 2-4x.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CatchUpConfig {
-    /// How much later than that a translation may end (ms). It has to cover
-    /// recognition, translation and synthesis (1-3 s).
+    /// How much later than that a translation may end (ms), at least. The
+    /// session raises it to how long recognition, translation and synthesis
+    /// recently took (the next translation can't start sooner, so ending
+    /// earlier would only leave a gap).
     #[serde(alias = "speedup_after_ms")]
     pub allowed_delay_ms: u32,
     /// Fastest rate, on top of the session's `speed` (1.0 = never speed

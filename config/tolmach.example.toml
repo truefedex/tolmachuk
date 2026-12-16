@@ -91,7 +91,8 @@ max_words = 12
 # A translation can take longer to say than the original. It is spoken faster
 # (same pitch, at most max_speedup, 4.0 at most) when needed so that it
 # follows the original at the original's pace, one phrase behind, ending at
-# most allowed_delay_ms later than that. A monologue gets one steady speed.
+# most allowed_delay_ms later than that (raised to the recent recognition +
+# translation time). A monologue gets one steady speed.
 # Phrases that would start more than skip_after_ms after their speaker
 # stopped are only shown as subtitles (0 = never skip).
 [sessions.catch_up]

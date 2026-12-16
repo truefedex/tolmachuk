@@ -581,7 +581,11 @@ fn tts_stage(
     // length counts towards how far behind we are.
     let mut pending: std::collections::VecDeque<ToSpeak> = std::collections::VecDeque::new();
     let chars = count_chars;
-    let allowed = Duration::from_millis(catch_up.allowed_delay_ms as u64);
+    let min_allowed = Duration::from_millis(catch_up.allowed_delay_ms as u64);
+    // How long, recently, from a speaker stopping to the first translated
+    // audio: the next utterance's translation can't start sooner, so ending
+    // the current one earlier would only leave a gap.
+    let mut processing = ProcessingTime::default();
     loop {
         if pending.is_empty() {
             match rx.recv() {
@@ -617,6 +621,7 @@ fn tts_stage(
                 // up as pieces arrive (see `needed_speed`).
                 pending.extend(rx.try_iter());
                 let now = Instant::now();
+                let allowed = min_allowed.max(processing.estimate());
                 let mut plan: Vec<Due> = Vec::new();
                 let mut add = |utterance: u64, origin: Instant, spoken_for: Duration, text_chars: usize, to_come: usize| {
                     let due = (origin + spoken_for + allowed).saturating_duration_since(now);
@@ -645,17 +650,19 @@ fn tts_stage(
                 // straight to it after silence.
                 let current = stretch.speed();
                 let next = next_speed(current, target, backlog_ms >= 300);
-                if (next - current).abs() > 0.02 {
-                    tracing::debug!(session = %ctx.name, backlog_ms, needed, speed = next, "catch-up speed");
+                if next != current {
+                    tracing::debug!(session = %ctx.name, backlog_ms, needed, allowed_ms = allowed.as_millis() as u64, speed = next, "catch-up speed");
                     stretch.set_speed(next);
                 }
             }
             let mut samples = 0usize;
+            let processing = &mut processing;
             let mut send = |audio: &[f32], first: &mut bool| -> crate::Result<()> {
                 if *first {
                     *first = false;
                     ctx.latency("tts_first_audio", t0);
                     ctx.latency("processing", item.origin);
+                    processing.learn(item.origin.elapsed());
                     tx.send(Play::Start { origin: item.origin }).map_err(|_| anyhow!("playback stopped"))?;
                 }
                 if audio.is_empty() {
@@ -712,13 +719,36 @@ fn needed_speed(backlog_ms: u64, plan: &[Due], speed: f32) -> f32 {
     needed
 }
 
+/// Recent time from a speaker stopping to the first translated audio,
+/// leaning to the slow end: rises at once with a slow utterance, falls
+/// back slowly.
+#[derive(Default)]
+struct ProcessingTime {
+    ms: f32,
+}
+
+impl ProcessingTime {
+    fn learn(&mut self, took: Duration) {
+        let ms = took.as_millis() as f32;
+        self.ms = if ms > self.ms { ms } else { 0.9 * self.ms + 0.1 * ms };
+    }
+    fn estimate(&self) -> Duration {
+        Duration::from_millis(self.ms as u64)
+    }
+}
+
 /// Largest speed change between two sentences while speech is playing.
-const MAX_SPEED_STEP: f32 = 0.5;
+const MAX_SPEED_STEP: f32 = 0.25;
+/// Smaller changes are not made: the speed estimate is noisy.
+const SPEED_DEADBAND: f32 = 0.1;
 
 /// Speed for the next sentence: towards `target` by at most
-/// `MAX_SPEED_STEP` while speech is playing, straight to it after silence.
+/// `MAX_SPEED_STEP` while speech is playing, straight to it after silence;
+/// unchanged if within `SPEED_DEADBAND` of it.
 fn next_speed(current: f32, target: f32, playing: bool) -> f32 {
-    if playing {
+    if (target - current).abs() < SPEED_DEADBAND {
+        current
+    } else if playing {
         target.clamp(current - MAX_SPEED_STEP, current + MAX_SPEED_STEP)
     } else {
         target
@@ -958,10 +988,21 @@ mod tests {
 
     #[test]
     fn speed_changes_gradually_while_playing() {
-        assert_eq!(next_speed(1.0, 4.0, true), 1.5);
-        assert_eq!(next_speed(4.0, 1.0, true), 3.5);
+        assert_eq!(next_speed(1.0, 4.0, true), 1.25);
+        assert_eq!(next_speed(4.0, 1.0, true), 3.75);
         assert_eq!(next_speed(1.2, 1.4, true), 1.4);
+        assert_eq!(next_speed(1.4, 1.45, true), 1.4); // too small to bother
         assert_eq!(next_speed(1.0, 4.0, false), 4.0);
+    }
+
+    #[test]
+    fn processing_time_leans_slow() {
+        let mut p = ProcessingTime::default();
+        p.learn(Duration::from_millis(2000));
+        p.learn(Duration::from_millis(4000));
+        assert_eq!(p.estimate(), Duration::from_millis(4000));
+        p.learn(Duration::from_millis(2000));
+        assert_eq!(p.estimate(), Duration::from_millis(3800));
     }
 
     /// What a session with stub engines speaks, piece by piece, for one
