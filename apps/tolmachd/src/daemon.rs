@@ -13,6 +13,9 @@ use tolmach_core::registry::EngineSet;
 /// Run every enabled session of `cfg` until they end, Ctrl+C, or a Shutdown request.
 pub fn run(cfg: Config, config_path: Option<PathBuf>, with_control: bool) -> anyhow::Result<()> {
     let registry = crate::registry();
+    for p in tolmach_core::catalog::language_problems(&cfg) {
+        tracing::warn!(session = %p.session, "{p}");
+    }
     let engines = EngineSet::load(&registry, &cfg)?;
     let state = Arc::new(DaemonState::new(config_path));
 

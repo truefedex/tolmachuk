@@ -44,6 +44,7 @@ TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa
 - **Virtual devices** are native PipeWire streams (`media.class = Audio/Source` / `Audio/Sink`) in `tolmach-audio/src/pipewire_virtual.rs`, not PulseAudio null-sink modules.
 - Endpoint kinds in config: `default`, `device`, `virtual_mic`, `virtual_speaker`, `wav_file`, `synthetic`, `null`. Example configs: `config/tolmach.example.toml` (stubs), `config/models.example.toml` (real models), `config/dry-run.toml`.
 - `tolmach-cloud` is protocol/config only — no transport yet.
+- Which languages an engine handles is decided in `tolmach-core/src/catalog.rs` from its config alone (known model names, a ct2 pair, `languages = [...]`), so the GUI can use it without loading models. A newly supported model family goes into that catalogue, and into `docs/models.md`.
 
 ## Conventions
 

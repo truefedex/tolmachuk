@@ -105,7 +105,8 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// List engine kinds compiled into this build.
+    /// List engine kinds compiled into this build, and the configured
+    /// engines with the languages they handle.
     Engines,
     /// Validate the config and print what would run.
     Check,
@@ -224,8 +225,31 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Engines => {
             let r = registry();
+            println!("kinds in this build:");
             for role in EngineRole::ALL {
-                println!("{:4} {}", role.as_str(), r.kinds(role).join(", "));
+                println!("  {:4} {}", role.as_str(), r.kinds(role).join(", "));
+            }
+            if let Ok(cfg) = load() {
+                use tolmach_core::catalog::{engine_languages, LangSet};
+                let show = |s: &LangSet| match s {
+                    LangSet::Any => "any".to_string(),
+                    LangSet::Unknown => "not known".to_string(),
+                    LangSet::Only(v) => v.iter().map(|l| l.as_str()).collect::<Vec<_>>().join(" "),
+                };
+                println!("engines in {}:", config_path.display());
+                for (id, e) in &cfg.engines {
+                    let l = engine_languages(e);
+                    let langs = match e.role {
+                        EngineRole::Asr => format!(
+                            "recognizes {}{}",
+                            show(&l.hears),
+                            if l.detects == Some(true) { " (or detects)" } else { "" }
+                        ),
+                        EngineRole::Tts => format!("speaks {}", show(&l.speaks)),
+                        _ => format!("{} -> {}", show(&l.hears), show(&l.speaks)),
+                    };
+                    println!("  {id:14} {:4} {:14} {langs}", e.role.as_str(), e.kind);
+                }
             }
         }
         Cmd::Check => {
@@ -250,6 +274,9 @@ fn main() -> anyhow::Result<()> {
                         ),
                     }
                 );
+            }
+            for p in tolmach_core::catalog::language_problems(&cfg) {
+                println!("warning: session {:?}: {p}", p.session);
             }
         }
         Cmd::Status => {

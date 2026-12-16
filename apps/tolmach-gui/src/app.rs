@@ -3,6 +3,7 @@ use crate::devices::{DeviceCatalog, View};
 use eframe::egui::{self, Color32, RichText};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use tolmach_core::catalog::{check_language, engine_fits, Side};
 use tolmach_core::config::{Config, EngineConfig, EngineRole, Endpoint, SessionConfig};
 use tolmach_core::control;
 use tolmach_core::event::EventKind;
@@ -240,6 +241,8 @@ impl TolmachApp {
         let idx = self.sel_session;
         let devices = self.devices.clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
+            crate::langs::conversation_bar(ui, &mut self.cfg.sessions, &engines);
+            ui.add_space(8.0);
             session_editor(ui, &mut self.cfg.sessions[idx], &engines, &devices);
         });
     }
@@ -451,11 +454,22 @@ fn session_editor(
         ui.end_row();
         ui.label("Languages");
         ui.horizontal(|ui| {
-            lang_edit(ui, &mut s.source_lang);
+            let snap = s.clone();
+            let src = |l: &Lang| check_language(engines, &snap, Side::Source, l);
+            crate::langs::picker(ui, "session_source", &mut s.source_lang, true, &src, false);
             ui.label("to");
-            lang_edit(ui, &mut s.target_lang);
+            let snap = s.clone();
+            let tgt = |l: &Lang| check_language(engines, &snap, Side::Target, l);
+            crate::langs::picker(ui, "session_target", &mut s.target_lang, false, &tgt, false);
         });
         ui.end_row();
+        if !crate::langs::session_problems(s, engines).is_empty() {
+            ui.label("");
+            ui.vertical(|ui| {
+                crate::langs::session_warnings(ui, s, engines);
+            });
+            ui.end_row();
+        }
         ui.label("Listen to");
         endpoint_editor(ui, "input", &mut s.input, true, devices);
         ui.end_row();
@@ -483,12 +497,13 @@ fn session_editor(
             }
         });
         ui.end_row();
+        let langs = (&s.source_lang.clone(), &s.target_lang.clone());
         if direct {
-            engine_row(ui, "Speech-to-speech", &mut s.s2s, engines, EngineRole::S2s);
+            engine_row(ui, "Speech-to-speech", &mut s.s2s, engines, EngineRole::S2s, langs);
         } else {
-            engine_row(ui, "Recognition (ASR)", &mut s.asr, engines, EngineRole::Asr);
-            engine_row(ui, "Translation (MT)", &mut s.mt, engines, EngineRole::Mt);
-            engine_row(ui, "Voice (TTS)", &mut s.tts, engines, EngineRole::Tts);
+            engine_row(ui, "Recognition (ASR)", &mut s.asr, engines, EngineRole::Asr, langs);
+            engine_row(ui, "Translation (MT)", &mut s.mt, engines, EngineRole::Mt, langs);
+            engine_row(ui, "Voice (TTS)", &mut s.tts, engines, EngineRole::Tts, langs);
         }
 
         ui.label("Voice");
@@ -587,17 +602,25 @@ fn session_editor(
     });
 }
 
-fn lang_edit(ui: &mut egui::Ui, lang: &mut Lang) {
-    ui.add(egui::TextEdit::singleline(&mut lang.0).desired_width(48.0));
-    ui.label(RichText::new(lang.english_name().to_string()).small());
-}
-
-fn engine_row(ui: &mut egui::Ui, label: &str, sel: &mut Option<String>, engines: &BTreeMap<String, EngineConfig>, role: EngineRole) {
+/// An engine choice; engines that don't handle the session's languages
+/// (`langs`: source, target) are marked.
+fn engine_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    sel: &mut Option<String>,
+    engines: &BTreeMap<String, EngineConfig>,
+    role: EngineRole,
+    langs: (&Lang, &Lang),
+) {
     ui.label(label);
     let shown = sel.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "(none)".into());
     egui::ComboBox::from_id_salt(label).selected_text(shown).show_ui(ui, |ui| {
         for (id, e) in engines.iter().filter(|(_, e)| e.role == role) {
-            ui.selectable_value(sel, Some(id.clone()), format!("{id} ({})", e.kind));
+            let mut text = RichText::new(format!("{id} ({})", e.kind));
+            if !engine_fits(e, langs.0, langs.1) {
+                text = RichText::new(format!("{id} ({}) - not for {} to {}", e.kind, langs.0, langs.1)).weak();
+            }
+            ui.selectable_value(sel, Some(id.clone()), text);
         }
     });
     ui.end_row();

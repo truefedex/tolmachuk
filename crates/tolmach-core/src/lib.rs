@@ -17,6 +17,7 @@
 //! * [`text`]     – sentence and clause splitting shared by MT and TTS engines.
 
 pub mod audio;
+pub mod catalog;
 pub mod config;
 pub mod control;
 pub mod engine;

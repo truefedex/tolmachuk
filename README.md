@@ -51,7 +51,7 @@ mkdir -p ~/.config/tolmach && cp config/models.example.toml ~/.config/tolmach/co
 
 # Other commands
 tolmachd devices      # audio backends and devices in this build (--json for scripts and the GUI)
-tolmachd engines      # engine kinds compiled in
+tolmachd engines      # engine kinds compiled in, languages of the configured engines
 tolmachd status       # ask the running daemon
 tolmachd translate -e mt_ru_en --from ru --to en "Добрый день"
 tolmachd bench --wav me.wav --runs 10   # measure a session on your own recording
@@ -180,6 +180,14 @@ llama context, its own recognizer state).
   cloud transport) without forking the open code.
 * **Cascade and direct S2S side by side.** A session uses either
   `asr + mt + tts` or one `s2s` engine. Any stage can be local or cloud.
+* **Languages are checked, not guessed.** `tolmach_core::catalog` knows
+  which languages each engine handles (a catalogue of known models, a
+  CTranslate2 model's pair, "any" for LLMs, or `languages = [...]` in the
+  engine section); `tolmachd engines` lists them, `tolmachd check` and the
+  GUI warn about a session language an engine does not handle. The GUI
+  picks languages from a searchable list, the ones the session's engines
+  handle first, and sets both directions of a call at once ("I speak /
+  They speak").
 * **Streaming from the start.** ASR emits partial transcripts, MT streams
   tokens, TTS writes audio as it is synthesized. A translation goes to TTS in pieces
   while the rest is still being generated: at sentence ends, at commas, or

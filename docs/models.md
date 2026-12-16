@@ -16,6 +16,15 @@ preset.
 | `tts-piper-ru` | TTS | Piper ru_RU irina medium | `sherpa_tts`, `model_type = "vits"` + espeak-ng | ru | see `MODEL_CARD` in the archive |
 | `tts-piper-uk` | TTS | Piper uk_UA ukrainian_tts medium | same | uk | see `MODEL_CARD` |
 
+`tolmachd engines` shows which languages each configured engine handles,
+and `tolmachd check` and the GUI warn when a session's language is not one
+of them. The languages come from this catalogue (models are recognized by
+their file or directory name, see `tolmach-core/src/catalog.rs`), from the
+language pair of a CTranslate2 model, or are "any" for LLM translators.
+For a model the catalogue does not know, state them in its engine section:
+`languages = ["de", "fr"]` (ASR: recognized; TTS: spoken) or
+`source_languages` / `target_languages` (MT).
+
 Piper voices are trained on different datasets, and a few datasets have
 non-commercial terms. Read each voice's `MODEL_CARD` before shipping it.
 

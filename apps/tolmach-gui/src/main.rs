@@ -8,6 +8,7 @@
 mod app;
 mod daemon;
 mod devices;
+mod langs;
 
 use std::path::PathBuf;
 
