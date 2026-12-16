@@ -151,7 +151,7 @@ All of them stay in the config, with defaults from the model catalogue, and
 | Me/Them labels | `langs::direction()` guesses from the input endpoint kind | `direction` on sessions and in the daemon status |
 | Hardware check | `tolmachd bench` measures one ASR→MT→TTS session. It needs `--wav`, or `--say` with a TTS that speaks the source language, and there is none when only one direction is set up | `tolmachd selftest --json`: all sessions, bundled inputs, a verdict |
 | Close notice | none | Close guard: Slint's `Window::on_close_requested` can keep the window open (tried in the spike) |
-| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default models (Nemotron, quickmt, Kokoro, Piper) run there on the CPU: 0.8–1.1 s end to end on an M4 Pro, 2.6 GB for both sessions (`docs/models.md`). CoreML works but did not help them. llama.cpp is built with Metal by default (the `metal` feature is a no-op); no GGUF model run yet. There are no virtual audio devices, so macOS is in-person only | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
+| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default models (Nemotron, quickmt, Kokoro, Piper) run there on the CPU: 0.8–1.1 s end to end on an M4 Pro, 2.6 GB for both sessions (`docs/models.md`). CoreML works but did not help them. llama.cpp runs TranslateGemma on Metal (0.4 s a sentence). `virtual_mic` / `virtual_speaker` use any loopback device by name (tried with real devices standing in; BlackHole for calls until our plug-in exists), so calls work once one is installed | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
 | Text in any language | `tolmach-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
 
 The README table "What is real and what is stubbed" is out of date. It says
@@ -745,7 +745,9 @@ Per operating system:
 
 - **macOS.**
   - Until the Tolmach audio plug-in exists (see the prerequisites), only
-    in-person use works, and the app says so.
+    in-person use works out of the box, and the app says so. A user who has
+    installed a loopback device (BlackHole) can pick it per direction; the
+    daemon accepts any device by name already.
   - Once it exists: detect it in the device list, and say how to install it
     when it is missing.
   - Explain choosing "Tolmach Mic" as the microphone in the call app, and the
@@ -816,6 +818,10 @@ comes first.
   - "Tolmach Mic" and "Tolmach Speaker" come from our own AudioServerPlugIn,
     a user-space Core Audio driver of the BlackHole kind. BlackHole itself is
     GPL-3.0.
+  - The daemon side is done: the virtual endpoints play into / record from a
+    loopback device by name (`device`, default the plug-in's two names), and
+    `tolmachd check` refuses one device for both directions. The plug-in
+    only has to appear as two loopback devices with those names.
   - It is installed into `/Library/Audio/Plug-Ins/HAL`, which needs an
     administrator, and Core Audio then reloads it.
   - For *Listen to the call*, Core Audio process taps (macOS 14.2 and later)
@@ -919,10 +925,11 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 
 - **macOS is the main platform and the least ready.**
   - Slint has been tried on a Mac only in snapshots; Phase 6 starts there.
-  - The default models run on the Mac's CPU (Phase 8 thresholds can be
-    calibrated there); llama.cpp on Metal has not run a model yet.
-  - There is no virtual audio device: until the plug-in exists, macOS
-    supports in-person use only.
+  - The default models run on the Mac's CPU, TranslateGemma on Metal
+    (Phase 8 thresholds can be calibrated there).
+  - There is no virtual audio device of our own: until the plug-in exists,
+    calls need a separately installed loopback device (BlackHole), which an
+    average user won't have.
   - Signing, notarization and the microphone permission need an Apple
     Developer account and testing on a clean Mac.
 - **Linux comes last.** Slint on Linux is untried too; Linux packages wait

@@ -3,11 +3,11 @@
 //! Turns [`Endpoint`]s from the config into [`AudioInput`]/[`AudioOutput`]
 //! objects the pipeline can use.
 //!
-//! | endpoint          | Linux                          | Windows / macOS (planned)                    |
+//! | endpoint          | Linux                          | Windows / macOS                              |
 //! |-------------------|--------------------------------|----------------------------------------------|
 //! | `default`, `device` | cpal (ALSA / PipeWire-ALSA)  | cpal (WASAPI / CoreAudio)                    |
-//! | `virtual_mic`     | PipeWire stream, class Audio/Source | Windows: own driver `drivers/windows/tolmach-vad` over IOCTL (feature `windows-vmic`); macOS: AudioServerPlugIn |
-//! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | Windows: WASAPI loopback of the driver's "Tolmach Virtual Speaker" (feature `cpal`) |
+//! | `virtual_mic`     | PipeWire stream, class Audio/Source | Windows: own driver `drivers/windows/tolmach-vad` over IOCTL (feature `windows-vmic`); macOS: cpal, plays into the output side of a loopback device (`device`; our plug-in later, BlackHole for now) |
+//! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | Windows: WASAPI loopback of the driver's "Tolmach Virtual Speaker" (feature `cpal`); macOS: cpal, records the input side of a loopback device |
 //! | `wav_file`, `synthetic`, `null` | everywhere          | everywhere                                    |
 
 use anyhow::bail;
@@ -36,6 +36,9 @@ pub fn backends() -> Vec<&'static str> {
     let mut v = vec!["wav_file", "synthetic", "null"];
     if cfg!(feature = "cpal") {
         v.push("cpal (default/device)");
+    }
+    if cfg!(all(feature = "cpal", target_os = "macos")) {
+        v.push("loopback device by name (virtual_mic/virtual_speaker)");
     }
     if cfg!(all(feature = "pipewire", target_os = "linux")) {
         v.push("pipewire (virtual_mic/virtual_speaker)");
@@ -72,8 +75,8 @@ pub fn open_input(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resul
         )),
         Endpoint::Null => Box::new(NullInput::new(rate)),
         Endpoint::Default | Endpoint::Device { .. } => open_device_input(ep, rate)?,
-        Endpoint::VirtualSpeaker { name, description } => {
-            open_virtual_speaker(name, description.as_deref(), rate)?
+        Endpoint::VirtualSpeaker { name, description, .. } => {
+            open_virtual_speaker(name, description.as_deref(), ep.macos_device(), rate)?
         }
         Endpoint::VirtualMic { .. } => bail!("virtual_mic is an output endpoint"),
     })
@@ -85,7 +88,9 @@ pub fn open_output(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resu
         Endpoint::WavFile { path, .. } => Box::new(WavOutput::create(path, rate)?),
         Endpoint::Null => Box::new(NullOutput::new(rate)),
         Endpoint::Default | Endpoint::Device { .. } => open_device_output(ep, rate)?,
-        Endpoint::VirtualMic { name, description } => open_virtual_mic(name, description.as_deref(), rate)?,
+        Endpoint::VirtualMic { name, description, .. } => {
+            open_virtual_mic(name, description.as_deref(), ep.macos_device(), rate)?
+        }
         Endpoint::VirtualSpeaker { .. } | Endpoint::Synthetic { .. } => {
             bail!("{} is an input endpoint", ep.kind_str())
         }
@@ -125,7 +130,12 @@ fn device_name(ep: &Endpoint) -> Option<&str> {
 }
 
 #[allow(unused_variables)]
-fn open_virtual_mic(name: &str, description: Option<&str>, rate: u32) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+fn open_virtual_mic(
+    name: &str,
+    description: Option<&str>,
+    macos_device: Option<&str>,
+    rate: u32,
+) -> tolmach_core::Result<Box<dyn AudioOutput>> {
     #[cfg(all(feature = "pipewire", target_os = "linux"))]
     {
         return pipewire_virtual::open_virtual_mic(name, description, rate);
@@ -134,11 +144,13 @@ fn open_virtual_mic(name: &str, description: Option<&str>, rate: u32) -> tolmach
     {
         return windows_vmic::open_virtual_mic(name);
     }
+    #[cfg(all(feature = "cpal", target_os = "macos"))]
+    {
+        let dev = macos_device.unwrap_or(tolmach_core::config::MACOS_VIRTUAL_MIC_DEVICE);
+        return device::open_loopback_device_output(dev).map_err(|e| macos_hint(e, "virtual_mic", dev));
+    }
     #[allow(unreachable_code)]
     {
-        if cfg!(target_os = "macos") {
-            bail!("virtual_mic is not available on macOS yet (needs the Tolmach audio plug-in, not built yet); use `default` or `device` outputs for in-person use")
-        }
         bail!("virtual_mic is not available in this build/OS (Linux needs the `pipewire` feature, Windows `windows-vmic`)")
     }
 }
@@ -147,6 +159,7 @@ fn open_virtual_mic(name: &str, description: Option<&str>, rate: u32) -> tolmach
 fn open_virtual_speaker(
     name: &str,
     description: Option<&str>,
+    macos_device: Option<&str>,
     rate: u32,
 ) -> tolmach_core::Result<Box<dyn AudioInput>> {
     #[cfg(all(feature = "pipewire", target_os = "linux"))]
@@ -157,12 +170,30 @@ fn open_virtual_speaker(
     {
         return device::open_loopback_input(device::WINDOWS_VIRTUAL_SPEAKER, rate);
     }
+    #[cfg(all(feature = "cpal", target_os = "macos"))]
+    {
+        let dev = macos_device.unwrap_or(tolmach_core::config::MACOS_VIRTUAL_SPEAKER_DEVICE);
+        return device::open_loopback_device_input(dev).map_err(|e| macos_hint(e, "virtual_speaker", dev));
+    }
     #[allow(unreachable_code)]
     {
-        if cfg!(target_os = "macos") {
-            bail!("virtual_speaker is not available on macOS yet (needs the Tolmach audio plug-in, not built yet); use `default` or `device` inputs for in-person use")
-        }
         bail!("virtual_speaker is not available in this build/OS (Linux needs the `pipewire` feature, Windows `cpal`)")
     }
 }
 
+/// macOS: what to do when the loopback device of a virtual endpoint is
+/// missing.
+#[cfg(all(feature = "cpal", target_os = "macos"))]
+fn macos_hint(e: anyhow::Error, kind: &str, dev: &str) -> anyhow::Error {
+    let plugin = dev == tolmach_core::config::MACOS_VIRTUAL_MIC_DEVICE
+        || dev == tolmach_core::config::MACOS_VIRTUAL_SPEAKER_DEVICE;
+    if plugin {
+        e.context(format!(
+            "{kind} uses the {dev:?} device of the Tolmach audio plug-in, which is not built yet. \
+             Install a loopback device (e.g. BlackHole 2ch and BlackHole 16ch, one per direction) and \
+             set `device = \"BlackHole 2ch\"` in the endpoint"
+        ))
+    } else {
+        e.context(format!("{kind}: loopback device {dev:?}"))
+    }
+}

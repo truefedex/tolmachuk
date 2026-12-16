@@ -4,7 +4,9 @@ use eframe::egui::{self, Color32, RichText};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tolmach_core::catalog::{check_language, engine_fits, Side};
-use tolmach_core::config::{Config, EngineConfig, EngineRole, Endpoint, SessionConfig};
+use tolmach_core::config::{
+    Config, EngineConfig, EngineRole, Endpoint, SessionConfig, MACOS_VIRTUAL_MIC_DEVICE, MACOS_VIRTUAL_SPEAKER_DEVICE,
+};
 use tolmach_core::control;
 use tolmach_core::event::EventKind;
 use tolmach_core::lang::Lang;
@@ -630,8 +632,8 @@ fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool, 
     let choices: Vec<(&str, Endpoint)> = vec![
         ("System default", Endpoint::Default),
         ("Device", Endpoint::Device { name: String::new() }),
-        ("Virtual microphone (others hear this)", Endpoint::VirtualMic { name: "tolmach_mic".into(), description: None }),
-        ("Virtual speaker (a call app plays into this)", Endpoint::VirtualSpeaker { name: "tolmach_call".into(), description: None }),
+        ("Virtual microphone (others hear this)", Endpoint::VirtualMic { name: "tolmach_mic".into(), description: None, device: None }),
+        ("Virtual speaker (a call app plays into this)", Endpoint::VirtualSpeaker { name: "tolmach_call".into(), description: None, device: None }),
         ("WAV file", Endpoint::WavFile { path: PathBuf::from(if input { "input.wav" } else { "output.wav" }), realtime: input }),
         ("Synthetic test speech", Endpoint::Synthetic { utterances: 3, realtime: true }),
         ("Nothing", Endpoint::Null),
@@ -646,9 +648,23 @@ fn endpoint_editor(ui: &mut egui::Ui, id: &str, ep: &mut Endpoint, input: bool, 
                 }
             }
         });
+        let ep_kind = ep.kind_str();
         match ep {
             Endpoint::Device { name } => device_picker(ui, id, name, input, devices),
-            Endpoint::VirtualMic { name, description } | Endpoint::VirtualSpeaker { name, description } => {
+            Endpoint::VirtualMic { device, .. } | Endpoint::VirtualSpeaker { device, .. } if cfg!(target_os = "macos") => {
+                // A loopback device: we play into its output side (mic) or
+                // record its input side (speaker).
+                let mic = matches!(ep_kind, "virtual_mic");
+                let plugin = if mic { MACOS_VIRTUAL_MIC_DEVICE } else { MACOS_VIRTUAL_SPEAKER_DEVICE };
+                ui.label(format!(
+                    "Loopback device (empty: \"{plugin}\" of the Tolmach plug-in, not built yet; \
+                     BlackHole works, a different one for each direction)"
+                ));
+                let mut d = device.clone().unwrap_or_default();
+                device_picker(ui, id, &mut d, !mic, devices);
+                *device = if d.trim().is_empty() { None } else { Some(d) };
+            }
+            Endpoint::VirtualMic { name, description, .. } | Endpoint::VirtualSpeaker { name, description, .. } => {
                 ui.horizontal(|ui| {
                     ui.label("node name");
                     ui.add(egui::TextEdit::singleline(name).desired_width(140.0));

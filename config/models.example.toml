@@ -121,6 +121,7 @@ name = "me-to-them"
 source_lang = "ru"
 target_lang = "en"
 input = { kind = "default" }
+# macOS: a loopback device, e.g. add device = "BlackHole 2ch" (README, macOS).
 output = { kind = "virtual_mic", name = "tolmach_mic", description = "Tolmach Mic (translated)" }
 asr = "asr"
 mt = "mt_gemma"
@@ -159,6 +160,7 @@ skip_after_ms = 0
 name = "them-to-me"
 source_lang = "en"
 target_lang = "ru"
+# macOS: another loopback device, e.g. add device = "BlackHole 16ch".
 input = { kind = "virtual_speaker", name = "tolmach_call", description = "Tolmach Call Audio" }
 output = { kind = "default" }
 asr = "asr"

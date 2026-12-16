@@ -90,17 +90,27 @@ pub enum Endpoint {
     Device { name: String },
     /// A virtual microphone other apps (Zoom, Discord, browser) can select.
     /// Output-only from Tolmach's point of view.
+    ///
+    /// Linux: Tolmach creates it (PipeWire node `name`, shown as
+    /// `description`). Windows: our driver. macOS: Tolmach plays into the
+    /// output side of a loopback device, `device` (see
+    /// [`Endpoint::macos_device`]).
     VirtualMic {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
     },
     /// A virtual speaker: point a call app's output here and Tolmach hears the
-    /// other side. Input-only from Tolmach's point of view.
+    /// other side. Input-only from Tolmach's point of view. macOS: Tolmach
+    /// records the input side of the loopback device `device`.
     VirtualSpeaker {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
     },
     /// Read/write a WAV file. `realtime = true` paces reading like a live mic.
     WavFile {
@@ -123,7 +133,26 @@ fn default_synthetic_utterances() -> u32 {
     3
 }
 
+/// macOS device of the Tolmach audio plug-in (not built yet) used by
+/// `virtual_mic` when it names no `device`.
+pub const MACOS_VIRTUAL_MIC_DEVICE: &str = "Tolmach Mic";
+/// Same for `virtual_speaker`.
+pub const MACOS_VIRTUAL_SPEAKER_DEVICE: &str = "Tolmach Speaker";
+
 impl Endpoint {
+    /// The Core Audio loopback device a virtual endpoint uses on macOS: its
+    /// `device` (a name, or part of one, as in `tolmachd devices`), else the
+    /// Tolmach plug-in's. Until the plug-in exists, any loopback device
+    /// works, e.g. BlackHole, with a different device for each direction.
+    /// Ignored on Linux and Windows.
+    pub fn macos_device(&self) -> Option<&str> {
+        match self {
+            Endpoint::VirtualMic { device, .. } => Some(device.as_deref().unwrap_or(MACOS_VIRTUAL_MIC_DEVICE)),
+            Endpoint::VirtualSpeaker { device, .. } => Some(device.as_deref().unwrap_or(MACOS_VIRTUAL_SPEAKER_DEVICE)),
+            _ => None,
+        }
+    }
+
     pub fn kind_str(&self) -> &'static str {
         match self {
             Endpoint::Default => "default",
@@ -345,6 +374,29 @@ impl Config {
                 (false, false) => bail!("session {:?}: needs s2s or all of asr, mt and tts", s.name),
             }
         }
+        // On macOS a loopback device carries what is played into it to its
+        // recording side: one device as the virtual mic of one session and
+        // the virtual speaker of another would feed the translation back in.
+        let mics: Vec<(&str, &str)> = self
+            .sessions
+            .iter()
+            .filter_map(|s| match &s.output {
+                e @ Endpoint::VirtualMic { .. } => Some((s.name.as_str(), e.macos_device()?)),
+                _ => None,
+            })
+            .collect();
+        for s in &self.sessions {
+            if let e @ Endpoint::VirtualSpeaker { .. } = &s.input {
+                let spk = e.macos_device().unwrap_or_default();
+                if let Some((other, _)) = mics.iter().find(|(_, m)| m.trim().eq_ignore_ascii_case(spk.trim())) {
+                    bail!(
+                        "session {:?}: the virtual speaker uses device {spk:?}, the virtual mic of session {other:?} too \
+                         (macOS); use a different loopback device for each direction",
+                        s.name
+                    );
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -408,7 +460,35 @@ mod tests {
         assert!(cfg.validate().is_err());
 
         let mut cfg = Config::example();
-        cfg.sessions[0].input = Endpoint::VirtualMic { name: "x".into(), description: None };
+        cfg.sessions[0].input = Endpoint::VirtualMic { name: "x".into(), description: None, device: None };
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_one_loopback_device_for_both_directions() {
+        let mic = |d: &str| Endpoint::VirtualMic { name: "m".into(), description: None, device: Some(d.into()) };
+        let spk = |d: Option<&str>| Endpoint::VirtualSpeaker { name: "s".into(), description: None, device: d.map(Into::into) };
+        let mut cfg = Config::example();
+        assert_eq!(cfg.sessions.len(), 2);
+        cfg.sessions[0].output = mic("BlackHole 2ch");
+        cfg.sessions[1].input = spk(Some("blackhole 2ch"));
+        assert!(cfg.validate().is_err());
+        cfg.sessions[1].input = spk(Some("BlackHole 16ch"));
+        cfg.validate().unwrap();
+        // Defaults: the plug-in's two devices.
+        cfg.sessions[0].output = Endpoint::VirtualMic { name: "m".into(), description: None, device: None };
+        cfg.sessions[1].input = spk(None);
+        cfg.validate().unwrap();
+        assert_eq!(cfg.sessions[0].output.macos_device(), Some(MACOS_VIRTUAL_MIC_DEVICE));
+    }
+
+    #[test]
+    fn virtual_device_is_optional_in_toml() {
+        let e: Endpoint = toml::from_str(r#"kind = "virtual_mic"
+name = "tolmach_mic"
+device = "BlackHole 2ch""#).unwrap();
+        assert_eq!(e.macos_device(), Some("BlackHole 2ch"));
+        let back = toml::to_string(&Endpoint::VirtualSpeaker { name: "c".into(), description: None, device: None }).unwrap();
+        assert!(!back.contains("device"), "{back}");
     }
 }

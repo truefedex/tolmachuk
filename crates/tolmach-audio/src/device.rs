@@ -36,12 +36,33 @@ fn find(host: &cpal::Host, name: Option<&str>, input: bool) -> tolmach_core::Res
     match name {
         None => if input { host.default_input_device() } else { host.default_output_device() }
             .ok_or_else(|| anyhow!("no default {} device", if input { "input" } else { "output" })),
-        Some(want) => {
-            let want = want.to_lowercase();
-            host.devices()?
-                .filter(|d| if input { d.supports_input() } else { d.supports_output() })
-                .find(|d| device_label(d).to_lowercase().contains(&want))
-                .ok_or_else(|| anyhow!("no audio device matching {want:?} (see `tolmachd devices`)"))
+        Some(want) => find_named(host, want, input, false),
+    }
+}
+
+/// A device whose name is `want` (ignoring case), else one whose name
+/// contains it. `unique`: several partial matches are an error instead of
+/// taking the first, e.g. "BlackHole" with both "BlackHole 2ch" and
+/// "BlackHole 16ch" installed.
+fn find_named(host: &cpal::Host, want: &str, input: bool, unique: bool) -> tolmach_core::Result<cpal::Device> {
+    let want = want.trim().to_lowercase();
+    let mut partial = Vec::new();
+    for d in host.devices()?.filter(|d| if input { d.supports_input() } else { d.supports_output() }) {
+        let label = device_label(&d);
+        if label.to_lowercase() == want {
+            return Ok(d);
+        }
+        if label.to_lowercase().contains(&want) {
+            partial.push((label, d));
+        }
+    }
+    match partial.len() {
+        0 => bail!("no audio device matching {want:?} (see `tolmachd devices`)"),
+        1 => Ok(partial.pop().unwrap().1),
+        _ if !unique => Ok(partial.swap_remove(0).1),
+        _ => {
+            let names: Vec<_> = partial.iter().map(|(n, _)| format!("{n:?}")).collect();
+            bail!("{want:?} matches several audio devices ({}); give the full name", names.join(", "))
         }
     }
 }
@@ -90,10 +111,30 @@ fn err_fn(alive: Arc<AtomicBool>) -> impl FnMut(cpal::Error) + Send + 'static {
 }
 
 pub fn open_input(name: Option<&str>, _preferred_rate: u32) -> tolmach_core::Result<Box<dyn AudioInput>> {
+    open_input_with(name, false)
+}
+
+/// Records the input side of a loopback device (macOS `virtual_speaker`).
+/// The name must pick one device.
+#[cfg(target_os = "macos")]
+pub fn open_loopback_device_input(name: &str) -> tolmach_core::Result<Box<dyn AudioInput>> {
+    open_input_with(Some(name), true)
+}
+
+/// Plays into the output side of a loopback device (macOS `virtual_mic`).
+#[cfg(target_os = "macos")]
+pub fn open_loopback_device_output(name: &str) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+    open_output_with(Some(name), true)
+}
+
+fn open_input_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Box<dyn AudioInput>> {
     let name = name.map(str::to_string);
     let label = name.clone().unwrap_or_else(|| "default".into());
     open_capture(label, "input", move |host| {
-        let dev = find(host, name.as_deref(), true)?;
+        let dev = match name.as_deref() {
+            Some(n) => find_named(host, n, true, unique)?,
+            None => find(host, None, true)?,
+        };
         let cfg = dev.default_input_config()?;
         Ok((dev, cfg))
     })
@@ -162,11 +203,18 @@ fn open_capture(
 }
 
 pub fn open_output(name: Option<&str>, _preferred_rate: u32) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+    open_output_with(name, false)
+}
+
+fn open_output_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Box<dyn AudioOutput>> {
     let name = name.map(str::to_string);
     let label = name.clone().unwrap_or_else(|| "default".into());
     let ((prod, rate, desc), guard) = run_device(label, move |alive| {
         let host = cpal::default_host();
-        let dev = find(&host, name.as_deref(), false)?;
+        let dev = match name.as_deref() {
+            Some(n) => find_named(&host, n, false, unique)?,
+            None => find(&host, None, false)?,
+        };
         let cfg = dev.default_output_config()?;
         let (rate, ch) = (cfg.sample_rate(), cfg.channels() as usize);
         let (prod, mut cons) = ring(rate as usize * 60);
