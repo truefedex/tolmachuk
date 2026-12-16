@@ -12,6 +12,7 @@ preset.
 | `asr-nemotron-en` | ASR, streaming | Nemotron speech streaming 0.6B, English | `sherpa_online` | en | same |
 | `asr-parakeet` | ASR, per utterance | Parakeet TDT 0.6B v3 (int8) | `sherpa_offline` | 25 European, incl. ru, uk; auto-detects | CC-BY-4.0 (attribution) |
 | `mt-en-ru`, `mt-ru-en`, `mt-en-uk`, `mt-uk-en` | MT | quickmt | CTranslate2 `ct2` | one direction per model | CC-BY-4.0 (attribution) |
+| `mt-translategemma` (optional) | MT | TranslateGemma 4B, Q4_K_M GGUF (mradermacher build, pinned) | llama.cpp `llama` | any pair | Gemma Terms of Use: commercial use allowed, with conditions (below) |
 | `tts-kokoro` | TTS | Kokoro 82M multi-lang v1.0, 54 speakers, 24 kHz | `sherpa_tts`, `model_type = "kokoro"` | en, zh | Apache-2.0 |
 | `tts-piper-ru` | TTS | Piper ru_RU irina medium | `sherpa_tts`, `model_type = "vits"` + espeak-ng | ru | see `MODEL_CARD` in the archive |
 | `tts-piper-uk` | TTS | Piper uk_UA ukrainian_tts medium | same | uk | see `MODEL_CARD` |
@@ -37,6 +38,30 @@ a separate program for Piper phonemes and is not linked into Tolmach.
 CC-BY-4.0 models (quickmt, Parakeet) require credit in the product, e.g. an
 "About / Licenses" page listing the model name, authors, license and link.
 
+TranslateGemma is under the [Gemma Terms of Use](https://gemma.ai/resources/terms)
+(read 2026-12-16, version of 2026-04-01; the Terms Appendix lists
+TranslateGemma). Commercial use is allowed. A quantized GGUF is a "Model
+Derivative", and making it available to users (bundled, or downloaded by
+the app) means following section 3.1:
+
+1. Put the use restrictions of section 3.2 (the
+   [Prohibited Use Policy](https://gemma.ai/resources/prohibited-use/)) into
+   our user agreement as an enforceable provision, and tell users they are
+   subject to them.
+2. Give users a copy of the Gemma Terms of Use.
+3. Mark files we modified with a prominent notice (a quantization we make
+   ourselves counts).
+4. Ship a `NOTICE` text file containing exactly: "Gemma is provided under
+   and subject to the Gemma Terms of Use found at gemma.ai/resources/terms"
+
+Also: our own use must follow the Prohibited Use Policy (relevant to a
+translator: no claims of professional, e.g. medical or legal,
+interpretation quality); Google may restrict use it believes violates the
+terms and, on termination, copies must be deleted (4.5); no use of Google's
+trademarks or implied endorsement (4.2). Google claims no rights in the
+translations (3.3). Check the terms again before each release: the policy
+can be updated.
+
 ## Choosing
 
 * **Live subtitles and lowest delay**: Nemotron streaming. Text appears while
@@ -46,9 +71,11 @@ CC-BY-4.0 models (quickmt, Parakeet) require credit in the product, e.g. an
   utterance after the speaker stops, so the delay grows with utterance length;
   `partial_every_ms = 1000` re-decodes during speech for subtitles at extra
   CPU cost.
-* **MT**: quickmt models are small Transformers, fast on CPU in int8. For
-  better quality on hard text use `kind = "llama"` with a GGUF translation
-  model (slower).
+* **MT**: quickmt models are small Transformers, fast on CPU in int8, but
+  ru → en invents words on one-word replies (below). TranslateGemma 4B
+  (`mt_gemma` in `config/models.example.toml`) translates short replies and
+  longer speech better, for about 0.35 s more per utterance on a GPU and
+  2.5 GB more memory.
 * **TTS**: Kokoro sounds most natural for English. Piper voices are light and
   exist for many languages, including Russian and Ukrainian.
 
@@ -105,6 +132,22 @@ Found with real weights (same on every platform):
   bye". Beam size, compute type (float32 too) and the source `</s>` (quickmt's
   own code adds it, as we do) do not change it. en → ru short phrases were
   fine. Longer sentences translate well in both directions.
+
+TranslateGemma 4B Q4_K_M on the same Mac (`mt_gemma`, chat template):
+
+| | quickmt | TranslateGemma, Metal | TranslateGemma, CPU |
+|---|---|---|---|
+| MT first sentence / whole utterance | 25 / 70 ms | 110 / 400 ms | 240 / 550 ms |
+| ru → en session, end to end (Kokoro 4 threads) | 860 ms | 1100 ms | 1250 ms |
+| Load | 0.3 s | 0.3 s (first launch ever: +2.9 s to compile Metal shaders, then cached by macOS) | 1.6 s |
+| Memory | 0.8 GB | +2.5 GB of shared GPU memory | +2.9 GB |
+
+It had none of quickmt's invented words: "Привет!" → "Hello!", "Да." →
+"Yes.", "Пока!" → "Bye!", "Хорошо. До встречи" → "Okay. See you.". On
+longer speech it kept parts quickmt dropped ("…in Zoom to discuss the
+project"). The official TranslateGemma prompt (`prompt_mode = "raw"`)
+was no better than the chat template here and misread a time once.
+Both sessions can share the one engine.
 
 ## GPU
 

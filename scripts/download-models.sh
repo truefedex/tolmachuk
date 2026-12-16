@@ -18,6 +18,10 @@
 #   Kokoro 82M             Apache-2.0
 #   Piper voices           per voice MODEL_CARD (irina: see card)
 #   quickmt                CC-BY-4.0
+#
+# Optional, not in the default set:
+#   TranslateGemma 4B      Gemma Terms of Use: commercial use allowed; shipping
+#                          it has conditions (docs/models.md, "Attribution")
 set -euo pipefail
 
 DIR="${TOLMACH_MODELS:-$HOME/.local/share/tolmach/models}"
@@ -40,23 +44,30 @@ desc() {
     mt-ru-en)        echo "quickmt Russian -> English, CTranslate2 (~410 MB)" ;;
     mt-en-uk)        echo "quickmt English -> Ukrainian, CTranslate2" ;;
     mt-uk-en)        echo "quickmt Ukrainian -> English, CTranslate2" ;;
+    mt-translategemma) echo "TranslateGemma 4B Q4_K_M GGUF, llama.cpp, any pair, GPU helps; Gemma terms (~2.5 GB)" ;;
     *) return 1 ;;
   esac
 }
-ORDER=(asr-nemotron asr-nemotron-en asr-parakeet tts-kokoro tts-piper-ru tts-piper-uk mt-en-ru mt-ru-en mt-en-uk mt-uk-en)
+ORDER=(asr-nemotron asr-nemotron-en asr-parakeet tts-kokoro tts-piper-ru tts-piper-uk mt-en-ru mt-ru-en mt-en-uk mt-uk-en mt-translategemma)
 DEFAULT=(asr-nemotron tts-kokoro tts-piper-ru mt-en-ru mt-ru-en)
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "error: '$1' is required" >&2; exit 1; }; }
 
-# fetch URL DEST: resumable download through a .part file, then SHA-256 bookkeeping.
+# fetch URL DEST [SHA256]: resumable download through a .part file, then
+# SHA-256 bookkeeping. With SHA256 (a pinned file) the download must match it.
 fetch() {
-  local url="$1" dest="$2" name sum known
+  local url="$1" dest="$2" pinned="${3:-}" name sum known
   name="${dest#"$DIR"/}"; name="${name%.tmp}"   # e.g. quickmt-en-ru/model.bin
   echo "  downloading $url"
   curl -fL --retry 3 --continue-at - -o "$dest.part" "$url"
   mv "$dest.part" "$dest"
   sum="$(sha256sum "$dest" | cut -d' ' -f1)"
   known="$(awk -v n="$name" '$2 == n { print $1 }' "$DIR/SHA256SUMS" 2>/dev/null || true)"
+  if [[ -n "$pinned" && "$sum" != "$pinned" ]]; then
+    echo "error: $name has SHA-256 $sum, expected $pinned (pinned in this script)." >&2
+    rm -f "$dest"
+    exit 1
+  fi
   if [[ -z "$known" ]]; then
     echo "$sum  $name" >>"$DIR/SHA256SUMS"
   elif [[ "$known" != "$sum" ]]; then
@@ -88,6 +99,16 @@ quickmt() {
   done
 }
 
+# hf_file REPO REVISION FILE SHA256 DIRNAME: one file from a Hugging Face repo,
+# pinned to a commit and checked against its SHA-256.
+hf_file() {
+  local repo="$1" rev="$2" file="$3" sha="$4" dir="$5"
+  if [[ -f "$DIR/$dir/$file" ]]; then echo "  $dir/$file already present"; return; fi
+  mkdir -p "$DIR/$dir"
+  fetch "$HF/$repo/resolve/$rev/$file" "$DIR/$dir/$file.tmp" "$sha"
+  mv "$DIR/$dir/$file.tmp" "$DIR/$dir/$file"
+}
+
 get() {
   echo "$1: $(desc "$1" || true)"
   case "$1" in
@@ -97,6 +118,9 @@ get() {
     tts-kokoro)      sherpa kokoro-multi-lang-v1_0 tts-models ;;
     tts-piper-ru)    sherpa vits-piper-ru_RU-irina-medium tts-models ;;
     tts-piper-uk)    sherpa vits-piper-uk_UA-ukrainian_tts-medium tts-models ;;
+    mt-translategemma) hf_file mradermacher/translategemma-4b-it-GGUF d37868f759d2f817a43d28dd80cf9f982ffa62fd \
+                         translategemma-4b-it.Q4_K_M.gguf 81200d03e843d2ec1ece6eeafe7d13cb6e5211e1fcd336ade55790b683a08330 \
+                         translategemma-4b-it ;;
     mt-*)            quickmt "${1#mt-}" ;;
     *) echo "unknown model '$1' (see --list)" >&2; exit 1 ;;
   esac
@@ -104,7 +128,7 @@ get() {
 
 if [[ "${1:-}" == "--list" || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   echo "Models (default set: ${DEFAULT[*]}):"
-  for m in "${ORDER[@]}"; do printf '  %-16s %s\n' "$m" "$(desc "$m")"; done
+  for m in "${ORDER[@]}"; do printf '  %-18s %s\n' "$m" "$(desc "$m")"; done
   echo "Target directory: $DIR"
   exit 0
 fi

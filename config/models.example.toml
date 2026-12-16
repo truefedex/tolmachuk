@@ -66,6 +66,26 @@ target_lang = "ru"
 threads = 4
 beam_size = 2
 
+# Optional: TranslateGemma 4B (llama.cpp), better than quickmt, especially on
+# short replies, where quickmt ru -> en invents words. One engine serves any
+# pair and both sessions. `scripts/download-models.sh mt-translategemma`
+# (~2.5 GB; Gemma Terms of Use: commercial use allowed, with the conditions
+# in docs/models.md), then set
+# `mt = "mt_gemma"` in the sessions. gpu_layers = 99 runs it on the GPU:
+# Metal on macOS (built in), Vulkan elsewhere (`--features vulkan`); without
+# a GPU build it runs on the CPU. Apple M4 Pro, one sentence: 0.4 s on Metal,
+# 0.55 s on the CPU (quickmt: 0.05 s).
+[engines.mt_gemma]
+role = "mt"
+kind = "llama"
+model = "~/.local/share/tolmach/models/translategemma-4b-it/translategemma-4b-it.Q4_K_M.gguf"
+gpu_layers = 99
+threads = 4
+context_size = 2048
+max_tokens = 256
+prompt_mode = "chat"
+history = 4
+
 # English voice. Kokoro speaker ids: 0..53; 3 = af_heart.
 [engines.tts_en]
 role = "tts"

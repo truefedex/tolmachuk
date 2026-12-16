@@ -256,8 +256,13 @@ The catalogue:
   `download-models.sh` already fetched are recognized once their files match
   `contents`.
 - Starts with what the script knows: Nemotron 3.5, Nemotron en, Parakeet v3,
-  Kokoro, Piper ru and uk, quickmt en↔ru and en↔uk. TranslateGemma (GGUF)
-  can be added once its license is confirmed for commercial use.
+  Kokoro, Piper ru and uk, quickmt en↔ru and en↔uk, then TranslateGemma
+  (GGUF). Its license (Gemma Terms of Use) allows commercial use, with the
+  conditions listed in `docs/models.md` ("Attribution"). It is the
+  better translator: quickmt ru → en invents words on one-word replies,
+  TranslateGemma does not, and on Apple Silicon (Metal) it adds only about
+  0.25 s end to end (`docs/models.md`). `download-models.sh
+  mt-translategemma` fetches it already, pinned.
 
 `tolmach_core::models`:
 
@@ -770,6 +775,9 @@ a time, or two microphones.
 - **About and Licenses page.**
   - Installed models with license, link and attribution (required for the
     CC-BY quickmt and Parakeet models).
+  - For TranslateGemma: the Gemma Terms of Use, the Gemma `NOTICE` text,
+    and its use restrictions passed on in our user agreement
+    (`docs/models.md`, "Attribution").
   - Libraries: sherpa-onnx, ONNX Runtime, CTranslate2, llama.cpp, and
     espeak-ng with its source offer.
   - Slint's `AboutSlint` widget. This is required: it is the attribution
@@ -932,7 +940,9 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 - **Large downloads on slow connections.** Resume, sizes shown up front, and
   an import path for computers without internet.
 - **Model licenses.** Each package's license is checked before it is marked
-  as tested; Piper voices each have their own MODEL_CARD.
+  as tested; Piper voices each have their own MODEL_CARD. The Gemma terms
+  bind the product (user agreement, notices) and Google can update the
+  Prohibited Use Policy, so they are checked again before each release.
 - **Startup time.** Models take seconds to load. Without the Phase 4
   progress, users will click Start again.
 - **Echo.** There is no echo suppression (README, Next steps), so the
