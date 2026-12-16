@@ -1,0 +1,13 @@
+# Throwaway UI prototypes for docs/simple-app-plan.md (toolkit choice).
+# A workspace of its own, so the main `cargo build` never builds them.
+[workspace]
+resolver = "2"
+members = ["common", "slint", "egui"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+lto = "thin"

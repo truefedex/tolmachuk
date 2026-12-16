@@ -1,0 +1,12 @@
+[package]
+name = "tolmach-egui-spike"
+description = "Prototype of the simple app's screens in egui (eframe), for comparison with Slint"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+spike-common = { path = "../common" }
+# The main workspace's eframe features, plus system font fallback.
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "accesskit", "system_fonts"] }
+rfd = "0.18"

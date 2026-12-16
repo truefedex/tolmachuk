@@ -1,0 +1,372 @@
+import { Button, CheckBox, ListView, Palette, ProgressIndicator, TabWidget } from "std-widgets.slint";
+
+export struct LineItem {
+    me: bool,
+    time: string,
+    mine: string,
+    theirs: string,
+    partial: bool,
+    spoken: bool,
+}
+
+export struct ModelItem {
+    role: string,
+    name: string,
+    languages: string,
+    size: string,
+    license: string,
+    license-url: string,
+    source: string,
+    source-url: string,
+    progress: float,
+}
+
+export struct Sample {
+    language: string,
+    text: string,
+    font: string,
+    rtl: bool,
+}
+
+component Chip inherits Rectangle {
+    in property <bool> me;
+    width: 52px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.me ? #2f6fde : #2e9d63;
+    Text {
+        text: root.me ? "Me" : "Them";
+        color: white;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component LineRow inherits Rectangle {
+    in property <LineItem> line;
+    in property <bool> show-theirs;
+    property <string> want: root.show-theirs ? root.line.theirs : root.line.mine;
+    property <string> other: root.show-theirs ? root.line.mine : root.line.theirs;
+    property <bool> grey: root.want == "" || root.line.partial;
+    background: root.line.me ? #2f6fde18 : #2e9d6318;
+    border-radius: 6px;
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: start;
+            Chip { me: root.line.me; }
+        }
+        Text {
+            text: root.line.time;
+            color: #888;
+            font-size: 12px;
+            width: 58px;
+            vertical-alignment: top;
+        }
+        VerticalLayout {
+            spacing: 2px;
+            TextInput {
+                text: root.want != "" ? root.want : root.other;
+                read-only: true;
+                wrap: word-wrap;
+                color: root.grey ? #999 : Palette.foreground;
+                font-size: 15px;
+            }
+            if !root.line.spoken: Text {
+                text: "not spoken: translation fell behind";
+                color: #c08a1e;
+                font-size: 11px;
+            }
+        }
+    }
+}
+
+component Link inherits Rectangle {
+    in property <string> text;
+    in property <string> url;
+    callback open(string);
+    HorizontalLayout {
+        t := Text {
+            text: root.text;
+            color: ta.has-hover ? #6aa5ff : #3b7ddd;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open(root.url); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Tolmach (Slint prototype)";
+    preferred-width: 980px;
+    preferred-height: 680px;
+
+    in property <[LineItem]> lines;
+    in property <[ModelItem]> models;
+    in property <[Sample]> samples;
+    in-out property <bool> translating;
+    in-out property <bool> show-theirs;
+    in-out property <bool> save-both;
+    in property <string> status: "Stopped";
+    in property <string> note;
+    in property <string> total;
+    in property <float> overall;
+    in property <bool> downloading;
+    in-out property <bool> ask-close;
+    in-out property <int> tab;
+    // Text test: per-language font and start alignment (on), or defaults (off).
+    in-out property <bool> fix-text: true;
+    property <bool> follow: true;
+
+    callback toggle-translation();
+    callback copy-all();
+    callback save();
+    callback clear();
+    callback bulk();
+    callback download();
+    callback open-url(string);
+    callback close-choice(int);
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 12px;
+            Button {
+                text: root.translating ? "Stop translation" : "Start translation";
+                primary: !root.translating;
+                clicked => { root.toggle-translation(); }
+            }
+            Text {
+                text: root.status;
+                vertical-alignment: center;
+                font-size: 14px;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.note;
+                color: #888;
+                vertical-alignment: center;
+            }
+        }
+        TabWidget {
+            current-index <=> root.tab;
+            Tab {
+                title: "Conversation";
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "Show in:";
+                            vertical-alignment: center;
+                        }
+                        Button {
+                            text: "My language (Russian)";
+                            checkable: true;
+                            checked: !root.show-theirs;
+                            clicked => { root.show-theirs = false; }
+                        }
+                        Button {
+                            text: "Their language (English)";
+                            checkable: true;
+                            checked: root.show-theirs;
+                            clicked => { root.show-theirs = true; }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        CheckBox {
+                            text: "Both languages";
+                            checked <=> root.save-both;
+                        }
+                        Button {
+                            text: "Copy all";
+                            clicked => { root.copy-all(); }
+                        }
+                        Button {
+                            text: "Save…";
+                            clicked => { root.save(); }
+                        }
+                        Button {
+                            text: "Clear";
+                            clicked => { root.clear(); }
+                        }
+                        Button {
+                            text: "+5,000 lines";
+                            clicked => { root.bulk(); }
+                        }
+                    }
+                    list := ListView {
+                        for line in root.lines: VerticalLayout {
+                            padding-bottom: 4px;
+                            LineRow {
+                                line: line;
+                                show-theirs: root.show-theirs;
+                            }
+                        }
+                        changed content-height => {
+                            if (root.follow) {
+                                self.content-y = min(0px, self.visible-height - self.content-height);
+                            }
+                        }
+                        scrolled => {
+                            root.follow = self.content-y <= self.visible-height - self.content-height + 4px;
+                        }
+                    }
+                }
+            }
+            Tab {
+                title: "Models";
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+                    Text {
+                        text: "Tolmach needs these models (" + root.total + "). They stay on this computer.";
+                        font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                    for m in root.models: Rectangle {
+                        border-width: 1px;
+                        border-color: #8884;
+                        border-radius: 6px;
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 14px;
+                            VerticalLayout {
+                                horizontal-stretch: 2;
+                                Text {
+                                    text: m.role;
+                                    color: #888;
+                                    font-size: 12px;
+                                }
+                                Text {
+                                    text: m.name;
+                                    font-weight: 600;
+                                }
+                                Text {
+                                    text: m.languages;
+                                    font-size: 12px;
+                                }
+                            }
+                            Text {
+                                text: m.size;
+                                width: 70px;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 2;
+                                alignment: center;
+                                Link {
+                                    text: m.license;
+                                    url: m.license-url;
+                                    open(u) => { root.open-url(u); }
+                                }
+                                Link {
+                                    text: m.source;
+                                    url: m.source-url;
+                                    open(u) => { root.open-url(u); }
+                                }
+                            }
+                            VerticalLayout {
+                                width: 150px;
+                                alignment: center;
+                                ProgressIndicator { progress: m.progress; }
+                            }
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: "Free disk space is shown here.";
+                            color: #888;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        ProgressIndicator {
+                            width: 220px;
+                            progress: root.overall;
+                        }
+                        Button {
+                            text: root.downloading ? "Downloading…" : "Download";
+                            enabled: !root.downloading;
+                            primary: true;
+                            clicked => { root.download(); }
+                        }
+                    }
+                }
+            }
+            Tab {
+                title: "Text test";
+                ListView {
+                    for s in root.samples: HorizontalLayout {
+                        padding: 8px;
+                        spacing: 12px;
+                        Text {
+                            text: s.language;
+                            width: 90px;
+                            color: #888;
+                            vertical-alignment: center;
+                        }
+                        TextInput {
+                            text: s.text;
+                            read-only: true;
+                            wrap: word-wrap;
+                            // `start` does not follow the text's own direction (checked), so the
+                            // app works the direction out and asks for `right`.
+                            horizontal-alignment: root.fix-text && s.rtl ? right : left;
+                            font-family: root.fix-text ? s.font : "";
+                            font-size: 20px;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.ask-close: Rectangle {
+        background: #00000088;
+        TouchArea { }
+        Rectangle {
+            width: 480px;
+            height: 190px;
+            background: Palette.background;
+            border-radius: 8px;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #0006;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                Text {
+                    text: "Translation is still running";
+                    font-size: 17px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "If you close the window, translation keeps running in the background and uses about 2.1 GB of memory and some processor time.";
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Button {
+                        text: "Stop translation and close";
+                        primary: true;
+                        clicked => { root.close-choice(0); }
+                    }
+                    Button {
+                        text: "Keep running";
+                        clicked => { root.close-choice(1); }
+                    }
+                    Button {
+                        text: "Cancel";
+                        clicked => { root.close-choice(2); }
+                    }
+                }
+            }
+        }
+    }
+}

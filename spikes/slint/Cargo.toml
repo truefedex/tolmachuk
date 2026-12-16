@@ -1,0 +1,16 @@
+[package]
+name = "tolmach-slint-spike"
+description = "Prototype of the simple app's screens in Slint"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+spike-common = { path = "../common" }
+slint = "1.19"
+rfd = "0.18"
+arboard = "3"
+open = "5"
+
+[build-dependencies]
+slint-build = "1.19"
