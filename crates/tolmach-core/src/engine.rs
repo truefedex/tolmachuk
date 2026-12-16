@@ -100,6 +100,12 @@ pub trait TtsSession: Send {
         text: &str,
         sink: &mut dyn FnMut(&[f32]) -> crate::Result<()>,
     ) -> crate::Result<()>;
+
+    /// Speak faster (or slower) from the next `synthesize` on: `factor`
+    /// multiplies the session's configured speed, 1.0 restores it. Used to
+    /// catch up when playback falls behind; engines that cannot change their
+    /// rate ignore it.
+    fn set_speed_factor(&mut self, _factor: f32) {}
 }
 
 // ------------------------------------------------ direct speech-to-speech ----

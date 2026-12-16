@@ -144,6 +144,12 @@ fn print_event(ev: &Event) {
         EventKind::Latency { stage, ms } if stage == "end_to_end" => {
             println!("{t} [{}] latency end-to-end: {ms} ms", ev.session)
         }
+        EventKind::Latency { stage, ms } if stage == "playback_wait" && *ms >= 500 => {
+            println!("{t} [{}]   (of which {ms} ms waiting behind earlier speech)", ev.session)
+        }
+        EventKind::Skipped { text, backlog_ms } => {
+            println!("{t} [{}] skipped (playback {:.1} s behind): {text}", ev.session, *backlog_ms as f64 / 1000.0)
+        }
         EventKind::Error { message } => println!("{t} [{}] ERROR {message}", ev.session),
         other => tracing::debug!(session = %ev.session, at_ms = ev.at_ms, "{other:?}"),
     }

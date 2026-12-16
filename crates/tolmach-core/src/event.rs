@@ -28,8 +28,14 @@ pub enum EventKind {
     Translation { source: String, text: String, is_final: bool },
     Speaking { text: String },
     /// Per-stage latency. Stages: `asr_finalize` (speech end -> final text),
-    /// `mt`, `tts_first_audio`, `end_to_end` (speech end -> first translated audio).
+    /// `mt`, `tts_first_audio`, `processing` (speech end -> first translated
+    /// audio ready), `playback_wait` (that audio waits behind earlier speech;
+    /// real-time outputs only) and `end_to_end` (speech end -> the translation
+    /// starts to be heard = processing + playback_wait).
     Latency { stage: String, ms: u64 },
+    /// A translated phrase was not spoken because playback was this far behind
+    /// (see `CatchUpConfig`); it was still shown as a subtitle.
+    Skipped { text: String, backlog_ms: u64 },
     Error { message: String },
 }
 

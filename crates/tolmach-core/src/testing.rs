@@ -103,13 +103,18 @@ impl AudioInput for MemoryInput {
 #[derive(Clone)]
 pub struct MemoryOutput {
     rate: u32,
+    realtime: bool,
     pub buffer: Arc<Mutex<Vec<f32>>>,
     pub finished: Arc<Mutex<bool>>,
 }
 
 impl MemoryOutput {
     pub fn new(rate: u32) -> Self {
-        Self { rate, buffer: Arc::default(), finished: Arc::default() }
+        Self { rate, realtime: false, buffer: Arc::default(), finished: Arc::default() }
+    }
+    /// Pretends to be a device playing in real time (for catch-up tests).
+    pub fn realtime(rate: u32) -> Self {
+        Self { realtime: true, ..Self::new(rate) }
     }
 }
 
@@ -127,5 +132,8 @@ impl AudioOutput for MemoryOutput {
     }
     fn describe(&self) -> String {
         "memory".into()
+    }
+    fn is_realtime(&self) -> bool {
+        self.realtime
     }
 }

@@ -162,6 +162,49 @@ pub struct SessionConfig {
     pub voice: Option<String>,
     pub speed: f32,
     pub vad: VadConfig,
+    pub catch_up: CatchUpConfig,
+}
+
+/// What a session does when the translated speech falls behind: a
+/// translation can take longer to say than the original (Russian runs about
+/// 1.4x English), so during a monologue the not-yet-heard audio keeps growing.
+/// Applies only to outputs that play in real time (devices, virtual mic).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CatchUpConfig {
+    /// Translated speech still waiting to be heard (ms) above which the next
+    /// phrases are spoken faster.
+    pub speedup_after_ms: u32,
+    /// Fastest rate, multiplied with the session `speed` (1.0 = never speed
+    /// up). Reached halfway between `speedup_after_ms` and `skip_after_ms`.
+    pub max_speedup: f32,
+    /// Waiting speech (ms) above which phrases are not spoken at all, only
+    /// shown as subtitles, until playback catches up. 0 = never skip.
+    pub skip_after_ms: u32,
+}
+
+impl Default for CatchUpConfig {
+    fn default() -> Self {
+        Self { speedup_after_ms: 1500, max_speedup: 1.3, skip_after_ms: 8000 }
+    }
+}
+
+impl CatchUpConfig {
+    /// Speed multiplier for a phrase that starts after `backlog_ms` of other speech.
+    pub fn speed_factor(&self, backlog_ms: u64) -> f32 {
+        let start = self.speedup_after_ms as f32;
+        let full = if self.skip_after_ms > self.speedup_after_ms {
+            (start + self.skip_after_ms as f32) / 2.0
+        } else {
+            start + 4000.0
+        };
+        let t = ((backlog_ms as f32 - start) / (full - start)).clamp(0.0, 1.0);
+        1.0 + (self.max_speedup.max(1.0) - 1.0) * t
+    }
+
+    pub fn should_skip(&self, backlog_ms: u64) -> bool {
+        self.skip_after_ms > 0 && backlog_ms > self.skip_after_ms as u64
+    }
 }
 
 impl Default for SessionConfig {
@@ -180,6 +223,7 @@ impl Default for SessionConfig {
             voice: None,
             speed: 1.0,
             vad: VadConfig::default(),
+            catch_up: CatchUpConfig::default(),
         }
     }
 }
@@ -234,6 +278,13 @@ impl Config {
             if !s.output.usable_as_output() {
                 bail!("session {:?}: {} cannot be used as an output", s.name, s.output.kind_str());
             }
+            let c = &s.catch_up;
+            if !(1.0..=2.0).contains(&c.max_speedup) {
+                bail!("session {:?}: catch_up.max_speedup must be between 1.0 and 2.0", s.name);
+            }
+            if c.skip_after_ms != 0 && c.skip_after_ms <= c.speedup_after_ms {
+                bail!("session {:?}: catch_up.skip_after_ms must be 0 or above speedup_after_ms", s.name);
+            }
             let check = |id: &Option<String>, role: EngineRole| -> crate::Result<()> {
                 if let Some(id) = id {
                     match self.engines.get(id) {
@@ -270,6 +321,31 @@ pub const EXAMPLE_TOML: &str = include_str!("../../../config/tolmach.example.tom
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn catch_up_is_validated() {
+        let mut cfg = Config::example();
+        cfg.sessions[0].catch_up.max_speedup = 3.0;
+        assert!(cfg.validate().is_err());
+        cfg.sessions[0].catch_up = CatchUpConfig { skip_after_ms: 1000, ..Default::default() };
+        assert!(cfg.validate().is_err());
+        cfg.sessions[0].catch_up.skip_after_ms = 0;
+        cfg.validate().unwrap();
+    }
+
+    #[test]
+    fn catch_up_ramps_speed_then_skips() {
+        let c = CatchUpConfig::default(); // 1500 .. 4750 ramp, skip above 8000
+        assert_eq!(c.speed_factor(0), 1.0);
+        assert_eq!(c.speed_factor(1500), 1.0);
+        assert!((c.speed_factor(3125) - 1.15).abs() < 1e-3);
+        assert!((c.speed_factor(6000) - 1.3).abs() < 1e-6);
+        assert!(!c.should_skip(8000) && c.should_skip(8001));
+        let never = CatchUpConfig { skip_after_ms: 0, ..c };
+        assert!(!never.should_skip(u64::MAX));
+        assert!((never.speed_factor(5500) - 1.3).abs() < 1e-6);
+    }
+
     use super::*;
 
     #[test]

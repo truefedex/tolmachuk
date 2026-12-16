@@ -17,7 +17,7 @@
 //! following stage drains its queue and exits, and the output is finished last.
 
 use crate::audio::{AudioInput, AudioOutput, LinearResampler, ReadResult};
-use crate::config::SessionConfig;
+use crate::config::{CatchUpConfig, SessionConfig};
 use crate::engine::*;
 use crate::event::{Event, EventKind, EventSender};
 use crate::registry::EngineSet;
@@ -25,7 +25,7 @@ use crate::vad::{VadConfig, VadEvent, VadSegmenter};
 use anyhow::anyhow;
 use crossbeam_channel::{bounded, Receiver, Sender};
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -72,6 +72,7 @@ impl Processor {
 pub struct SessionSpec {
     pub params: StreamParams,
     pub vad: VadConfig,
+    pub catch_up: CatchUpConfig,
     pub processor: Processor,
 }
 
@@ -80,7 +81,12 @@ impl SessionSpec {
         let mut params = StreamParams::new(cfg.name.clone(), cfg.source_lang.clone(), cfg.target_lang.clone());
         params.voice = cfg.voice.clone();
         params.speed = cfg.speed;
-        Ok(Self { params, vad: cfg.vad.clone(), processor: Processor::from_session(cfg, engines)? })
+        Ok(Self {
+            params,
+            vad: cfg.vad.clone(),
+            catch_up: cfg.catch_up.clone(),
+            processor: Processor::from_session(cfg, engines)?,
+        })
     }
 }
 
@@ -100,6 +106,47 @@ struct Committed {
 struct ToSpeak {
     text: String,
     origin: Instant,
+}
+
+/// What the playback thread receives.
+enum Play {
+    /// The translation of the utterance that ended at `origin` starts with
+    /// the next audio block.
+    Start { origin: Instant },
+    Audio(Vec<f32>),
+}
+
+/// When the audio handed to the output so far will have been played, for
+/// outputs that play in real time. Written by the playback thread, read by
+/// the TTS stage to decide whether to speed up or skip.
+#[derive(Clone)]
+struct PlayClock {
+    realtime: bool,
+    epoch: Instant,
+    /// Microseconds after `epoch`.
+    done_at_us: Arc<AtomicU64>,
+}
+
+impl PlayClock {
+    fn new(realtime: bool) -> Self {
+        Self { realtime, epoch: Instant::now(), done_at_us: Arc::new(AtomicU64::new(0)) }
+    }
+
+    /// Speech queued but not heard yet (zero for non-real-time outputs).
+    fn backlog(&self) -> Duration {
+        if !self.realtime {
+            return Duration::ZERO;
+        }
+        let now = self.epoch.elapsed().as_micros() as u64;
+        Duration::from_micros(self.done_at_us.load(Ordering::Relaxed).saturating_sub(now))
+    }
+
+    fn played(&self, samples: usize, rate: u32) {
+        let now = self.epoch.elapsed().as_micros() as u64;
+        let len = samples as u64 * 1_000_000 / rate.max(1) as u64;
+        let done = self.done_at_us.load(Ordering::Relaxed).max(now) + len;
+        self.done_at_us.store(done, Ordering::Relaxed);
+    }
 }
 
 const QUEUE: usize = 1024;
@@ -125,7 +172,10 @@ impl Ctx {
         });
     }
     fn latency(&self, stage: &str, since: Instant) {
-        self.emit(EventKind::Latency { stage: stage.into(), ms: since.elapsed().as_millis() as u64 });
+        self.latency_ms(stage, since.elapsed());
+    }
+    fn latency_ms(&self, stage: &str, d: Duration) {
+        self.emit(EventKind::Latency { stage: stage.into(), ms: d.as_millis() as u64 });
     }
     fn fail(&self, stage: &str, err: anyhow::Error) {
         tracing::error!(session = %self.name, stage, "{err:#}");
@@ -211,8 +261,9 @@ pub fn spawn_session(
 
     let proc_rate = spec.processor.input_rate();
     let out_rate = output.sample_rate();
+    let clock = PlayClock::new(output.is_realtime());
     let (seg_tx, seg_rx) = bounded::<Seg>(QUEUE);
-    let (play_tx, play_rx) = bounded::<Vec<f32>>(QUEUE);
+    let (play_tx, play_rx) = bounded::<Play>(QUEUE);
     let mut threads = Vec::new();
 
     // capture: input -> resample -> VAD -> segments
@@ -269,7 +320,10 @@ pub fn spawn_session(
             let p = spec.params.clone();
             threads.push(ctx.spawn("mt", move |ctx| mt_stage(ctx, mt, p, mt_rx, tts_tx))?);
             let p = spec.params.clone();
-            threads.push(ctx.spawn("tts", move |ctx| tts_stage(ctx, tts, p, out_rate, tts_rx, play_tx))?);
+            let (catch_up, clock) = (spec.catch_up.clone(), clock.clone());
+            threads.push(ctx.spawn("tts", move |ctx| {
+                tts_stage(ctx, tts, p, out_rate, &catch_up, &clock, tts_rx, play_tx)
+            })?);
         }
         Processor::Direct(s2s) => {
             let p = spec.params.clone();
@@ -277,9 +331,22 @@ pub fn spawn_session(
         }
     }
 
-    threads.push(ctx.spawn("playback", move |_ctx| {
-        for block in play_rx {
-            output.write(&block)?;
+    threads.push(ctx.spawn("playback", move |ctx| {
+        for msg in play_rx {
+            match msg {
+                Play::Start { origin } => {
+                    // Everything before this block plays first.
+                    let wait = clock.backlog();
+                    if clock.realtime {
+                        ctx.latency_ms("playback_wait", wait);
+                    }
+                    ctx.latency_ms("end_to_end", origin.elapsed() + wait);
+                }
+                Play::Audio(block) => {
+                    output.write(&block)?;
+                    clock.played(block.len(), out_rate);
+                }
+            }
         }
         output.finish()
     })?);
@@ -369,17 +436,34 @@ fn mt_stage(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tts_stage(
     ctx: &Ctx,
     tts: Arc<dyn TtsEngine>,
     params: StreamParams,
     out_rate: u32,
+    catch_up: &CatchUpConfig,
+    clock: &PlayClock,
     rx: Receiver<ToSpeak>,
-    tx: Sender<Vec<f32>>,
+    tx: Sender<Play>,
 ) -> crate::Result<()> {
     let mut session = tts.start_session(&params)?;
     let mut rs = LinearResampler::new(tts.sample_rate(), out_rate);
+    let mut factor = 1.0f32;
     for item in rx {
+        // Decide before synthesizing: audio already queued cannot be taken back.
+        let backlog_ms = clock.backlog().as_millis() as u64;
+        if catch_up.should_skip(backlog_ms) {
+            tracing::debug!(session = %ctx.name, backlog_ms, text = %item.text, "behind, skipping phrase");
+            ctx.emit(EventKind::Skipped { text: item.text, backlog_ms });
+            continue;
+        }
+        let f = catch_up.speed_factor(backlog_ms);
+        if (f - factor).abs() > 0.01 {
+            factor = f;
+            tracing::debug!(session = %ctx.name, backlog_ms, factor, "catch-up speed");
+            session.set_speed_factor(factor);
+        }
         ctx.emit(EventKind::Speaking { text: item.text.clone() });
         let t0 = Instant::now();
         let mut first = true;
@@ -387,11 +471,12 @@ fn tts_stage(
             if first {
                 first = false;
                 ctx.latency("tts_first_audio", t0);
-                ctx.latency("end_to_end", item.origin);
+                ctx.latency("processing", item.origin);
+                tx.send(Play::Start { origin: item.origin }).map_err(|_| anyhow!("playback stopped"))?;
             }
             let mut out = Vec::with_capacity(block.len() * out_rate as usize / rs.from_rate() as usize + 2);
             rs.process(block, &mut out);
-            tx.send(out).map_err(|_| anyhow!("playback stopped"))
+            tx.send(Play::Audio(out)).map_err(|_| anyhow!("playback stopped"))
         })?;
     }
     Ok(())
@@ -403,7 +488,7 @@ fn s2s_stage(
     params: StreamParams,
     out_rate: u32,
     rx: Receiver<Seg>,
-    tx: Sender<Vec<f32>>,
+    tx: Sender<Play>,
 ) -> crate::Result<()> {
     let mut stream = s2s.start_stream(&params)?;
     let mut rs: Option<LinearResampler> = None;
@@ -421,7 +506,8 @@ fn s2s_stage(
                 S2sOutput::Audio(chunk) => {
                     if *first_audio {
                         *first_audio = false;
-                        ctx.latency("end_to_end", origin);
+                        ctx.latency("processing", origin);
+                        tx.send(Play::Start { origin }).map_err(|_| anyhow!("playback stopped"))?;
                     }
                     let r = match &mut rs {
                         Some(r) if r.from_rate() == chunk.sample_rate => r,
@@ -429,7 +515,7 @@ fn s2s_stage(
                     };
                     let mut out = Vec::new();
                     r.process(&chunk.samples, &mut out);
-                    tx.send(out).map_err(|_| anyhow!("playback stopped"))?;
+                    tx.send(Play::Audio(out)).map_err(|_| anyhow!("playback stopped"))?;
                 }
             }
         }
@@ -506,6 +592,8 @@ mod tests {
         assert!(ev.iter().any(|e| matches!(&e.kind, EventKind::Transcript { is_final: false, .. })));
         assert!(ev.iter().any(|e| matches!(&e.kind, EventKind::Latency { stage, .. } if stage == "end_to_end")));
         assert!(matches!(ev.last().unwrap().kind, EventKind::SessionStopped { .. }));
+        // A file-like output never falls "behind": nothing is skipped.
+        assert!(!ev.iter().any(|e| matches!(&e.kind, EventKind::Skipped { .. })));
         assert!(*out.finished.lock());
         // stub TTS speaks ~55 ms per character at 48 kHz output
         assert!(out.buffer.lock().len() > 48_000, "output too short");
@@ -534,5 +622,46 @@ mod tests {
         h.stop();
         h.join().unwrap();
         assert!(t0.elapsed() < Duration::from_secs(2));
+    }
+
+    /// Twelve long phrases arrive at once into an output that plays in real
+    /// time: after `skip_after_ms` of queued speech the rest are skipped, so
+    /// the listener is never more than that (plus one phrase) behind.
+    #[test]
+    fn falls_behind_then_skips() {
+        let phrase = "This phrase is long enough to take about three seconds to say aloud.";
+        let toml = format!(
+            "[engines.asr]\nrole='asr'\nkind='stub'\nscript=['{phrase}']\n\
+             [engines.mt]\nrole='mt'\nkind='stub'\n\
+             [engines.tts]\nrole='tts'\nkind='stub'\nsample_rate=16000\n\
+             [[sessions]]\nname='c'\ninput={{kind='null'}}\noutput={{kind='null'}}\nasr='asr'\nmt='mt'\ntts='tts'\n\
+             [sessions.catch_up]\nspeedup_after_ms=1000\nmax_speedup=1.5\nskip_after_ms=5000\n"
+        );
+        let cfg = Config::from_toml_str(&toml).unwrap();
+        cfg.validate().unwrap();
+        let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
+        let spec = SessionSpec::from_config(&cfg.sessions[0], &engines).unwrap();
+        let input = MemoryInput::new(16_000, speech_like_signal(16_000, 12), false, "synthetic");
+        let output = MemoryOutput::realtime(16_000);
+        let (tx, rx) = crossbeam_channel::unbounded();
+        spawn_session(spec, Box::new(input), Box::new(output.clone()), tx).unwrap().join().unwrap();
+        let ev: Vec<Event> = rx.try_iter().collect();
+
+        let spoken = ev.iter().filter(|e| matches!(e.kind, EventKind::Speaking { .. })).count();
+        let skipped = ev.iter().filter(|e| matches!(e.kind, EventKind::Skipped { .. })).count();
+        assert_eq!(spoken + skipped, 12);
+        assert!(skipped >= 8, "spoken {spoken}, skipped {skipped}");
+        let secs = output.buffer.lock().len() as f32 / 16_000.0;
+        assert!(secs < 5.0 + 4.0, "{secs:.1} s queued");
+        // Later phrases waited behind earlier ones, and end_to_end includes that.
+        let waits: Vec<u64> = ev
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Latency { stage, ms } if stage == "playback_wait" => Some(*ms),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(waits.len(), spoken);
+        assert!(*waits.last().unwrap() > 1000, "{waits:?}");
     }
 }

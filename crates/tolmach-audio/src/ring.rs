@@ -81,6 +81,9 @@ impl AudioOutput for RingOutput {
     fn sample_rate(&self) -> u32 {
         self.rate
     }
+    fn is_realtime(&self) -> bool {
+        true
+    }
     fn write(&mut self, mut samples: &[f32]) -> tolmach_core::Result<()> {
         while !samples.is_empty() {
             let n = self.prod.push_slice(samples);

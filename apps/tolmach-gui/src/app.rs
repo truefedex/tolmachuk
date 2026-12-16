@@ -383,6 +383,10 @@ impl TolmachApp {
                     EventKind::Transcript { text, is_final: true } => (format!("heard: {text}"), None),
                     EventKind::Translation { text, is_final: true, .. } => (format!("said:  {text}"), Some(Color32::from_rgb(90, 150, 230))),
                     EventKind::Latency { stage, ms } if stage == "end_to_end" => (format!("latency {ms} ms"), Some(Color32::GRAY)),
+                    EventKind::Skipped { text, backlog_ms } => (
+                        format!("not spoken, {:.1} s behind: {text}", *backlog_ms as f64 / 1000.0),
+                        Some(Color32::from_rgb(200, 160, 60)),
+                    ),
                     EventKind::Error { message } => (format!("error: {message}"), Some(Color32::from_rgb(220, 90, 60))),
                     EventKind::SessionStarted { input, output, .. } => (format!("started: {input} -> {output}"), Some(Color32::GRAY)),
                     EventKind::SessionStopped { reason } => (format!("stopped ({reason})"), Some(Color32::GRAY)),
@@ -518,6 +522,30 @@ fn session_editor(
             ui.end_row();
         });
     });
+
+    ui.collapsing("Keeping up", |ui| {
+        ui.label(
+            RichText::new(
+                "A translation can take longer to say than the original. When the translated speech \
+                 falls behind, the next phrases are spoken faster, and far behind they are only shown \
+                 as subtitles. Only for outputs that play live (devices, virtual microphone).",
+            )
+            .small(),
+        );
+        let c = &mut s.catch_up;
+        egui::Grid::new("catch_up_grid").num_columns(2).show(ui, |ui| {
+            ui.label("Speed up when behind by");
+            ui.add(egui::DragValue::new(&mut c.speedup_after_ms).range(0..=30_000).speed(100).suffix(" ms"));
+            ui.end_row();
+            ui.label("Fastest speed");
+            ui.add(egui::DragValue::new(&mut c.max_speedup).range(1.0..=2.0).speed(0.01).suffix("x"));
+            ui.end_row();
+            ui.label("Skip phrases when behind by");
+            ui.add(egui::DragValue::new(&mut c.skip_after_ms).range(0..=60_000).speed(100).suffix(" ms"))
+                .on_hover_text("0 = never skip");
+            ui.end_row();
+        });
+    });
 }
 
 fn lang_edit(ui: &mut egui::Ui, lang: &mut Lang) {
@@ -637,27 +665,6 @@ fn rename_engine(cfg: &mut Config, old: &str, new: &str) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rename_updates_sessions() {
-        let mut cfg = Config::example();
-        let old = cfg.sessions[0].mt.clone().unwrap();
-        rename_engine(&mut cfg, &old, "renamed");
-        assert!(cfg.engines.contains_key("renamed"));
-        assert!(cfg.sessions.iter().all(|s| s.mt.as_deref() != Some(old.as_str())));
-        cfg.validate().unwrap();
-    }
-
-    #[test]
-    fn unique_names() {
-        let names = ["session-1", "session-2"];
-        assert_eq!(unique_name(names.iter().copied(), "session"), "session-3");
-    }
-}
-
 /// Device chooser: a list from `tolmachd devices --json`, plus the name as
 /// text (the daemon matches any part of it, case-insensitively).
 fn device_picker(ui: &mut egui::Ui, id: &str, name: &mut String, input: bool, devices: &DeviceCatalog) {
@@ -700,5 +707,26 @@ fn device_picker(ui: &mut egui::Ui, id: &str, name: &mut String, input: bool, de
         if !want.is_empty() && !found {
             ui.colored_label(Color32::YELLOW, "no connected device matches this name");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rename_updates_sessions() {
+        let mut cfg = Config::example();
+        let old = cfg.sessions[0].mt.clone().unwrap();
+        rename_engine(&mut cfg, &old, "renamed");
+        assert!(cfg.engines.contains_key("renamed"));
+        assert!(cfg.sessions.iter().all(|s| s.mt.as_deref() != Some(old.as_str())));
+        cfg.validate().unwrap();
+    }
+
+    #[test]
+    fn unique_names() {
+        let names = ["session-1", "session-2"];
+        assert_eq!(unique_name(names.iter().copied(), "session"), "session-3");
     }
 }

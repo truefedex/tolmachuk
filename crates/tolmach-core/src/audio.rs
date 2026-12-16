@@ -67,6 +67,12 @@ pub trait AudioOutput: Send {
         Ok(())
     }
     fn describe(&self) -> String;
+    /// True if written audio is played at its sample rate (devices, virtual
+    /// mic), so the pipeline can tell how long queued speech waits to be
+    /// heard. Files and memory buffers take audio instantly: false.
+    fn is_realtime(&self) -> bool {
+        false
+    }
 }
 
 /// Average interleaved multi-channel samples down to mono.

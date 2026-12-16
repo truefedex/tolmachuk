@@ -188,16 +188,22 @@ impl TtsEngine for StubTts {
         self.rate
     }
     fn start_session(&self, params: &StreamParams) -> crate::Result<Box<dyn TtsSession>> {
-        Ok(Box::new(StubTtsSession { rate: self.rate, speed: params.speed.clamp(0.25, 4.0) }))
+        let speed = params.speed.clamp(0.25, 4.0);
+        Ok(Box::new(StubTtsSession { rate: self.rate, base_speed: speed, speed }))
     }
 }
 
 struct StubTtsSession {
     rate: u32,
+    base_speed: f32,
     speed: f32,
 }
 
 impl TtsSession for StubTtsSession {
+    fn set_speed_factor(&mut self, factor: f32) {
+        self.speed = (self.base_speed * factor).clamp(0.25, 4.0);
+    }
+
     fn synthesize(
         &mut self,
         text: &str,

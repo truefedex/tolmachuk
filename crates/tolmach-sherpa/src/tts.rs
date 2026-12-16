@@ -195,6 +195,7 @@ impl TtsEngine for SherpaTts {
             lock: self.lock.clone(),
             espeak,
             speaker,
+            base_speed: self.settings.speed * params.speed.clamp(0.25, 4.0),
             speed: self.settings.speed * params.speed.clamp(0.25, 4.0),
             silence_scale: self.settings.silence_scale,
             max_sentence_chars: self.settings.max_sentence_chars,
@@ -207,18 +208,25 @@ struct SherpaTtsSession {
     lock: Arc<Mutex<()>>,
     espeak: Option<Espeak>,
     speaker: i32,
+    /// Configured speed (engine `speed` x session `speed`).
+    base_speed: f32,
     speed: f32,
     silence_scale: f32,
     max_sentence_chars: usize,
 }
 
 impl TtsSession for SherpaTtsSession {
+    fn set_speed_factor(&mut self, factor: f32) {
+        self.speed = (self.base_speed * factor).clamp(0.25, 4.0);
+    }
+
     fn synthesize(
         &mut self,
         text: &str,
         sink: &mut dyn FnMut(&[f32]) -> tolmach_core::Result<()>,
     ) -> tolmach_core::Result<()> {
-        for sentence in split_sentences(text, self.max_sentence_chars) {
+        let text = normalize_apostrophes(text);
+        for sentence in split_sentences(&text, self.max_sentence_chars) {
             let mut gen = GenerationConfig {
                 speed: self.speed,
                 sid: self.speaker,
@@ -246,8 +254,27 @@ impl TtsSession for SherpaTtsSession {
     }
 }
 
+/// Typographic apostrophes (`Let’s`, which translators like to emit) to
+/// ASCII: lexicons such as Kokoro's list only `let's` and skip the word
+/// otherwise.
+fn normalize_apostrophes(text: &str) -> std::borrow::Cow<'_, str> {
+    const APOSTROPHES: [char; 4] = ['\u{2019}', '\u{2018}', '\u{02BC}', '\u{2032}'];
+    if text.contains(APOSTROPHES) {
+        std::borrow::Cow::Owned(text.replace(APOSTROPHES, "'"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn apostrophes_become_ascii() {
+        assert_eq!(normalize_apostrophes("Let\u{2019}s check the project\u{2019}s status"), "Let's check the project's status");
+        assert!(matches!(normalize_apostrophes("plain"), std::borrow::Cow::Borrowed(_)));
+    }
+
     use super::*;
 
     fn dir_with(files: &[&str]) -> std::path::PathBuf {
