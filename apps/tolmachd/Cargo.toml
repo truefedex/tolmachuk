@@ -20,7 +20,7 @@ cpal = ["tolmach-audio/cpal"]
 pipewire = ["tolmach-audio/pipewire"]
 # Windows only (no-op elsewhere): `virtual_mic` through the TolmachVAD driver.
 windows-vmic = ["tolmach-audio/windows-vmic"]
-cuda = ["llama", "tolmach-llama/cuda", "ct2", "tolmach-ct2/cuda"]
+# GPU offload for llama.cpp on any vendor's GPU (needs the Vulkan SDK to build).
 vulkan = ["llama", "tolmach-llama/vulkan"]
 
 [dependencies]

@@ -30,8 +30,7 @@
 //! | `source_spm` | autodetect | source SentencePiece model (`src.spm.model` or `source.spm`) |
 //! | `target_spm` | autodetect | target SentencePiece model (`tgt.spm.model` or `target.spm`) |
 //! | `source_lang` / `target_lang` | – | the direction the model translates; checked against the session |
-//! | `device` | `"cpu"` | `"cpu"` or `"cuda"` (CUDA needs the `cuda` feature) |
-//! | `compute_type` | `"int8"` on CPU, `"int8_float16"` on CUDA | CTranslate2 compute type |
+//! | `compute_type` | `"int8"` | CTranslate2 compute type |
 //! | `threads` | min(cores, 4) | CPU threads |
 //! | `beam_size` | 2 | 1 is greedy and fastest |
 //! | `max_decoding_length` | 256 | token limit per sentence |
@@ -65,7 +64,6 @@ pub struct Ct2Options {
     pub target_spm: PathBuf,
     pub source_lang: Option<String>,
     pub target_lang: Option<String>,
-    pub cuda: bool,
     pub compute_type: String,
     pub threads: usize,
     pub beam_size: usize,
@@ -86,13 +84,11 @@ impl Ct2Options {
         }
         let source_spm = spm_path(id, &model_dir, p.path("source_spm")?, SOURCE_SPM, "source_spm")?;
         let target_spm = spm_path(id, &model_dir, p.path("target_spm")?, TARGET_SPM, "target_spm")?;
-        let cuda = match p.str("device")?.unwrap_or("cpu") {
-            "cpu" => false,
-            "cuda" | "gpu" => true,
-            other => bail!("engine {id:?}: device must be \"cpu\" or \"cuda\", got {other:?}"),
-        };
-        let default_compute = if cuda { "int8_float16" } else { "int8" };
-        let compute_type = p.str("compute_type")?.unwrap_or(default_compute).to_ascii_lowercase();
+        // CTranslate2 runs on the CPU here: its only GPU backend is CUDA (NVIDIA).
+        if let Some(device) = p.str("device")?.filter(|d| *d != "cpu") {
+            bail!("engine {id:?}: device {device:?} is not supported, CTranslate2 runs on the CPU");
+        }
+        let compute_type = p.str("compute_type")?.unwrap_or("int8").to_ascii_lowercase();
         parse_compute_type(&compute_type).with_context(|| format!("engine {id:?}"))?;
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
         let beam_size = p.int("beam_size", 2)?;
@@ -105,7 +101,6 @@ impl Ct2Options {
             target_spm,
             source_lang: p.str("source_lang")?.map(str::to_string),
             target_lang: p.str("target_lang")?.map(str::to_string),
-            cuda,
             compute_type,
             threads: p.int("threads", cores.min(4) as i64)?.clamp(1, 64) as usize,
             beam_size: beam_size as usize,
@@ -117,9 +112,9 @@ impl Ct2Options {
 
     fn ct2_config(&self) -> tolmach_core::Result<Config> {
         Ok(Config {
-            device: if self.cuda { Device::CUDA } else { Device::CPU },
+            device: Device::CPU,
             compute_type: parse_compute_type(&self.compute_type)?,
-            num_threads_per_replica: if self.cuda { 0 } else { self.threads },
+            num_threads_per_replica: self.threads,
             ..Config::default()
         })
     }
@@ -199,7 +194,6 @@ impl Ct2Translator {
         tracing::info!(
             engine = id,
             model = %opts.model_dir.display(),
-            device = if opts.cuda { "cuda" } else { "cpu" },
             compute_type = %opts.compute_type,
             ms = t0.elapsed().as_millis() as u64,
             "ct2 translation model loaded"
@@ -307,10 +301,10 @@ mod tests {
     #[test]
     fn opus_mt_vocabulary_names() {
         let dir = fake_model_dir(&["model.bin", "source.spm", "target.spm"]);
-        let cfg = engine_cfg(&format!("kind = \"ct2\"\nmodel = {:?}\ndevice = \"cuda\"", dir.display().to_string()));
+        let cfg = engine_cfg(&format!("kind = \"ct2\"\nmodel = {:?}\ndevice = \"cpu\"", dir.display().to_string()));
         let o = Ct2Options::from_config("mt", &cfg).unwrap();
         assert_eq!(o.source_spm, dir.join("source.spm"));
-        assert_eq!(o.compute_type, "int8_float16");
+        assert_eq!(o.compute_type, "int8");
     }
 
     #[test]
@@ -320,7 +314,7 @@ mod tests {
         assert!(Ct2Options::from_config("mt", &cfg).unwrap_err().to_string().contains("model.bin"));
 
         let dir = fake_model_dir(&["model.bin", "src.spm.model", "tgt.spm.model"]);
-        for bad in ["compute_type = \"int3\"", "device = \"tpu\"", "beam_size = 0"] {
+        for bad in ["compute_type = \"int3\"", "device = \"cuda\"", "beam_size = 0"] {
             let cfg = engine_cfg(&format!("kind = \"ct2\"\nmodel = {:?}\n{bad}", dir.display().to_string()));
             assert!(Ct2Options::from_config("mt", &cfg).is_err(), "{bad}");
         }

@@ -276,7 +276,7 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
   runs it as a separate process and does not link it).
 * Features of `tolmachd`: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire` (all
   default), `sherpa-static` (link sherpa-onnx statically instead of `sherpa`),
-  `cuda` (GPU for llama.cpp and CTranslate2), `vulkan` (GPU offload for llama.cpp). Example:
+  `vulkan` (GPU offload for llama.cpp; see "GPU" in `docs/models.md`). Example:
   `cargo build --release -p tolmachd --features vulkan`. Without features
   (`--no-default-features`) it builds with stubs and WAV files only, which is
   handy for CI and for other platforms before their audio backend exists.
@@ -293,8 +293,8 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
    ends, to cut the end-to-end delay further.
 3. **Silero VAD** (ONNX) instead of the energy VAD; echo suppression for the
    "them-to-me" direction so Tolmach does not translate its own voice.
-4. GPU builds: CUDA sherpa-onnx libraries (`provider = "cuda"`) and the
-   `cuda` feature for CTranslate2; measure on a mid-range GPU.
+4. GPU, vendor-neutral: llama.cpp through Vulkan works (see `docs/models.md`);
+   sherpa-onnx with DirectML/CoreML still to build; measure on a mid-range GPU.
 5. Windows (branch `feature/windows-vmic`, in progress): our own WaveRT driver
    in `drivers/windows/tolmach-vad` (from Microsoft's simpleaudiosample) adds
    "Tolmach Virtual Microphone" (`tolmachd` feeds it over IOCTL) and "Tolmach

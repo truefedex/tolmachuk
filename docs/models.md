@@ -70,8 +70,19 @@ The table shows median, p90 and max over the runs:
 
 ## GPU
 
-* sherpa-onnx: use CUDA builds of the sherpa-onnx libraries (set
-  `SHERPA_ONNX_LIB_DIR` to them when building) and `provider = "cuda"` in the
-  ASR/TTS engines.
-* CTranslate2: build with `--features cuda` (needs the CUDA toolkit and cuDNN)
-  and set `device = "cuda"` in the `ct2` engines.
+GPU support is vendor-neutral: no CUDA-only paths.
+
+* llama.cpp (`kind = "llama"`): build with `--features vulkan` (any modern
+  NVIDIA, AMD or Intel GPU; needs the Vulkan SDK at build time) and set
+  `gpu_layers = 99` to put the whole model on the GPU.
+  * Windows: run the build from a Visual Studio developer shell with
+    `CMAKE_GENERATOR=Ninja` and a short target path, e.g.
+    `subst T: <repo>\target` and `CARGO_TARGET_DIR=T:\vk`: llama.cpp's
+    shader generator is a nested CMake project whose MSBuild paths otherwise
+    exceed 260 characters. After switching generators, `cargo clean -p` the
+    crates built with CMake (`llama-cpp-sys-2`, `ct2rs-sys`,
+    `sentencepiece-sys`).
+* sherpa-onnx (ASR, TTS): its releases have CPU and CUDA libraries only. A GPU
+  needs sherpa-onnx built with ONNX Runtime's DirectML (Windows) or CoreML
+  (macOS) provider, then `provider = "directml"` / `"coreml"`.
+* CTranslate2 (quickmt): CPU only (its GPU backend is CUDA).

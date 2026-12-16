@@ -8,8 +8,8 @@ publish.workspace = true
 
 [features]
 default = []
-# GPU offload; pass through to llama.cpp's build.
-cuda = ["llama-cpp-2/cuda"]
+# GPU offload; pass through to llama.cpp's build. Vulkan covers NVIDIA, AMD and
+# Intel GPUs; Metal is Apple's.
 vulkan = ["llama-cpp-2/vulkan"]
 metal = ["llama-cpp-2/metal"]
 

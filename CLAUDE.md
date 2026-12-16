@@ -31,7 +31,7 @@ TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa
 
 - System deps (Debian/Ubuntu): `build-essential cmake clang libclang-dev pkg-config libpipewire-0.3-dev libspa-0.2-dev libasound2-dev`; `espeak-ng` at run time for Piper voices (run as a child process, never linked — it is GPL).
 - `tolmach-sherpa` downloads prebuilt sherpa-onnx + ONNX Runtime during the build. Offline: set `SHERPA_ONNX_LIB_DIR` to a dir containing `libsherpa-onnx-c-api.so` and `libonnxruntime.so`. With the shared `sherpa` feature, `apps/tolmachd/build.rs` adds an `$ORIGIN` rpath so the binary finds those libs beside itself.
-- `tolmachd` features: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire`, `windows-vmic` (default; the last two are no-ops off their OS); `sherpa-static`, `cuda`, `vulkan` opt-in.
+- `tolmachd` features: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire`, `windows-vmic` (default; the last two are no-ops off their OS); `sherpa-static`, `vulkan` opt-in. GPU support must be vendor-neutral (Vulkan, DirectML, Metal/CoreML): no CUDA-only paths.
 
 ## Architecture
 

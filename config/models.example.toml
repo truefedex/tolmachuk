@@ -33,7 +33,6 @@ tokens = "tokens.txt"
 # "auto": let it detect; or a fixed code like "ru".
 language = "session"
 threads = 4
-# provider = "cuda"    # with a CUDA build of the sherpa-onnx libraries
 
 # Whole-utterance alternative: Parakeet TDT 0.6B v3 (25 European languages).
 # Often more accurate, but text appears only after you stop speaking.
@@ -57,7 +56,6 @@ source_lang = "ru"
 target_lang = "en"
 threads = 4
 beam_size = 2           # 1 = greedy, a bit faster
-# device = "cuda"       # needs a build with the `cuda` feature
 
 [engines.mt_en_ru]
 role = "mt"

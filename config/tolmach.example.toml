@@ -35,9 +35,10 @@ kind = "stub"
 sample_rate = 22050
 
 # Local LLM translation through llama.cpp (build with the default `llama` feature).
-# Any instruction-tuned GGUF works; dedicated MT models (Hy-MT, TranslateGemma,
-# Seed-X ...) give the best quality/speed. Not used by the sessions below until
-# you change `mt = "mt_llama"`.
+# Any instruction-tuned GGUF works; dedicated MT models (e.g. TranslateGemma)
+# give the best quality/speed. Not used by the sessions below until you change
+# `mt = "mt_llama"`. With a `--features vulkan` build, `gpu_layers = 99` puts
+# the model on the GPU.
 [engines.mt_llama]
 role = "mt"
 kind = "llama"

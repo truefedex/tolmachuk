@@ -2,8 +2,9 @@
 //!
 //! Real speech engines for Tolmach on top of
 //! [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), which runs
-//! ONNX models through ONNX Runtime (MIT) on CPU, and on GPU with a CUDA build
-//! of the libraries.
+//! ONNX models through ONNX Runtime (MIT) on CPU. A GPU needs sherpa-onnx
+//! libraries built with a GPU execution provider (DirectML on Windows, CoreML
+//! on macOS); its releases ship none for those.
 //!
 //! | kind | role | what it runs |
 //! |------|------|--------------|
@@ -43,7 +44,8 @@ pub fn register(r: &mut Registry) {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Common {
     pub threads: i32,
-    /// ONNX Runtime execution provider: "cpu", "cuda", "coreml", "directml".
+    /// ONNX Runtime execution provider: "cpu", or "directml" / "coreml" with
+    /// libraries built for it.
     pub provider: String,
     pub debug: bool,
 }

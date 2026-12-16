@@ -25,11 +25,14 @@
 //! | `threads` | physical cores | CPU threads for generation |
 //! | `context_size` | 2048 | context window per session |
 //! | `batch_size` | 512 | prompt evaluation batch |
-//! | `gpu_layers` | 0 | layers offloaded to GPU (needs `cuda`/`vulkan`/`metal` feature) |
+//! | `gpu_layers` | 0 | layers offloaded to GPU (needs the `vulkan` or `metal` feature) |
 //! | `max_tokens` | 256 | generation limit per utterance |
 //! | `prompt_mode` | `"chat"` | `"chat"`: model's chat template; `"raw"`: `prompt` verbatim |
 //! | `system_prompt` | see [`DEFAULT_SYSTEM_PROMPT`] | `{source}`/`{target}` placeholders |
 //! | `prompt` | see [`DEFAULT_RAW_PROMPT`] | raw mode template: `{source}`, `{target}`, `{text}` |
+//!
+//! `{source}`/`{target}` are English language names ("Russian"),
+//! `{source_code}`/`{target_code}` the codes from the session ("ru").
 //! | `history` | 4 | previous (source, translation) pairs kept as context |
 //! | `stop` | `[]` | extra stop strings (e.g. `"\n"`) |
 
@@ -47,6 +50,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use tolmach_core::config::EngineConfig;
 use tolmach_core::engine::{StreamParams, Translator, TranslatorSession};
+use tolmach_core::lang::Lang;
 use tolmach_core::registry::{Params, Registry};
 
 pub const DEFAULT_SYSTEM_PROMPT: &str = "You are a professional simultaneous interpreter. \
@@ -161,7 +165,7 @@ impl Translator for LlamaTranslator {
         let (ready_tx, ready_rx) = bounded::<tolmach_core::Result<()>>(1);
         let model = self.model.clone();
         let opts = self.opts.clone();
-        let langs = (params.source_lang.english_name().to_string(), params.target_lang.english_name().to_string());
+        let langs = (params.source_lang.clone(), params.target_lang.clone());
         std::thread::Builder::new()
             .name(format!("{}:llama", params.session))
             .spawn(move || worker(model, opts, langs, req_rx, ready_tx))?;
@@ -205,7 +209,7 @@ impl TranslatorSession for LlamaSession {
 fn worker(
     model: Arc<LlamaModel>,
     opts: Arc<LlamaMtOptions>,
-    langs: (String, String),
+    langs: (Lang, Lang),
     jobs: Receiver<Job>,
     ready: Sender<tolmach_core::Result<()>>,
 ) {
@@ -356,8 +360,14 @@ pub struct PromptBuilder {
 }
 
 impl PromptBuilder {
-    pub fn new(opts: &LlamaMtOptions, source: &str, target: &str) -> Self {
-        let fill = |s: &str| s.replace("{source}", source).replace("{target}", target);
+    pub fn new(opts: &LlamaMtOptions, source_lang: &Lang, target_lang: &Lang) -> Self {
+        let (source, target) = (source_lang.english_name(), target_lang.english_name());
+        let fill = |s: &str| {
+            s.replace("{source_code}", source_lang.as_str())
+                .replace("{target_code}", target_lang.as_str())
+                .replace("{source}", source)
+                .replace("{target}", target)
+        };
         Self {
             mode: opts.prompt_mode.clone(),
             system: fill(&opts.system_prompt),
@@ -434,8 +444,16 @@ mod tests {
     }
 
     #[test]
+    fn raw_prompt_fills_language_codes() {
+        let mut o = opts(PromptMode::Raw);
+        o.raw_prompt = "Translate the following {source} sentence into {target}:\n{text} <{target_code}>".into();
+        let b = PromptBuilder::new(&o, &Lang::from("en"), &Lang::from("ru"));
+        assert_eq!(b.raw_prompt(&[], "Hi"), "Translate the following English sentence into Russian:\nHi <ru>");
+    }
+
+    #[test]
     fn chat_messages_include_history() {
-        let b = PromptBuilder::new(&opts(PromptMode::Chat), "Ukrainian", "English");
+        let b = PromptBuilder::new(&opts(PromptMode::Chat), &Lang::from("uk"), &Lang::from("en"));
         let m = b.chat_messages(&[("Привіт".into(), "Hi".into())], "Як справи?");
         assert_eq!(m.len(), 4);
         assert!(m[0].1.contains("from Ukrainian to English"));
@@ -445,7 +463,7 @@ mod tests {
 
     #[test]
     fn raw_prompt_fills_placeholders() {
-        let b = PromptBuilder::new(&opts(PromptMode::Raw), "Ukrainian", "English");
+        let b = PromptBuilder::new(&opts(PromptMode::Raw), &Lang::from("uk"), &Lang::from("en"));
         let p = b.raw_prompt(&[("Так".into(), "Yes".into())], "Ні");
         assert_eq!(
             p,
