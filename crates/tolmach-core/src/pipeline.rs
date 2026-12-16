@@ -17,7 +17,7 @@
 //! following stage drains its queue and exits, and the output is finished last.
 
 use crate::audio::{AudioInput, AudioOutput, LinearResampler, ReadResult};
-use crate::config::{CatchUpConfig, SessionConfig};
+use crate::config::{CatchUpConfig, EarlySpeechConfig, SessionConfig};
 use crate::engine::*;
 use crate::event::{Event, EventKind, EventSender};
 use crate::registry::EngineSet;
@@ -76,6 +76,7 @@ pub struct SessionSpec {
     pub speed: f32,
     pub vad: VadConfig,
     pub catch_up: CatchUpConfig,
+    pub early_speech: EarlySpeechConfig,
     pub processor: Processor,
 }
 
@@ -88,6 +89,7 @@ impl SessionSpec {
             speed: cfg.speed,
             vad: cfg.vad.clone(),
             catch_up: cfg.catch_up.clone(),
+            early_speech: cfg.early_speech.clone(),
             processor: Processor::from_session(cfg, engines)?,
         })
     }
@@ -328,7 +330,8 @@ pub fn spawn_session(
             let p = spec.params.clone();
             threads.push(ctx.spawn("asr", move |ctx| asr_stage(ctx, asr, p, seg_rx, mt_tx))?);
             let p = spec.params.clone();
-            threads.push(ctx.spawn("mt", move |ctx| mt_stage(ctx, mt, p, mt_rx, tts_tx))?);
+            let early = spec.early_speech.clone();
+            threads.push(ctx.spawn("mt", move |ctx| mt_stage(ctx, mt, p, &early, mt_rx, tts_tx))?);
             let p = spec.params.clone();
             let (speed, catch_up, clock) = (spec.speed, spec.catch_up.clone(), clock.clone());
             threads.push(ctx.spawn("tts", move |ctx| {
@@ -424,23 +427,24 @@ fn mt_stage(
     ctx: &Ctx,
     mt: Arc<dyn Translator>,
     params: StreamParams,
+    early: &EarlySpeechConfig,
     rx: Receiver<Committed>,
     tx: Sender<ToSpeak>,
 ) -> crate::Result<()> {
     let mut session = mt.start_session(&params)?;
     for c in rx {
         let t0 = Instant::now();
-        // Sentences already handed to TTS; finished sentences of the partial
-        // translation go to TTS right away.
-        let mut sent = 0usize;
+        // Pieces of the partial translation go to TTS as soon as they are
+        // complete (see `EarlySpeechConfig`); `spoken` is what was sent.
+        let mut spoken = String::new();
         let mut stopped = false;
-        let mut speak = |sentences: &[String], sent: &mut usize| {
-            if sentences.is_empty() || stopped {
+        let speak = |text: &str, spoken: &mut String, stopped: &mut bool| {
+            let piece = text.trim();
+            if piece.is_empty() || *stopped {
                 return;
             }
-            let piece = ToSpeak { text: sentences.join(" "), origin: c.origin, first: *sent == 0 };
-            *sent += sentences.len();
-            stopped = tx.send(piece).is_err();
+            let first = spoken.trim().is_empty();
+            *stopped = tx.send(ToSpeak { text: piece.to_string(), origin: c.origin, first }).is_err();
         };
         let translated = session.translate(&c.text, &mut |partial| {
             ctx.emit(EventKind::Translation {
@@ -448,18 +452,24 @@ fn mt_stage(
                 text: partial.to_string(),
                 is_final: false,
             });
-            let sentences = crate::text::split_sentences(partial, 0);
-            let done = finished_sentences(partial, sentences.len());
-            if done > sent {
-                speak(&sentences[sent..done], &mut sent);
+            // engines extend their partial translation; if one ever rewrites
+            // what was already spoken, wait for the final text
+            while let Some(rest) = partial.strip_prefix(spoken.as_str()) {
+                let max = if spoken.trim().is_empty() { early.first_max_words } else { early.max_words };
+                let Some(n) = crate::text::early_chunk(rest, early.min_words as usize, max as usize) else { break };
+                speak(&rest[..n], &mut spoken, &mut stopped);
+                spoken.push_str(&rest[..n]);
             }
         })?;
         ctx.latency("mt", t0);
         ctx.emit(EventKind::Translation { source: c.text.clone(), text: translated.clone(), is_final: true });
-        let sentences = crate::text::split_sentences(&translated, 0);
-        if sentences.len() > sent {
-            speak(&sentences[sent..], &mut sent);
+        // the rest; should the final text differ from the spoken part, say
+        // it from where they part (repeating a few words beats losing them)
+        let common = common_prefix_len(&translated, &spoken);
+        if common < spoken.len() {
+            tracing::debug!(session = %ctx.name, spoken = %spoken, final_text = %translated, "translation changed after speaking began");
         }
+        speak(&translated[common..], &mut spoken, &mut stopped);
         if stopped {
             return Err(anyhow!("tts stage stopped"));
         }
@@ -467,19 +477,12 @@ fn mt_stage(
     Ok(())
 }
 
-/// How many of the `count` sentences of a partial translation are finished:
-/// all but the last, which is finished too when the text ends with sentence
-/// punctuation not right after a digit ("2." may become "2.5").
-fn finished_sentences(partial: &str, count: usize) -> usize {
-    let t = partial.trim_end();
-    let mut rev = t.chars().rev();
-    let ends = matches!(rev.next(), Some('.' | '!' | '?' | '…' | '。' | '！' | '？'));
-    let after_digit = rev.next().is_some_and(|c| c.is_ascii_digit());
-    if ends && !after_digit {
-        count
-    } else {
-        count.saturating_sub(1)
-    }
+/// Byte length of the longest common prefix of `a` and `b`, at a char boundary.
+fn common_prefix_len(a: &str, b: &str) -> usize {
+    a.char_indices()
+        .zip(b.chars())
+        .find(|((_, x), y)| x != y)
+        .map_or(a.len().min(b.len()), |((i, _), _)| i)
 }
 
 /// Seconds of speech per character at 1x, learned from what the TTS engine
@@ -770,13 +773,10 @@ mod tests {
     }
 
     #[test]
-    fn finished_sentences_of_a_partial() {
-        let n = |t: &str| finished_sentences(t, crate::text::split_sentences(t, 0).len());
-        assert_eq!(n("Hello there"), 0);
-        assert_eq!(n("Hello there."), 1);
-        assert_eq!(n("Hello there. How"), 1);
-        assert_eq!(n("Hello there. How are you?"), 2);
-        assert_eq!(n("It grew by 2."), 0); // may go on as "2.5"
+    fn common_prefix() {
+        assert_eq!(common_prefix_len("Доброе утро", "Доброе утро всем"), "Доброе утро".len());
+        assert_eq!(common_prefix_len("Добрый день", "Доброе утро"), "Добр".len());
+        assert_eq!(common_prefix_len("abc", ""), 0);
     }
 
     #[test]
@@ -787,33 +787,46 @@ mod tests {
         assert_eq!(next_speed(1.0, 4.0, false), 4.0);
     }
 
-    /// A translation of several sentences goes to TTS sentence by sentence,
-    /// while MT still runs; end-to-end is measured once per utterance.
-    #[test]
-    fn translation_is_spoken_sentence_by_sentence() {
-        let toml = "[engines.asr]\nrole='asr'\nkind='stub'\nscript=['One two three. Four five six. Seven eight.']\n\
+    /// What a session with stub engines speaks, piece by piece, for one
+    /// recognized phrase.
+    fn spoken_pieces(script: &str) -> (Vec<String>, Vec<Event>) {
+        let toml = format!(
+            "[engines.asr]\nrole='asr'\nkind='stub'\nscript=['{script}']\n\
              [engines.mt]\nrole='mt'\nkind='stub'\n\
              [engines.tts]\nrole='tts'\nkind='stub'\nsample_rate=16000\n\
-             [[sessions]]\nname='c'\ninput={kind='null'}\noutput={kind='null'}\nasr='asr'\nmt='mt'\ntts='tts'\n";
-        let cfg = Config::from_toml_str(toml).unwrap();
+             [[sessions]]\nname='c'\ninput={{kind='null'}}\noutput={{kind='null'}}\nasr='asr'\nmt='mt'\ntts='tts'\n"
+        );
+        let cfg = Config::from_toml_str(&toml).unwrap();
         let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
         let spec = SessionSpec::from_config(&cfg.sessions[0], &engines).unwrap();
         let input = MemoryInput::new(16_000, speech_like_signal(16_000, 1), false, "synthetic");
         let (tx, rx) = crossbeam_channel::unbounded();
         spawn_session(spec, Box::new(input), Box::new(MemoryOutput::new(16_000)), tx).unwrap().join().unwrap();
         let ev: Vec<Event> = rx.try_iter().collect();
-        let spoken: Vec<&str> = ev
+        let spoken = ev
             .iter()
             .filter_map(|e| match &e.kind {
-                EventKind::Speaking { text } => Some(text.as_str()),
+                EventKind::Speaking { text } => Some(text.clone()),
                 _ => None,
             })
             .collect();
-        assert_eq!(spoken, ["[en] One two three.", "Four five six.", "Seven eight."]);
-        assert_eq!(count(&ev, |k| matches!(k, EventKind::Latency { stage, .. } if stage == "end_to_end")), 1);
+        (spoken, ev)
     }
 
-    /// Twelve long phrases arrive at once. Runs the session into a
+    /// A translation goes to TTS in pieces while MT still runs: at sentence
+    /// ends, and without punctuation after a few words. End-to-end is
+    /// measured once per utterance.
+    #[test]
+    fn translation_is_spoken_in_pieces() {
+        let (spoken, ev) = spoken_pieces("One two three. Four five six. Seven eight.");
+        assert_eq!(spoken, ["[en] One two three.", "Four five six.", "Seven eight."]);
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Latency { stage, .. } if stage == "end_to_end")), 1);
+        let (spoken, _) = spoken_pieces("one two three four five six seven eight nine ten");
+        assert_eq!(spoken, ["[en] one two three four five", "six seven eight nine ten"]);
+    }
+
+    /// Twelve long phrases arrive at once; each is spoken in two pieces (its
+    /// first 6 words go to TTS early, then the rest). Runs the session into a
     /// file-like or a real-time output and returns (events, seconds of audio).
     fn twelve_phrases(speed: f32, catch_up: &str, realtime: bool) -> (Vec<Event>, f32) {
         let phrase = "This phrase is long enough to take about three seconds to say aloud.";
@@ -845,7 +858,7 @@ mod tests {
     fn falls_behind_then_speaks_faster() {
         let (_, normal) = twelve_phrases(1.0, "", false);
         let (ev, fast) = twelve_phrases(1.0, "", true);
-        assert_eq!(count(&ev, |k| matches!(k, EventKind::Speaking { .. })), 12);
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Speaking { .. })), 24);
         assert_eq!(count(&ev, |k| matches!(k, EventKind::Skipped { .. })), 0);
         // up to 3x by default: most of the queue is spoken much faster
         assert!(fast < normal * 0.55, "{fast:.1} s vs {normal:.1} s at 1x");
@@ -877,8 +890,8 @@ mod tests {
             twelve_phrases(1.0, "speedup_after_ms=1000\nfull_speed_after_ms=3000\nmax_speedup=1.5\nskip_after_ms=5000", true);
         let spoken = count(&ev, |k| matches!(k, EventKind::Speaking { .. }));
         let skipped = count(&ev, |k| matches!(k, EventKind::Skipped { .. }));
-        assert_eq!(spoken + skipped, 12);
-        assert!(skipped >= 6, "spoken {spoken}, skipped {skipped}");
+        assert_eq!(spoken + skipped, 24);
+        assert!(skipped >= 12, "spoken {spoken}, skipped {skipped}");
         assert!(secs < 5.0 + 4.0, "{secs:.1} s queued");
     }
 }

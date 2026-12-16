@@ -530,6 +530,31 @@ fn session_editor(
         });
     });
 
+    ui.collapsing("Speaking early", |ui| {
+        ui.label(
+            RichText::new(
+                "The translation is spoken in pieces while it is still being translated: at sentence \
+                 ends, at a comma, or after a number of words. Smaller pieces start speech sooner, \
+                 but each ends with a falling intonation.",
+            )
+            .small(),
+        );
+        let e = &mut s.early_speech;
+        egui::Grid::new("early_speech_grid").num_columns(2).show(ui, |ui| {
+            ui.label("Comma ends a piece after");
+            ui.add(egui::DragValue::new(&mut e.min_words).range(0..=50).suffix(" words"))
+                .on_hover_text("0 = only at sentence ends or by length");
+            ui.end_row();
+            ui.label("First piece at most");
+            ui.add(egui::DragValue::new(&mut e.first_max_words).range(0..=100).suffix(" words"))
+                .on_hover_text("0 = no limit");
+            ui.end_row();
+            ui.label("Later pieces at most");
+            ui.add(egui::DragValue::new(&mut e.max_words).range(0..=100).suffix(" words"))
+                .on_hover_text("0 = no limit");
+            ui.end_row();
+        });
+    });
     ui.collapsing("Keeping up", |ui| {
         ui.label(
             RichText::new(

@@ -80,6 +80,14 @@ split_after_ms = 4000
 split_pause_ms = 200
 max_utterance_ms = 8000
 
+# The translation is spoken in pieces while it is still being generated: at
+# sentence ends, at a comma once a piece has min_words words, and without
+# punctuation after first_max_words (first piece) / max_words (0 = no limit).
+[sessions.early_speech]
+min_words = 3
+first_max_words = 6
+max_words = 12
+
 # When the translation is heard late (it can be longer than the original, and
 # recognition + translation take time), speak faster without changing pitch:
 # from speedup_after_ms after the speaker stopped, reaching max_speedup (at

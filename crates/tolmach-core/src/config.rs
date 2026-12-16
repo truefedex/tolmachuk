@@ -164,6 +164,33 @@ pub struct SessionConfig {
     pub speed: f32,
     pub vad: VadConfig,
     pub catch_up: CatchUpConfig,
+    pub early_speech: EarlySpeechConfig,
+}
+
+/// Speaking a translation while it is still being generated: the MT engine
+/// writes it word by word, and pieces of it go to TTS as soon as they are
+/// complete enough to sound natural, so the first words are heard about as
+/// soon as they are translated. Speech recognition rarely gives punctuation,
+/// so most translations are one long sentence: waiting for the sentence to
+/// end would mean waiting for the whole translation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EarlySpeechConfig {
+    /// A comma or colon ends a piece once it has this many words (0 = pieces
+    /// end only at sentence ends or by length).
+    pub min_words: u32,
+    /// With no punctuation, the first piece of a translation ends after this
+    /// many words (0 = never)...
+    pub first_max_words: u32,
+    /// ...and the later ones after this many. Smaller pieces start speech
+    /// sooner but each is said with a falling, phrase-final intonation.
+    pub max_words: u32,
+}
+
+impl Default for EarlySpeechConfig {
+    fn default() -> Self {
+        Self { min_words: 3, first_max_words: 6, max_words: 12 }
+    }
 }
 
 /// What a session does when the translated speech falls behind: a
@@ -232,6 +259,7 @@ impl Default for SessionConfig {
             speed: 1.0,
             vad: VadConfig::default(),
             catch_up: CatchUpConfig::default(),
+            early_speech: EarlySpeechConfig::default(),
         }
     }
 }

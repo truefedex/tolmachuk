@@ -44,6 +44,41 @@ pub fn split_sentences(text: &str, max_chars: usize) -> Vec<String> {
     out.into_iter().flat_map(|s| limit_length(s, max_chars)).collect()
 }
 
+/// Where to cut the not yet spoken `rest` of a translation that is still
+/// being generated, so speech can start before it is complete. Returns the
+/// byte length of the piece to speak now, or None to wait for more text.
+///
+/// Only words followed by whitespace count: the last one may still grow. A
+/// piece ends after sentence punctuation at any length; after a comma or
+/// colon once it has `min_words` words (0 = never); and, with no punctuation,
+/// after `max_words` words (0 = never), though not right after a short word
+/// such as a preposition, unless the piece has grown 4 words past the limit.
+pub fn early_chunk(rest: &str, min_words: usize, max_words: usize) -> Option<usize> {
+    let mut words = 0;
+    let mut start = None;
+    for (i, c) in rest.char_indices() {
+        if !c.is_whitespace() {
+            start.get_or_insert(i);
+            continue;
+        }
+        let Some(s) = start.take() else { continue };
+        let word = &rest[s..i];
+        words += 1;
+        let last = word.trim_end_matches(['"', '\'', '»', '”', ')', ']']).chars().last().unwrap_or(' ');
+        if SENTENCE_END.contains(&last) {
+            return Some(i);
+        }
+        if min_words > 0 && words >= min_words && CLAUSE_END.contains(&last) {
+            return Some(i);
+        }
+        let letters = word.chars().filter(|c| c.is_alphanumeric()).count();
+        if max_words > 0 && words >= max_words && (letters >= 4 || words >= max_words + 4) {
+            return Some(i);
+        }
+    }
+    None
+}
+
 fn is_cjk_punct(c: char) -> bool {
     matches!(c, '。' | '！' | '？' | '；')
 }
@@ -182,6 +217,26 @@ mod tests {
         for p in split_sentences(&"слово ".repeat(100), 50) {
             assert!(p.chars().count() <= 50);
         }
+    }
+
+    #[test]
+    fn early_chunks() {
+        let cut = |t: &str, min, max| early_chunk(t, min, max).map(|n| t[..n].trim().to_string());
+        // the last word may still grow
+        assert_eq!(cut("Доброе утро", 3, 6), None);
+        assert_eq!(cut("Доброе утро. Спас", 3, 6).as_deref(), Some("Доброе утро."));
+        // a comma ends a piece only once it is long enough
+        assert_eq!(cut("Да, мы закончили перенос, и ", 3, 0).as_deref(), Some("Да, мы закончили перенос,"));
+        // no punctuation: after max_words, not after a short word
+        assert_eq!(
+            cut("Мы закончили перенос сервиса на новую базу данных ", 3, 4).as_deref(),
+            Some("Мы закончили перенос сервиса")
+        );
+        assert_eq!(cut("один два три в новую базу ", 0, 4).as_deref(), Some("один два три в новую"));
+        assert_eq!(cut("a b c d e f g h i ", 0, 4).as_deref(), Some("a b c d e f g h"));
+        assert_eq!(cut("один два три четыре пять ", 0, 0), None);
+        // numbers: "2." followed by a space is a finished sentence
+        assert_eq!(cut("Выросло в 2. Да", 0, 0).as_deref(), Some("Выросло в 2."));
     }
 
     #[test]

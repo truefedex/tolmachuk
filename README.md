@@ -181,8 +181,10 @@ llama context, its own recognizer state).
 * **Cascade and direct S2S side by side.** A session uses either
   `asr + mt + tts` or one `s2s` engine. Any stage can be local or cloud.
 * **Streaming from the start.** ASR emits partial transcripts, MT streams
-  tokens, TTS writes audio as it is synthesized; each finished sentence of a
-  translation goes to TTS while the rest is still being translated. A long
+  tokens, TTS writes audio as it is synthesized. A translation goes to TTS in pieces
+  while the rest is still being generated: at sentence ends, at commas, or
+  after a few words (`[sessions.early_speech]`), since recognized speech
+  rarely has punctuation. A long
   phrase ends at a breath-length pause (`split_after_ms`, `split_pause_ms`),
   so a speaker who barely pauses is translated in pieces of a few seconds.
   Partial results already go to the event stream (subtitles); latency is
