@@ -131,8 +131,9 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
             if audio.is_empty() {
                 bail!("{say_id:?} produced no audio for {text:?}");
             }
-            // A little silence on both sides, like real speech after VAD.
-            let mut samples = vec![0.0; say_tts.sample_rate() as usize / 5];
+            // Silence before the speech, as the VAD's pre-roll gives the ASR.
+            let lead = say_tts.sample_rate() as usize * session.vad.pre_roll_ms as usize / 1000;
+            let mut samples = vec![0.0; lead];
             samples.extend(audio);
             inputs.push(Input { name: format!("say: {text}"), samples: resample(&samples, say_tts.sample_rate(), asr.sample_rate()) });
         }

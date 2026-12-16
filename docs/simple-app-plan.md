@@ -151,7 +151,7 @@ All of them stay in the config, with defaults from the model catalogue, and
 | Me/Them labels | `langs::direction()` guesses from the input endpoint kind | `direction` on sessions and in the daemon status |
 | Hardware check | `tolmachd bench` measures one ASR→MT→TTS session. It needs `--wav`, or `--say` with a TTS that speaks the source language, and there is none when only one direction is set up | `tolmachd selftest --json`: all sessions, bundled inputs, a verdict |
 | Close notice | none | Close guard: Slint's `Window::on_close_requested` can keep the window open (tried in the spike) |
-| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). llama.cpp is built with Metal there by default (the `metal` feature is a no-op); not yet run on a real model. sherpa-onnx can use CoreML. There are no virtual audio devices, so macOS is in-person only | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
+| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default models (Nemotron, quickmt, Kokoro, Piper) run there on the CPU: 0.8–1.1 s end to end on an M4 Pro, 2.6 GB for both sessions (`docs/models.md`). CoreML works but did not help them. llama.cpp is built with Metal by default (the `metal` feature is a no-op); no GGUF model run yet. There are no virtual audio devices, so macOS is in-person only | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
 | Text in any language | `tolmach-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
 
 The README table "What is real and what is stubbed" is out of date. It says
@@ -792,8 +792,11 @@ comes first.
   - llama.cpp on Metal: built by default on Apple (llama.cpp's CMake turns
     it on; `tolmach-llama`'s `metal` feature changes nothing), used when an
     engine sets `gpu_layers`. Not yet run on a real model;
-  - sherpa-onnx with the CoreML provider;
-  - CTranslate2 on arm64 (built with `ruy` today; check Apple Accelerate).
+  - sherpa-onnx with the CoreML provider: already in the macOS release
+    libraries; slower than the CPU for the int8 Nemotron and no faster for
+    Kokoro, so the CPU stays the default;
+  - CTranslate2 on arm64 with `ruy`: works, 50–60 ms a sentence, so Apple
+    Accelerate is not needed now.
 
   Then measure with `tolmachd bench`. Already working: the build on Apple
   Silicon (Command Line Tools, Homebrew `rustup cmake pkg-config
@@ -908,8 +911,8 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 
 - **macOS is the main platform and the least ready.**
   - Slint has been tried on a Mac only in snapshots; Phase 6 starts there.
-  - No real model has run on the Mac yet (Metal, CoreML, CTranslate2 on
-    arm64).
+  - The default models run on the Mac's CPU (Phase 8 thresholds can be
+    calibrated there); llama.cpp on Metal has not run a model yet.
   - There is no virtual audio device: until the plug-in exists, macOS
     supports in-person use only.
   - Signing, notarization and the microphone permission need an Apple

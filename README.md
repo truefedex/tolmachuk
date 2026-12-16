@@ -55,7 +55,9 @@ works: the real microphone in, the speakers or headphones out.
    The build puts `libsherpa-onnx-c-api.dylib` and `libonnxruntime.dylib` next
    to `tolmachd`, which finds them there (`@loader_path` rpath). llama.cpp is
    built with Metal on macOS without any feature; set `gpu_layers` in a
-   `llama` engine to use it.
+   `llama` engine to use it. The default models run on the CPU here (CoreML
+   did not help them); numbers for an M4 Pro are in
+   [docs/models.md](docs/models.md).
 
 3. Models: `scripts/download-models.sh` works as on Linux (into
    `~/.local/share/tolmach/models` for now). The config goes to
@@ -307,10 +309,10 @@ Endpoint kinds: `default`, `device` (by name), `virtual_mic`,
 | Config, validation, control socket, CLI | working |
 | Settings GUI | working: sessions, engines, endpoints, VAD, start/stop daemon, live subtitles |
 | llama.cpp translator | implemented (chat template or raw prompt, KV prefix reuse, history); builds and unit tests pass; not yet run on a real GGUF model |
-| Streaming ASR (`sherpa_online`: Nemotron 3.5 ASR Streaming, Zipformer, ...) | implemented on sherpa-onnx; builds, unit tests pass; **not yet run on real model weights** |
+| Streaming ASR (`sherpa_online`: Nemotron 3.5 ASR Streaming, Zipformer, ...) | implemented on sherpa-onnx; run on real weights (Nemotron 3.5, ru and en, macOS): real-time factor 0.07 on an M4 Pro; see docs/models.md |
 | Utterance ASR (`sherpa_offline`: Parakeet TDT v3, Whisper, SenseVoice, ...) | implemented; same state |
-| TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; espeak-ng phonemizer tested; **voices not yet run** |
-| Translation (`ct2`: quickmt, Opus-MT on CTranslate2) | implemented, sentence-by-sentence partials; **not yet run on a real model** |
+| TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; Kokoro (en) and Piper irina (ru) run on real weights (macOS) |
+| Translation (`ct2`: quickmt, Opus-MT on CTranslate2) | implemented, sentence-by-sentence partials; quickmt en↔ru run on real weights (macOS); ru→en invents words on one-word phrases (docs/models.md) |
 | `tolmachd bench` latency measurement | working (checked on stub engines) |
 | Model downloader with checksums (`scripts/download-models.sh`) | working (checked against a local mirror) |
 | Cloud | config and protocol only |

@@ -33,6 +33,9 @@ pub struct VadConfig {
     pub split_after_ms: u32,
     pub split_pause_ms: u32,
     /// Audio kept from before the detected onset so first phonemes aren't cut.
+    /// Streaming ASR also needs some lead-in after each reset: Nemotron 3.5
+    /// returned nothing for a lone "Да" with 200-300 ms before it, and
+    /// recognized it from 400 ms on.
     pub pre_roll_ms: u32,
     /// Force-split utterances longer than this.
     pub max_utterance_ms: u32,
@@ -48,7 +51,7 @@ impl Default for VadConfig {
             hangover_ms: 450,
             split_after_ms: 4_000,
             split_pause_ms: 200,
-            pre_roll_ms: 200,
+            pre_roll_ms: 400,
             max_utterance_ms: 8_000,
         }
     }
