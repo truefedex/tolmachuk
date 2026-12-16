@@ -26,18 +26,23 @@ SHERPA="${TOLMACH_SHERPA_BASE:-https://github.com/k2-fsa/sherpa-onnx/releases/do
 HF="${TOLMACH_HF_BASE:-https://huggingface.co}"
 QUICKMT_FILES=(model.bin config.json source_vocabulary.json target_vocabulary.json src.spm.model tgt.spm.model)
 
-declare -A DESC=(
-  [asr-nemotron]="Nemotron 3.5 ASR streaming 0.6B int8, ~40 languages, live partials (~700 MB)"
-  [asr-nemotron-en]="Nemotron speech streaming 0.6B int8, English only (~700 MB)"
-  [asr-parakeet]="Parakeet TDT 0.6B v3 int8, 25 European languages, whole-utterance (~650 MB)"
-  [tts-kokoro]="Kokoro 82M multi-language v1.0 (English, Chinese), 24 kHz (~330 MB)"
-  [tts-piper-ru]="Piper ru_RU irina medium (Russian), needs espeak-ng installed (~65 MB)"
-  [tts-piper-uk]="Piper uk_UA ukrainian_tts medium (Ukrainian), needs espeak-ng (~75 MB)"
-  [mt-en-ru]="quickmt English -> Russian, CTranslate2 (~400 MB)"
-  [mt-ru-en]="quickmt Russian -> English, CTranslate2 (~410 MB)"
-  [mt-en-uk]="quickmt English -> Ukrainian, CTranslate2"
-  [mt-uk-en]="quickmt Ukrainian -> English, CTranslate2"
-)
+# desc MODEL: one-line description (a function, not an associative array:
+# macOS ships bash 3.2, which has no `declare -A`).
+desc() {
+  case "$1" in
+    asr-nemotron)    echo "Nemotron 3.5 ASR streaming 0.6B int8, ~40 languages, live partials (~700 MB)" ;;
+    asr-nemotron-en) echo "Nemotron speech streaming 0.6B int8, English only (~700 MB)" ;;
+    asr-parakeet)    echo "Parakeet TDT 0.6B v3 int8, 25 European languages, whole-utterance (~650 MB)" ;;
+    tts-kokoro)      echo "Kokoro 82M multi-language v1.0 (English, Chinese), 24 kHz (~330 MB)" ;;
+    tts-piper-ru)    echo "Piper ru_RU irina medium (Russian), needs espeak-ng installed (~65 MB)" ;;
+    tts-piper-uk)    echo "Piper uk_UA ukrainian_tts medium (Ukrainian), needs espeak-ng (~75 MB)" ;;
+    mt-en-ru)        echo "quickmt English -> Russian, CTranslate2 (~400 MB)" ;;
+    mt-ru-en)        echo "quickmt Russian -> English, CTranslate2 (~410 MB)" ;;
+    mt-en-uk)        echo "quickmt English -> Ukrainian, CTranslate2" ;;
+    mt-uk-en)        echo "quickmt Ukrainian -> English, CTranslate2" ;;
+    *) return 1 ;;
+  esac
+}
 ORDER=(asr-nemotron asr-nemotron-en asr-parakeet tts-kokoro tts-piper-ru tts-piper-uk mt-en-ru mt-ru-en mt-en-uk mt-uk-en)
 DEFAULT=(asr-nemotron tts-kokoro tts-piper-ru mt-en-ru mt-ru-en)
 
@@ -84,7 +89,7 @@ quickmt() {
 }
 
 get() {
-  echo "$1: ${DESC[$1]}"
+  echo "$1: $(desc "$1" || true)"
   case "$1" in
     asr-nemotron)    sherpa sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 asr-models ;;
     asr-nemotron-en) sherpa sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25 asr-models ;;
@@ -99,7 +104,7 @@ get() {
 
 if [[ "${1:-}" == "--list" || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   echo "Models (default set: ${DEFAULT[*]}):"
-  for m in "${ORDER[@]}"; do printf '  %-16s %s\n' "$m" "${DESC[$m]}"; done
+  for m in "${ORDER[@]}"; do printf '  %-16s %s\n' "$m" "$(desc "$m")"; done
   echo "Target directory: $DIR"
   exit 0
 fi
@@ -111,5 +116,5 @@ models=("$@")
 for m in "${models[@]}"; do get "$m"; done
 echo "Done. Models are in $DIR"
 if [[ " ${models[*]} " == *" tts-piper-"* ]] && ! command -v espeak-ng >/dev/null; then
-  echo "Note: Piper voices need espeak-ng for phonemes, e.g. 'sudo apt install espeak-ng'."
+  echo "Note: Piper voices need espeak-ng for phonemes: 'brew install espeak-ng' (macOS), 'sudo apt install espeak-ng' (Debian/Ubuntu)."
 fi

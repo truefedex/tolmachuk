@@ -24,6 +24,55 @@ for weak machines (see [docs/cloud.md](docs/cloud.md)).
 
 ## Quick start
 
+### macOS (Apple Silicon)
+
+macOS is the main platform of the planned simple app, but it is the newest
+port: everything builds and the tests pass, and there are **no virtual audio
+devices yet** (the Tolmach audio plug-in is planned), so only in-person use
+works: the real microphone in, the speakers or headphones out.
+
+1. Tools (once): the Xcode Command Line Tools (`xcode-select --install`; a full
+   Xcode is not needed) and [Homebrew](https://brew.sh):
+
+   ```sh
+   brew install rustup cmake pkg-config espeak-ng
+   rustup default stable
+   # rustup from Homebrew is keg-only: put it on PATH (e.g. in ~/.zprofile)
+   export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+   ```
+
+   `libclang` for the llama.cpp bindings comes with the Command Line Tools.
+
+2. Build and check:
+
+   ```sh
+   cargo build --release -p tolmachd -p tolmach-gui   # first build: a few minutes
+   cargo test --workspace
+   ./target/release/tolmachd dry-run                  # stubs only: writes dry-run-output.wav
+   ./target/release/tolmachd devices                  # Core Audio devices through cpal
+   ```
+
+   The build puts `libsherpa-onnx-c-api.dylib` and `libonnxruntime.dylib` next
+   to `tolmachd`, which finds them there (`@loader_path` rpath). llama.cpp is
+   built with Metal on macOS without any feature; set `gpu_layers` in a
+   `llama` engine to use it.
+
+3. Models: `scripts/download-models.sh` works as on Linux (into
+   `~/.local/share/tolmach/models` for now). The config goes to
+   `~/Library/Application Support/tolmach/config.toml`, and the control socket
+   is `$TMPDIR/tolmach-<user>.sock`.
+
+   `config/models.example.toml` routes through virtual devices, which macOS
+   lacks. For in-person use, translate one direction at a time with one
+   microphone: in `me-to-them` set `output = { kind = "default" }` and put
+   `enabled = false` in `them-to-me` (or the other way round: `them-to-me`
+   with `input = { kind = "default" }`, `me-to-them` disabled).
+
+4. The first run that opens the microphone asks for the Microphone permission
+   (System Settings › Privacy & Security › Microphone). It is granted to the
+   app that started `tolmachd`: Terminal, your IDE, or `tolmach-gui`'s
+   parent.
+
 ### Linux
 
 ```sh
@@ -287,9 +336,10 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
   build takes several minutes.
 * `tolmach-sherpa` downloads prebuilt sherpa-onnx + ONNX Runtime libraries
   from the sherpa-onnx GitHub releases during the build and copies them next
-  to the binary (found through an `$ORIGIN` run path). Offline builds: set
-  `SHERPA_ONNX_LIB_DIR` to a directory with `libsherpa-onnx-c-api.so` and
-  `libonnxruntime.so` (for example from `pip install sherpa-onnx-core`).
+  to the binary (found through an `$ORIGIN` run path; `@loader_path` on
+  macOS). Offline builds: set `SHERPA_ONNX_LIB_DIR` to a directory with
+  `libsherpa-onnx-c-api.so` and `libonnxruntime.so` (`.dylib` on macOS; for
+  example from `pip install sherpa-onnx-core`).
   Ship those two libraries with the binary.
 * Piper voices need the `espeak-ng` program at run time (GPL-3.0; Tolmach
   runs it as a separate process and does not link it).

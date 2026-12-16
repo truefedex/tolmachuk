@@ -343,13 +343,23 @@ pub fn script_samples() -> Vec<(&'static str, &'static str)> {
 
 /// Han characters look different in Chinese and Japanese, and a fallback font
 /// picked by script alone can lack some of them. A real app maps each line's
-/// language code to a font family per OS; these are the Windows ones.
+/// language code to a font family per OS (Windows and macOS here; Linux
+/// would ask fontconfig for Noto CJK).
 pub fn font_for(language: &str) -> &'static str {
-    match language {
-        "Chinese" => "Microsoft YaHei UI",
-        "Japanese" => "Yu Gothic UI",
-        "Korean" => "Malgun Gothic",
-        _ => "",
+    if cfg!(target_os = "macos") {
+        match language {
+            "Chinese" => "PingFang SC",
+            "Japanese" => "Hiragino Sans",
+            "Korean" => "Apple SD Gothic Neo",
+            _ => "",
+        }
+    } else {
+        match language {
+            "Chinese" => "Microsoft YaHei UI",
+            "Japanese" => "Yu Gothic UI",
+            "Korean" => "Malgun Gothic",
+            _ => "",
+        }
     }
 }
 

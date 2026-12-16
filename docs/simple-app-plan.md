@@ -151,7 +151,7 @@ All of them stay in the config, with defaults from the model catalogue, and
 | Me/Them labels | `langs::direction()` guesses from the input endpoint kind | `direction` on sessions and in the daemon status |
 | Hardware check | `tolmachd bench` measures one ASR→MT→TTS session. It needs `--wav`, or `--say` with a TTS that speaks the source language, and there is none when only one direction is set up | `tolmachd selftest --json`: all sessions, bundled inputs, a verdict |
 | Close notice | none | Close guard: Slint's `Window::on_close_requested` can keep the window open (tried in the spike) |
-| macOS, the main platform | `tolmach-llama` has a `metal` feature, but `tolmachd` does not pass it on. sherpa-onnx can use CoreML. There are no virtual audio devices, so macOS is in-person only | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
+| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). llama.cpp is built with Metal there by default (the `metal` feature is a no-op); not yet run on a real model. sherpa-onnx can use CoreML. There are no virtual audio devices, so macOS is in-person only | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
 | Text in any language | `tolmach-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
 
 The README table "What is real and what is stubbed" is out of date. It says
@@ -537,10 +537,9 @@ Tests:
 the `tolmachd` found next to its own executable.
 
 First step: build and run the `spikes/slint` prototype on a Mac (Apple
-Silicon). The spike ran only on Windows. Check that:
-
-- fonts come from the system (CoreText), and the Text test page is correct
-  with the macOS font names (Phase 7);
+Silicon). It builds there, and its snapshots (`SPIKE_SHOT`) show the Text test
+page correct with the macOS font names (Phase 7). Still to check in a real
+window:
 - the default renderer (femtovg on OpenGL, which Apple has deprecated) draws
   sharply on Retina screens. If not, try Slint's Skia renderer on Metal;
 - closing the window *and* Quit (⌘Q, the app menu) both reach the close
@@ -646,7 +645,9 @@ line's language (`source_lang` / `target_lang`, through `tolmach-client::text`):
   sentence were missing (们, 见): the fallback font had no simplified forms.
   Setting `font-family` by language fixed it. Fonts by platform:
   - macOS: "PingFang SC" for Chinese, "Hiragino Sans" for Japanese, "Apple
-    SD Gothic Neo" for Korean. Not tried yet.
+    SD Gothic Neo" for Korean. Tried in the spike's snapshots. On macOS the
+    default fallback already had every Chinese character; the font is still
+    chosen by language so that Han text in Japanese gets a Japanese face.
   - Windows: "Microsoft YaHei UI", "Yu Gothic UI" and "Malgun Gothic". Tried.
   - Linux: Noto CJK through fontconfig, later.
 - **Right-to-left lines.** Arabic, Hebrew and Persian were shaped and
@@ -788,13 +789,18 @@ comes first.
 
 - **macOS build and GPU.** Build and run `tolmachd` with every engine on
   Apple Silicon:
-  - llama.cpp on Metal: `tolmach-llama` has a `metal` feature, but
-    `tolmachd` does not pass it on yet;
+  - llama.cpp on Metal: built by default on Apple (llama.cpp's CMake turns
+    it on; `tolmach-llama`'s `metal` feature changes nothing), used when an
+    engine sets `gpu_layers`. Not yet run on a real model;
   - sherpa-onnx with the CoreML provider;
   - CTranslate2 on arm64 (built with `ruy` today; check Apple Accelerate).
 
-  Then measure with `tolmachd bench`. `apps/tolmachd/build.rs` already sets
-  the macOS rpath.
+  Then measure with `tolmachd bench`. Already working: the build on Apple
+  Silicon (Command Line Tools, Homebrew `rustup cmake pkg-config
+  espeak-ng`), the `@loader_path` rpath for the sherpa-onnx dylibs, Core
+  Audio devices through cpal, the control socket in `$TMPDIR`, and
+  espeak-ng found in Homebrew's folders when an app started from Finder has
+  no Homebrew `PATH`.
 - **macOS virtual audio devices.**
   - "Tolmach Mic" and "Tolmach Speaker" come from our own AudioServerPlugIn,
     a user-space Core Audio driver of the BlackHole kind. BlackHole itself is
@@ -859,8 +865,8 @@ They have the same screens and fake data: the live conversation with the
 language switch, the model download page, a page with the same sentence in
 11 scripts, and the close prompt. `spikes/README.md` says how to run them and
 how the numbers were taken. Measured on Windows 11, on an Intel Iris Xe
-laptop, with release builds. macOS, the main platform, is not tried yet:
-Phase 6 starts there.
+laptop, with release builds. On macOS only the snapshots are taken so far
+(Phase 6 starts there); the numbers are not measured yet.
 
 | | Slint 1.19 (femtovg, OpenGL) | egui 0.38 (eframe, glow) |
 |---|---|---|
@@ -901,8 +907,9 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 ## 7. Risks
 
 - **macOS is the main platform and the least ready.**
-  - Slint has not been tried on a Mac; Phase 6 starts there.
-  - `tolmachd` has no Metal build yet.
+  - Slint has been tried on a Mac only in snapshots; Phase 6 starts there.
+  - No real model has run on the Mac yet (Metal, CoreML, CTranslate2 on
+    arm64).
   - There is no virtual audio device: until the plug-in exists, macOS
     supports in-person use only.
   - Signing, notarization and the microphone permission need an Apple

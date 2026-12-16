@@ -136,6 +136,9 @@ fn open_virtual_mic(name: &str, description: Option<&str>, rate: u32) -> tolmach
     }
     #[allow(unreachable_code)]
     {
+        if cfg!(target_os = "macos") {
+            bail!("virtual_mic is not available on macOS yet (needs the Tolmach audio plug-in, not built yet); use `default` or `device` outputs for in-person use")
+        }
         bail!("virtual_mic is not available in this build/OS (Linux needs the `pipewire` feature, Windows `windows-vmic`)")
     }
 }
@@ -156,6 +159,9 @@ fn open_virtual_speaker(
     }
     #[allow(unreachable_code)]
     {
+        if cfg!(target_os = "macos") {
+            bail!("virtual_speaker is not available on macOS yet (needs the Tolmach audio plug-in, not built yet); use `default` or `device` inputs for in-person use")
+        }
         bail!("virtual_speaker is not available in this build/OS (Linux needs the `pipewire` feature, Windows `cpal`)")
     }
 }

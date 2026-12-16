@@ -20,6 +20,27 @@ use anyhow::{bail, Context};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+/// `espeak-ng` from `PATH`. On macOS an app started from Finder or the Dock
+/// gets a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) without
+/// Homebrew's folders, so where `PATH` has no `espeak-ng` the Homebrew
+/// locations (Apple Silicon, then Intel) are tried too.
+fn default_program() -> String {
+    const NAME: &str = "espeak-ng";
+    if cfg!(target_os = "macos") {
+        let on_path = std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(NAME).is_file()));
+        if !on_path {
+            for dir in ["/opt/homebrew/bin", "/usr/local/bin"] {
+                let p = std::path::Path::new(dir).join(NAME);
+                if p.is_file() {
+                    return p.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
+    NAME.to_string()
+}
+
 #[derive(Debug, Clone)]
 pub struct Espeak {
     program: String,
@@ -31,11 +52,11 @@ impl Espeak {
     /// `voice`: espeak-ng voice, e.g. `ru`, `en-us`, `uk`, `de`.
     /// Checks that the program runs, so a missing install fails at load time.
     pub fn new(program: Option<&str>, voice: &str) -> tolmach_core::Result<Self> {
-        let program = program.unwrap_or("espeak-ng").to_string();
+        let program = program.map(str::to_string).unwrap_or_else(default_program);
         let out = Command::new(&program).arg("--version").output().with_context(|| {
             format!(
-                "phonemizer: cannot run `{program}`; install espeak-ng (e.g. `sudo apt install espeak-ng`) \
-                 or set `espeak_program`"
+                "phonemizer: cannot run `{program}`; install espeak-ng (`brew install espeak-ng` on macOS, \
+                 `sudo apt install espeak-ng` on Debian/Ubuntu) or set `espeak_program`"
             )
         })?;
         if !out.status.success() {
