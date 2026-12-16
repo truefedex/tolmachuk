@@ -172,9 +172,13 @@ pub struct SessionConfig {
 /// then speaks faster; skipping phrases is a last resort and off by default.
 /// Applies only to outputs that play in real time (devices, virtual mic).
 ///
-/// "Behind" counts translated speech not heard yet: audio already queued plus
-/// the estimated length of translated text still waiting to be spoken. Speech
-/// is sped up without changing its pitch; listeners follow lectures at 2-4x.
+/// "Behind" is how long after the speaker stopped a translation would be
+/// heard, for the worst of what is queued: time already spent (waiting for
+/// the pause, recognition, translation) plus translated audio queued before it
+/// plus the estimated length of translated text before it. Even with no
+/// backlog it includes the processing delay (1-3 s), so thresholds sit above
+/// that. Speech is sped up without changing its pitch, gradually (at most
+/// 0.5x between sentences); listeners follow lectures at 2-4x.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CatchUpConfig {
@@ -193,7 +197,7 @@ pub struct CatchUpConfig {
 
 impl Default for CatchUpConfig {
     fn default() -> Self {
-        Self { speedup_after_ms: 1000, full_speed_after_ms: 6000, max_speedup: 4.0, skip_after_ms: 0 }
+        Self { speedup_after_ms: 3000, full_speed_after_ms: 10_000, max_speedup: 4.0, skip_after_ms: 0 }
     }
 }
 
@@ -347,10 +351,10 @@ mod tests {
 
     #[test]
     fn catch_up_ramps_speed_then_skips() {
-        let c = CatchUpConfig::default(); // 1000 .. 6000 ms -> 1x .. 4x, never skip
+        let c = CatchUpConfig::default(); // 3000 .. 10000 ms -> 1x .. 4x, never skip
         assert_eq!(c.speed_factor(0), 1.0);
-        assert_eq!(c.speed_factor(1000), 1.0);
-        assert!((c.speed_factor(3500) - 2.5).abs() < 1e-3);
+        assert_eq!(c.speed_factor(3000), 1.0);
+        assert!((c.speed_factor(6500) - 2.5).abs() < 1e-3);
         assert!((c.speed_factor(60_000) - 4.0).abs() < 1e-6);
         assert!(!c.should_skip(u64::MAX));
         let skip = CatchUpConfig { skip_after_ms: 10_000, ..c };

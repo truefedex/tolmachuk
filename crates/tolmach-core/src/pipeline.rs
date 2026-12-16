@@ -106,9 +106,16 @@ struct Committed {
     origin: Instant,
 }
 
+/// A piece of translation for the TTS stage: one or more sentences. The
+/// translation of an utterance arrives sentence by sentence while the MT
+/// engine is still generating, so speech can start early.
 struct ToSpeak {
     text: String,
+    /// When the speaker stopped (end of the source utterance).
     origin: Instant,
+    /// First piece of its utterance: its first sound is the utterance's
+    /// end-to-end latency.
+    first: bool,
 }
 
 /// What the playback thread receives.
@@ -423,20 +430,56 @@ fn mt_stage(
     let mut session = mt.start_session(&params)?;
     for c in rx {
         let t0 = Instant::now();
+        // Sentences already handed to TTS; finished sentences of the partial
+        // translation go to TTS right away.
+        let mut sent = 0usize;
+        let mut stopped = false;
+        let mut speak = |sentences: &[String], sent: &mut usize| {
+            if sentences.is_empty() || stopped {
+                return;
+            }
+            let piece = ToSpeak { text: sentences.join(" "), origin: c.origin, first: *sent == 0 };
+            *sent += sentences.len();
+            stopped = tx.send(piece).is_err();
+        };
         let translated = session.translate(&c.text, &mut |partial| {
             ctx.emit(EventKind::Translation {
                 source: c.text.clone(),
                 text: partial.to_string(),
                 is_final: false,
             });
+            let sentences = crate::text::split_sentences(partial, 0);
+            let done = finished_sentences(partial, sentences.len());
+            if done > sent {
+                speak(&sentences[sent..done], &mut sent);
+            }
         })?;
         ctx.latency("mt", t0);
         ctx.emit(EventKind::Translation { source: c.text.clone(), text: translated.clone(), is_final: true });
-        if !translated.trim().is_empty() {
-            tx.send(ToSpeak { text: translated, origin: c.origin }).map_err(|_| anyhow!("tts stage stopped"))?;
+        let sentences = crate::text::split_sentences(&translated, 0);
+        if sentences.len() > sent {
+            speak(&sentences[sent..], &mut sent);
+        }
+        if stopped {
+            return Err(anyhow!("tts stage stopped"));
         }
     }
     Ok(())
+}
+
+/// How many of the `count` sentences of a partial translation are finished:
+/// all but the last, which is finished too when the text ends with sentence
+/// punctuation not right after a digit ("2." may become "2.5").
+fn finished_sentences(partial: &str, count: usize) -> usize {
+    let t = partial.trim_end();
+    let mut rev = t.chars().rev();
+    let ends = matches!(rev.next(), Some('.' | '!' | '?' | '…' | '。' | '！' | '？'));
+    let after_digit = rev.next().is_some_and(|c| c.is_ascii_digit());
+    if ends && !after_digit {
+        count
+    } else {
+        count.saturating_sub(1)
+    }
 }
 
 /// Seconds of speech per character at 1x, learned from what the TTS engine
@@ -480,14 +523,11 @@ fn tts_stage(
     let mut stretch = TimeStretch::new(tts.sample_rate());
     stretch.set_speed(speed);
     let mut rate = SpeechRate::new();
-    // Phrases waiting to be spoken: kept here (not in the channel) so their
+    // Pieces waiting to be spoken: kept here (not in the channel) so their
     // length counts towards how far behind we are.
     let mut pending: std::collections::VecDeque<ToSpeak> = std::collections::VecDeque::new();
     let chars = |t: &str| t.chars().filter(|c| !c.is_whitespace()).count();
-    // How late speech queued after `chars_ahead` more characters would be heard.
-    let behind_ms = |rate: &SpeechRate, chars_ahead: usize| {
-        clock.backlog().as_millis() as u64 + (rate.estimate_ms(chars_ahead) as f32 / speed) as u64
-    };
+    let est_ms = |rate: &SpeechRate, text: &str| (rate.estimate_ms(chars(text)) as f32 / speed) as u64;
     loop {
         if pending.is_empty() {
             match rx.recv() {
@@ -499,32 +539,49 @@ fn tts_stage(
         let item = pending.pop_front().expect("not empty");
 
         if clock.realtime {
-            let backlog_ms = behind_ms(&rate, 0);
-            if catch_up.should_skip(backlog_ms) {
-                tracing::debug!(session = %ctx.name, backlog_ms, text = %item.text, "behind, skipping phrase");
-                ctx.emit(EventKind::Skipped { text: item.text, backlog_ms });
+            // how late after the speaker stopped this piece would start
+            let late_ms = (item.origin.elapsed() + clock.backlog()).as_millis() as u64;
+            if catch_up.should_skip(late_ms) {
+                tracing::debug!(session = %ctx.name, late_ms, text = %item.text, "behind, skipping");
+                ctx.emit(EventKind::Skipped { text: item.text, backlog_ms: late_ms });
                 continue;
             }
         }
         ctx.emit(EventKind::Speaking { text: item.text.clone() });
-        // Re-decide the speed before every sentence from how late the end of
-        // what is queued would be heard: a long translation, or new phrases
-        // arriving meanwhile, speed up the rest of it. A short phrase said on
-        // its own is not sped up.
         let sentences = crate::text::split_sentences(&item.text, 0);
         let t0 = Instant::now();
-        let mut first = true;
+        let mut first = item.first;
         let mut buf = Vec::new();
         for (k, sentence) in sentences.iter().enumerate() {
             if clock.realtime {
+                // Re-decide the speed before every sentence from the worst
+                // lag among what is queued: for each sentence or piece, how
+                // long after its speaker stopped it would be heard (time
+                // already passed + audio queued before it + estimated length
+                // of text before it). So a piece that is late already, a
+                // long translation, or new phrases arriving meanwhile, all
+                // speed up what is said now.
                 pending.extend(rx.try_iter());
-                let waiting: usize = sentences[k + 1..].iter().map(|s| chars(s)).sum::<usize>()
-                    + pending.iter().map(|p| chars(&p.text)).sum::<usize>();
-                let behind = behind_ms(&rate, waiting);
-                let factor = catch_up.speed_factor(behind);
-                if (speed * factor - stretch.speed()).abs() > 0.02 {
-                    tracing::debug!(session = %ctx.name, behind_ms = behind, factor, "catch-up speed");
-                    stretch.set_speed(speed * factor);
+                let mut ahead = clock.backlog().as_millis() as u64;
+                let mut behind = 0u64;
+                let mut lag = |origin: Instant, text: &str, ahead: &mut u64| {
+                    behind = behind.max(origin.elapsed().as_millis() as u64 + *ahead);
+                    *ahead += est_ms(&rate, text);
+                };
+                for s in &sentences[k..] {
+                    lag(item.origin, s, &mut ahead);
+                }
+                for p in &pending {
+                    lag(p.origin, &p.text, &mut ahead);
+                }
+                let target = speed * catch_up.speed_factor(behind);
+                // Change the speed gradually while speech is playing; jump
+                // straight to it after silence.
+                let current = stretch.speed();
+                let next = next_speed(current, target, clock.backlog() >= Duration::from_millis(300));
+                if (next - current).abs() > 0.02 {
+                    tracing::debug!(session = %ctx.name, behind_ms = behind, speed = next, "catch-up speed");
+                    stretch.set_speed(next);
                 }
             }
             let mut samples = 0usize;
@@ -555,6 +612,19 @@ fn tts_stage(
         }
     }
     Ok(())
+}
+
+/// Largest speed change between two sentences while speech is playing.
+const MAX_SPEED_STEP: f32 = 0.5;
+
+/// Speed for the next sentence: towards `target` by at most
+/// `MAX_SPEED_STEP` while speech is playing, straight to it after silence.
+fn next_speed(current: f32, target: f32, playing: bool) -> f32 {
+    if playing {
+        target.clamp(current - MAX_SPEED_STEP, current + MAX_SPEED_STEP)
+    } else {
+        target
+    }
 }
 
 fn s2s_stage(
@@ -697,6 +767,50 @@ mod tests {
         h.stop();
         h.join().unwrap();
         assert!(t0.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn finished_sentences_of_a_partial() {
+        let n = |t: &str| finished_sentences(t, crate::text::split_sentences(t, 0).len());
+        assert_eq!(n("Hello there"), 0);
+        assert_eq!(n("Hello there."), 1);
+        assert_eq!(n("Hello there. How"), 1);
+        assert_eq!(n("Hello there. How are you?"), 2);
+        assert_eq!(n("It grew by 2."), 0); // may go on as "2.5"
+    }
+
+    #[test]
+    fn speed_changes_gradually_while_playing() {
+        assert_eq!(next_speed(1.0, 4.0, true), 1.5);
+        assert_eq!(next_speed(4.0, 1.0, true), 3.5);
+        assert_eq!(next_speed(1.2, 1.4, true), 1.4);
+        assert_eq!(next_speed(1.0, 4.0, false), 4.0);
+    }
+
+    /// A translation of several sentences goes to TTS sentence by sentence,
+    /// while MT still runs; end-to-end is measured once per utterance.
+    #[test]
+    fn translation_is_spoken_sentence_by_sentence() {
+        let toml = "[engines.asr]\nrole='asr'\nkind='stub'\nscript=['One two three. Four five six. Seven eight.']\n\
+             [engines.mt]\nrole='mt'\nkind='stub'\n\
+             [engines.tts]\nrole='tts'\nkind='stub'\nsample_rate=16000\n\
+             [[sessions]]\nname='c'\ninput={kind='null'}\noutput={kind='null'}\nasr='asr'\nmt='mt'\ntts='tts'\n";
+        let cfg = Config::from_toml_str(toml).unwrap();
+        let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
+        let spec = SessionSpec::from_config(&cfg.sessions[0], &engines).unwrap();
+        let input = MemoryInput::new(16_000, speech_like_signal(16_000, 1), false, "synthetic");
+        let (tx, rx) = crossbeam_channel::unbounded();
+        spawn_session(spec, Box::new(input), Box::new(MemoryOutput::new(16_000)), tx).unwrap().join().unwrap();
+        let ev: Vec<Event> = rx.try_iter().collect();
+        let spoken: Vec<&str> = ev
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Speaking { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(spoken, ["[en] One two three.", "Four five six.", "Seven eight."]);
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Latency { stage, .. } if stage == "end_to_end")), 1);
     }
 
     /// Twelve long phrases arrive at once. Runs the session into a

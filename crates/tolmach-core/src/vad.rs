@@ -6,8 +6,10 @@
 //! [`VadSegmenter`] interface.
 //!
 //! Segmentation matters for latency: the cascade translates per utterance, so
-//! `hangover_ms` (how long a pause ends a phrase) and `max_utterance_ms` (forced
-//! split of long monologues) directly trade latency against translation quality.
+//! `hangover_ms` (how long a pause ends a phrase), `split_after_ms` /
+//! `split_pause_ms` (a shorter pause, such as a breath, ends a long phrase) and
+//! `max_utterance_ms` (forced split of long monologues) directly trade latency
+//! against translation quality.
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -25,6 +27,11 @@ pub struct VadConfig {
     pub min_speech_ms: u32,
     /// Silence that ends an utterance.
     pub hangover_ms: u32,
+    /// Once an utterance is this long, a pause of `split_pause_ms` already
+    /// ends it, so a speaker who barely pauses is still translated in
+    /// pieces of a few seconds (0 = off).
+    pub split_after_ms: u32,
+    pub split_pause_ms: u32,
     /// Audio kept from before the detected onset so first phonemes aren't cut.
     pub pre_roll_ms: u32,
     /// Force-split utterances longer than this.
@@ -39,8 +46,10 @@ impl Default for VadConfig {
             min_level_dbfs: -45.0,
             min_speech_ms: 100,
             hangover_ms: 450,
+            split_after_ms: 4_000,
+            split_pause_ms: 200,
             pre_roll_ms: 200,
-            max_utterance_ms: 12_000,
+            max_utterance_ms: 8_000,
         }
     }
 }
@@ -160,7 +169,9 @@ impl VadSegmenter {
                 } else {
                     *silence_ms += fm;
                 }
-                if *silence_ms >= self.cfg.hangover_ms {
+                let long = self.cfg.split_after_ms > 0 && *utterance_ms >= self.cfg.split_after_ms;
+                let pause_ms = if long { self.cfg.split_pause_ms.min(self.cfg.hangover_ms) } else { self.cfg.hangover_ms };
+                if *silence_ms >= pause_ms.max(fm) {
                     out.push(VadEvent::SpeechEnd { forced: false });
                     self.state = State::Silence { voiced_ms: 0 };
                 } else if *utterance_ms >= self.cfg.max_utterance_ms {
@@ -253,6 +264,28 @@ mod tests {
         assert_eq!(s.first().map(String::as_str), Some("start"));
         assert!(s.iter().filter(|x| *x == "end!").count() >= 2, "{s:?}");
         assert_eq!(s.last().map(String::as_str), Some("end"));
+    }
+
+    /// A long phrase ends at a breath-length pause; a short one does not.
+    #[test]
+    fn long_phrase_ends_at_short_pause() {
+        let cfg = VadConfig { split_after_ms: 1500, split_pause_ms: 200, max_utterance_ms: 60_000, ..Default::default() };
+        let mut short = noise(300, 0.002);
+        short.extend(tone(800, 0.3));
+        short.extend(noise(250, 0.002)); // breath before 1.5 s: phrase goes on
+        short.extend(tone(300, 0.3));
+        short.extend(noise(700, 0.002));
+        assert_eq!(summarize(&run(cfg.clone(), &short)), vec!["start", "end"]);
+
+        let mut long = noise(300, 0.002);
+        long.extend(tone(1800, 0.3));
+        long.extend(noise(250, 0.002)); // breath after 1.5 s: split here
+        long.extend(tone(600, 0.3));
+        long.extend(noise(700, 0.002));
+        assert_eq!(summarize(&run(cfg.clone(), &long)), vec!["start", "end", "start", "end"]);
+        // off: one phrase
+        let off = VadConfig { split_after_ms: 0, ..cfg };
+        assert_eq!(summarize(&run(off, &long)), vec!["start", "end"]);
     }
 
     #[test]

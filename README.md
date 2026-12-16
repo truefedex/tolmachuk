@@ -181,15 +181,21 @@ llama context, its own recognizer state).
 * **Cascade and direct S2S side by side.** A session uses either
   `asr + mt + tts` or one `s2s` engine. Any stage can be local or cloud.
 * **Streaming from the start.** ASR emits partial transcripts, MT streams
-  tokens, TTS writes audio as it is synthesized. Partial results already go to
-  the event stream (subtitles); latency is measured per stage
+  tokens, TTS writes audio as it is synthesized; each finished sentence of a
+  translation goes to TTS while the rest is still being translated. A long
+  phrase ends at a breath-length pause (`split_after_ms`, `split_pause_ms`),
+  so a speaker who barely pauses is translated in pieces of a few seconds.
+  Partial results already go to the event stream (subtitles); latency is
+  measured per stage
   (`asr_finalize`, `mt`, `tts_first_audio`, `processing`, `playback_wait`,
   `end_to_end`). `end_to_end` is the time until the translation is *heard*:
   on live outputs a phrase may wait behind earlier translated speech
   (`playback_wait`).
 * **Keeping up.** A translation can take longer to say than the original
   (Russian is about 1.4x English), so during a monologue the queue of
-  translated speech grows. Each session then speaks faster, up to 4x, by
+  translated speech grows. Each session tracks how long after the speaker
+  stopped each queued piece would be heard (time already spent + audio and
+  text before it) and then speaks faster, gradually, up to 4x, by
   time-stretching the TTS output without changing pitch (`stretch.rs`,
   WSOLA). The session `speed` works the same way; TTS engines always speak
   at their natural pace (their own speed controls stop helping near 2x).

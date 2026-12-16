@@ -517,6 +517,13 @@ fn session_editor(
             ui.label("Pre-roll");
             ui.add(egui::DragValue::new(&mut v.pre_roll_ms).range(0..=1000).suffix(" ms"));
             ui.end_row();
+            ui.label("Shorter pause ends a phrase after");
+            ui.add(egui::DragValue::new(&mut v.split_after_ms).range(0..=60_000).speed(100).suffix(" ms"))
+                .on_hover_text("Long phrases end at a breath-length pause, so a speaker who barely pauses is translated in pieces (0 = off)");
+            ui.end_row();
+            ui.label("Shorter pause");
+            ui.add(egui::DragValue::new(&mut v.split_pause_ms).range(60..=1000).suffix(" ms"));
+            ui.end_row();
             ui.label("Split phrases longer than");
             ui.add(egui::DragValue::new(&mut v.max_utterance_ms).range(1000..=60_000).suffix(" ms"));
             ui.end_row();
@@ -526,10 +533,11 @@ fn session_editor(
     ui.collapsing("Keeping up", |ui| {
         ui.label(
             RichText::new(
-                "A translation can take longer to say than the original. When the translated speech \
-                 falls behind, it is spoken faster (same pitch), up to the fastest speed. Optionally, \
-                 far behind, phrases are only shown as subtitles. Only for outputs that play live \
-                 (devices, virtual microphone).",
+                "\"Behind\" is how long after the speaker stopped the translation is heard: \
+                 recognition and translation take 1-3 s, and a translation can take longer to say \
+                 than the original. When it falls behind, it is spoken faster (same pitch, changing \
+                 gradually), up to the fastest speed. Optionally, far behind, phrases are only shown \
+                 as subtitles. Only for outputs that play live (devices, virtual microphone).",
             )
             .small(),
         );

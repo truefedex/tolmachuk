@@ -102,17 +102,23 @@ asr = "asr"
 mt = "mt_ru_en"
 tts = "tts_en"
 
+# A pause of hangover_ms ends a phrase; once a phrase is split_after_ms long,
+# a breath-length pause (split_pause_ms) already does, so a speaker who barely
+# pauses is still translated in pieces. Phrases are cut at max_utterance_ms.
 [sessions.vad]
 hangover_ms = 450
-max_utterance_ms = 12000
+split_after_ms = 4000
+split_pause_ms = 200
+max_utterance_ms = 8000
 
-# When the translated speech falls behind (it can be longer than the original),
-# speak faster without changing pitch: from speedup_after_ms of waiting speech,
-# reaching max_speedup (at most 4.0) at full_speed_after_ms. Above
+# When the translation is heard late (it can be longer than the original, and
+# recognition + translation take time), speak faster without changing pitch:
+# from speedup_after_ms after the speaker stopped, reaching max_speedup (at
+# most 4.0) at full_speed_after_ms; the speed changes gradually. Above
 # skip_after_ms phrases are only shown as subtitles (0 = never skip).
 [sessions.catch_up]
-speedup_after_ms = 1000
-full_speed_after_ms = 6000
+speedup_after_ms = 3000
+full_speed_after_ms = 10000
 max_speedup = 4.0
 skip_after_ms = 0
 
@@ -126,16 +132,22 @@ asr = "asr"
 mt = "mt_en_ru"
 tts = "tts_ru"
 
+# A pause of hangover_ms ends a phrase; once a phrase is split_after_ms long,
+# a breath-length pause (split_pause_ms) already does, so a speaker who barely
+# pauses is still translated in pieces. Phrases are cut at max_utterance_ms.
 [sessions.vad]
 hangover_ms = 450
-max_utterance_ms = 12000
+split_after_ms = 4000
+split_pause_ms = 200
+max_utterance_ms = 8000
 
-# When the translated speech falls behind (it can be longer than the original),
-# speak faster without changing pitch: from speedup_after_ms of waiting speech,
-# reaching max_speedup (at most 4.0) at full_speed_after_ms. Above
+# When the translation is heard late (it can be longer than the original, and
+# recognition + translation take time), speak faster without changing pitch:
+# from speedup_after_ms after the speaker stopped, reaching max_speedup (at
+# most 4.0) at full_speed_after_ms; the speed changes gradually. Above
 # skip_after_ms phrases are only shown as subtitles (0 = never skip).
 [sessions.catch_up]
-speedup_after_ms = 1000
-full_speed_after_ms = 6000
+speedup_after_ms = 3000
+full_speed_after_ms = 10000
 max_speedup = 4.0
 skip_after_ms = 0
