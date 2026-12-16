@@ -21,8 +21,6 @@ pub struct StreamParams {
     pub target_lang: Lang,
     /// TTS voice id / speaker embedding path. Engine-specific.
     pub voice: Option<String>,
-    /// TTS speaking rate multiplier.
-    pub speed: f32,
 }
 
 impl StreamParams {
@@ -32,7 +30,6 @@ impl StreamParams {
             source_lang: source.into(),
             target_lang: target.into(),
             voice: None,
-            speed: 1.0,
         }
     }
 }
@@ -100,12 +97,6 @@ pub trait TtsSession: Send {
         text: &str,
         sink: &mut dyn FnMut(&[f32]) -> crate::Result<()>,
     ) -> crate::Result<()>;
-
-    /// Speak faster (or slower) from the next `synthesize` on: `factor`
-    /// multiplies the session's configured speed, 1.0 restores it. Used to
-    /// catch up when playback falls behind; engines that cannot change their
-    /// rate ignore it.
-    fn set_speed_factor(&mut self, _factor: f32) {}
 }
 
 // ------------------------------------------------ direct speech-to-speech ----

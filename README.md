@@ -189,8 +189,12 @@ llama context, its own recognizer state).
   (`playback_wait`).
 * **Keeping up.** A translation can take longer to say than the original
   (Russian is about 1.4x English), so during a monologue the queue of
-  translated speech grows. Each session speaks faster when it falls behind
-  and, far behind, shows phrases only as subtitles (`[sessions.catch_up]`).
+  translated speech grows. Each session then speaks faster, up to 4x, by
+  time-stretching the TTS output without changing pitch (`stretch.rs`,
+  WSOLA). The session `speed` works the same way; TTS engines always speak
+  at their natural pace (their own speed controls stop helping near 2x).
+  Skipping phrases far behind (subtitles only) is optional
+  (`[sessions.catch_up]`).
 * **Virtual devices are native PipeWire streams** (`media.class =
   Audio/Source` / `Audio/Sink`), not PulseAudio null-sink modules: they appear
   when the daemon starts and disappear when it stops, need no root and no

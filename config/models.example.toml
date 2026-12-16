@@ -108,13 +108,15 @@ tts = "tts_en"
 hangover_ms = 450
 max_utterance_ms = 12000
 
-# When the translated speech falls behind (it can be longer than the original):
-# speak faster from speedup_after_ms of waiting speech, up to max_speedup, and
-# above skip_after_ms only show phrases as subtitles (0 = never skip).
+# When the translated speech falls behind (it can be longer than the original),
+# speak faster without changing pitch: from speedup_after_ms of waiting speech,
+# reaching max_speedup (at most 4.0) at full_speed_after_ms. Above
+# skip_after_ms phrases are only shown as subtitles (0 = never skip).
 [sessions.catch_up]
-speedup_after_ms = 1500
-max_speedup = 1.3
-skip_after_ms = 8000
+speedup_after_ms = 1000
+full_speed_after_ms = 6000
+max_speedup = 4.0
+skip_after_ms = 0
 
 [[sessions]]
 name = "them-to-me"
@@ -130,10 +132,12 @@ tts = "tts_ru"
 hangover_ms = 450
 max_utterance_ms = 12000
 
-# When the translated speech falls behind (it can be longer than the original):
-# speak faster from speedup_after_ms of waiting speech, up to max_speedup, and
-# above skip_after_ms only show phrases as subtitles (0 = never skip).
+# When the translated speech falls behind (it can be longer than the original),
+# speak faster without changing pitch: from speedup_after_ms of waiting speech,
+# reaching max_speedup (at most 4.0) at full_speed_after_ms. Above
+# skip_after_ms phrases are only shown as subtitles (0 = never skip).
 [sessions.catch_up]
-speedup_after_ms = 1500
-max_speedup = 1.3
-skip_after_ms = 8000
+speedup_after_ms = 1000
+full_speed_after_ms = 6000
+max_speedup = 4.0
+skip_after_ms = 0

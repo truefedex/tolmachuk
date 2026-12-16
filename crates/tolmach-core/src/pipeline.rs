@@ -21,6 +21,7 @@ use crate::config::{CatchUpConfig, SessionConfig};
 use crate::engine::*;
 use crate::event::{Event, EventKind, EventSender};
 use crate::registry::EngineSet;
+use crate::stretch::TimeStretch;
 use crate::vad::{VadConfig, VadEvent, VadSegmenter};
 use anyhow::anyhow;
 use crossbeam_channel::{bounded, Receiver, Sender};
@@ -71,6 +72,8 @@ impl Processor {
 
 pub struct SessionSpec {
     pub params: StreamParams,
+    /// Speaking rate of the translated speech (1.0 = as the TTS engine says it).
+    pub speed: f32,
     pub vad: VadConfig,
     pub catch_up: CatchUpConfig,
     pub processor: Processor,
@@ -80,9 +83,9 @@ impl SessionSpec {
     pub fn from_config(cfg: &SessionConfig, engines: &EngineSet) -> crate::Result<Self> {
         let mut params = StreamParams::new(cfg.name.clone(), cfg.source_lang.clone(), cfg.target_lang.clone());
         params.voice = cfg.voice.clone();
-        params.speed = cfg.speed;
         Ok(Self {
             params,
+            speed: cfg.speed,
             vad: cfg.vad.clone(),
             catch_up: cfg.catch_up.clone(),
             processor: Processor::from_session(cfg, engines)?,
@@ -320,9 +323,9 @@ pub fn spawn_session(
             let p = spec.params.clone();
             threads.push(ctx.spawn("mt", move |ctx| mt_stage(ctx, mt, p, mt_rx, tts_tx))?);
             let p = spec.params.clone();
-            let (catch_up, clock) = (spec.catch_up.clone(), clock.clone());
+            let (speed, catch_up, clock) = (spec.speed, spec.catch_up.clone(), clock.clone());
             threads.push(ctx.spawn("tts", move |ctx| {
-                tts_stage(ctx, tts, p, out_rate, &catch_up, &clock, tts_rx, play_tx)
+                tts_stage(ctx, tts, p, out_rate, speed, &catch_up, &clock, tts_rx, play_tx)
             })?);
         }
         Processor::Direct(s2s) => {
@@ -436,12 +439,35 @@ fn mt_stage(
     Ok(())
 }
 
+/// Seconds of speech per character at 1x, learned from what the TTS engine
+/// actually produces; starts from a typical value for European languages.
+struct SpeechRate {
+    secs_per_char: f32,
+}
+
+impl SpeechRate {
+    fn new() -> Self {
+        Self { secs_per_char: 0.065 }
+    }
+    fn estimate_ms(&self, chars: usize) -> u64 {
+        (chars as f32 * self.secs_per_char * 1000.0) as u64
+    }
+    /// The engine produced `secs` of audio (before any speed-up) for `chars`.
+    fn learn(&mut self, chars: usize, secs: f32) {
+        if chars >= 8 && secs > 0.0 {
+            let observed = secs / chars as f32;
+            self.secs_per_char = 0.7 * self.secs_per_char + 0.3 * observed.clamp(0.02, 0.3);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn tts_stage(
     ctx: &Ctx,
     tts: Arc<dyn TtsEngine>,
     params: StreamParams,
     out_rate: u32,
+    speed: f32,
     catch_up: &CatchUpConfig,
     clock: &PlayClock,
     rx: Receiver<ToSpeak>,
@@ -449,35 +475,84 @@ fn tts_stage(
 ) -> crate::Result<()> {
     let mut session = tts.start_session(&params)?;
     let mut rs = LinearResampler::new(tts.sample_rate(), out_rate);
-    let mut factor = 1.0f32;
-    for item in rx {
-        // Decide before synthesizing: audio already queued cannot be taken back.
-        let backlog_ms = clock.backlog().as_millis() as u64;
-        if catch_up.should_skip(backlog_ms) {
-            tracing::debug!(session = %ctx.name, backlog_ms, text = %item.text, "behind, skipping phrase");
-            ctx.emit(EventKind::Skipped { text: item.text, backlog_ms });
-            continue;
+    // All speed changes (the session's `speed`, catching up) are made here,
+    // by time-stretching what the engine says at its natural pace.
+    let mut stretch = TimeStretch::new(tts.sample_rate());
+    stretch.set_speed(speed);
+    let mut rate = SpeechRate::new();
+    // Phrases waiting to be spoken: kept here (not in the channel) so their
+    // length counts towards how far behind we are.
+    let mut pending: std::collections::VecDeque<ToSpeak> = std::collections::VecDeque::new();
+    let chars = |t: &str| t.chars().filter(|c| !c.is_whitespace()).count();
+    // How late speech queued after `chars_ahead` more characters would be heard.
+    let behind_ms = |rate: &SpeechRate, chars_ahead: usize| {
+        clock.backlog().as_millis() as u64 + (rate.estimate_ms(chars_ahead) as f32 / speed) as u64
+    };
+    loop {
+        if pending.is_empty() {
+            match rx.recv() {
+                Ok(item) => pending.push_back(item),
+                Err(_) => break,
+            }
         }
-        let f = catch_up.speed_factor(backlog_ms);
-        if (f - factor).abs() > 0.01 {
-            factor = f;
-            tracing::debug!(session = %ctx.name, backlog_ms, factor, "catch-up speed");
-            session.set_speed_factor(factor);
+        pending.extend(rx.try_iter());
+        let item = pending.pop_front().expect("not empty");
+
+        if clock.realtime {
+            let backlog_ms = behind_ms(&rate, 0);
+            if catch_up.should_skip(backlog_ms) {
+                tracing::debug!(session = %ctx.name, backlog_ms, text = %item.text, "behind, skipping phrase");
+                ctx.emit(EventKind::Skipped { text: item.text, backlog_ms });
+                continue;
+            }
         }
         ctx.emit(EventKind::Speaking { text: item.text.clone() });
+        // Re-decide the speed before every sentence from how late the end of
+        // what is queued would be heard: a long translation, or new phrases
+        // arriving meanwhile, speed up the rest of it. A short phrase said on
+        // its own is not sped up.
+        let sentences = crate::text::split_sentences(&item.text, 0);
         let t0 = Instant::now();
         let mut first = true;
-        session.synthesize(&item.text, &mut |block| {
-            if first {
-                first = false;
-                ctx.latency("tts_first_audio", t0);
-                ctx.latency("processing", item.origin);
-                tx.send(Play::Start { origin: item.origin }).map_err(|_| anyhow!("playback stopped"))?;
+        let mut buf = Vec::new();
+        for (k, sentence) in sentences.iter().enumerate() {
+            if clock.realtime {
+                pending.extend(rx.try_iter());
+                let waiting: usize = sentences[k + 1..].iter().map(|s| chars(s)).sum::<usize>()
+                    + pending.iter().map(|p| chars(&p.text)).sum::<usize>();
+                let behind = behind_ms(&rate, waiting);
+                let factor = catch_up.speed_factor(behind);
+                if (speed * factor - stretch.speed()).abs() > 0.02 {
+                    tracing::debug!(session = %ctx.name, behind_ms = behind, factor, "catch-up speed");
+                    stretch.set_speed(speed * factor);
+                }
             }
-            let mut out = Vec::with_capacity(block.len() * out_rate as usize / rs.from_rate() as usize + 2);
-            rs.process(block, &mut out);
-            tx.send(Play::Audio(out)).map_err(|_| anyhow!("playback stopped"))
-        })?;
+            let mut samples = 0usize;
+            let mut send = |audio: &[f32], first: &mut bool| -> crate::Result<()> {
+                if *first {
+                    *first = false;
+                    ctx.latency("tts_first_audio", t0);
+                    ctx.latency("processing", item.origin);
+                    tx.send(Play::Start { origin: item.origin }).map_err(|_| anyhow!("playback stopped"))?;
+                }
+                if audio.is_empty() {
+                    return Ok(());
+                }
+                let mut out = Vec::with_capacity(audio.len() * out_rate as usize / rs.from_rate() as usize + 2);
+                rs.process(audio, &mut out);
+                tx.send(Play::Audio(out)).map_err(|_| anyhow!("playback stopped"))
+            };
+            session.synthesize(sentence, &mut |block| {
+                samples += block.len();
+                buf.clear();
+                stretch.process(block, &mut buf);
+                send(&buf, &mut first)
+            })?;
+            buf.clear();
+            stretch.flush(&mut buf);
+            send(&buf, &mut first)?;
+            rate.learn(chars(sentence), samples as f32 / tts.sample_rate() as f32);
+        }
     }
     Ok(())
 }
@@ -624,35 +699,42 @@ mod tests {
         assert!(t0.elapsed() < Duration::from_secs(2));
     }
 
-    /// Twelve long phrases arrive at once into an output that plays in real
-    /// time: after `skip_after_ms` of queued speech the rest are skipped, so
-    /// the listener is never more than that (plus one phrase) behind.
-    #[test]
-    fn falls_behind_then_skips() {
+    /// Twelve long phrases arrive at once. Runs the session into a
+    /// file-like or a real-time output and returns (events, seconds of audio).
+    fn twelve_phrases(speed: f32, catch_up: &str, realtime: bool) -> (Vec<Event>, f32) {
         let phrase = "This phrase is long enough to take about three seconds to say aloud.";
         let toml = format!(
             "[engines.asr]\nrole='asr'\nkind='stub'\nscript=['{phrase}']\n\
              [engines.mt]\nrole='mt'\nkind='stub'\n\
              [engines.tts]\nrole='tts'\nkind='stub'\nsample_rate=16000\n\
-             [[sessions]]\nname='c'\ninput={{kind='null'}}\noutput={{kind='null'}}\nasr='asr'\nmt='mt'\ntts='tts'\n\
-             [sessions.catch_up]\nspeedup_after_ms=1000\nmax_speedup=1.5\nskip_after_ms=5000\n"
+             [[sessions]]\nname='c'\ninput={{kind='null'}}\noutput={{kind='null'}}\nasr='asr'\nmt='mt'\ntts='tts'\nspeed={speed}\n\
+             [sessions.catch_up]\n{catch_up}\n"
         );
         let cfg = Config::from_toml_str(&toml).unwrap();
         cfg.validate().unwrap();
         let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
         let spec = SessionSpec::from_config(&cfg.sessions[0], &engines).unwrap();
         let input = MemoryInput::new(16_000, speech_like_signal(16_000, 12), false, "synthetic");
-        let output = MemoryOutput::realtime(16_000);
+        let output = if realtime { MemoryOutput::realtime(16_000) } else { MemoryOutput::new(16_000) };
         let (tx, rx) = crossbeam_channel::unbounded();
         spawn_session(spec, Box::new(input), Box::new(output.clone()), tx).unwrap().join().unwrap();
-        let ev: Vec<Event> = rx.try_iter().collect();
-
-        let spoken = ev.iter().filter(|e| matches!(e.kind, EventKind::Speaking { .. })).count();
-        let skipped = ev.iter().filter(|e| matches!(e.kind, EventKind::Skipped { .. })).count();
-        assert_eq!(spoken + skipped, 12);
-        assert!(skipped >= 8, "spoken {spoken}, skipped {skipped}");
         let secs = output.buffer.lock().len() as f32 / 16_000.0;
-        assert!(secs < 5.0 + 4.0, "{secs:.1} s queued");
+        (rx.try_iter().collect(), secs)
+    }
+
+    fn count(ev: &[Event], f: impl Fn(&EventKind) -> bool) -> usize {
+        ev.iter().filter(|e| f(&e.kind)).count()
+    }
+
+    /// By default nothing is skipped: the backlog is spoken faster instead.
+    #[test]
+    fn falls_behind_then_speaks_faster() {
+        let (_, normal) = twelve_phrases(1.0, "", false);
+        let (ev, fast) = twelve_phrases(1.0, "", true);
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Speaking { .. })), 12);
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Skipped { .. })), 0);
+        // up to 3x by default: most of the queue is spoken much faster
+        assert!(fast < normal * 0.55, "{fast:.1} s vs {normal:.1} s at 1x");
         // Later phrases waited behind earlier ones, and end_to_end includes that.
         let waits: Vec<u64> = ev
             .iter()
@@ -661,7 +743,28 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(waits.len(), spoken);
+        assert_eq!(waits.len(), 12);
         assert!(*waits.last().unwrap() > 1000, "{waits:?}");
+    }
+
+    /// The session's `speed` applies to every output, by time-stretching.
+    #[test]
+    fn session_speed_stretches_speech() {
+        let (_, normal) = twelve_phrases(1.0, "", false);
+        let (_, fast) = twelve_phrases(2.0, "", false);
+        assert!((fast / normal - 0.5).abs() < 0.03, "{fast:.2} s vs {normal:.2} s");
+    }
+
+    /// With `skip_after_ms`, the listener is never more than that (plus one
+    /// phrase) behind.
+    #[test]
+    fn skips_when_configured() {
+        let (ev, secs) =
+            twelve_phrases(1.0, "speedup_after_ms=1000\nfull_speed_after_ms=3000\nmax_speedup=1.5\nskip_after_ms=5000", true);
+        let spoken = count(&ev, |k| matches!(k, EventKind::Speaking { .. }));
+        let skipped = count(&ev, |k| matches!(k, EventKind::Skipped { .. }));
+        assert_eq!(spoken + skipped, 12);
+        assert!(skipped >= 6, "spoken {spoken}, skipped {skipped}");
+        assert!(secs < 5.0 + 4.0, "{secs:.1} s queued");
     }
 }

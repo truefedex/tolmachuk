@@ -140,7 +140,6 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
 
     let params = StreamParams {
         voice: session.voice.clone(),
-        speed: session.speed,
         ..StreamParams::new(session.name.clone(), session.source_lang.clone(), session.target_lang.clone())
     };
     let hangover_ms = session.vad.hangover_ms as f64;

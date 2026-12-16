@@ -494,7 +494,7 @@ fn session_editor(
         }
         ui.end_row();
         ui.label("Speech speed");
-        ui.add(egui::Slider::new(&mut s.speed, 0.5..=2.0));
+        ui.add(egui::Slider::new(&mut s.speed, 0.5..=2.0)).on_hover_text("Pitch stays the same");
         ui.end_row();
     });
 
@@ -527,8 +527,9 @@ fn session_editor(
         ui.label(
             RichText::new(
                 "A translation can take longer to say than the original. When the translated speech \
-                 falls behind, the next phrases are spoken faster, and far behind they are only shown \
-                 as subtitles. Only for outputs that play live (devices, virtual microphone).",
+                 falls behind, it is spoken faster (same pitch), up to the fastest speed. Optionally, \
+                 far behind, phrases are only shown as subtitles. Only for outputs that play live \
+                 (devices, virtual microphone).",
             )
             .small(),
         );
@@ -537,8 +538,11 @@ fn session_editor(
             ui.label("Speed up when behind by");
             ui.add(egui::DragValue::new(&mut c.speedup_after_ms).range(0..=30_000).speed(100).suffix(" ms"));
             ui.end_row();
+            ui.label("Fastest speed when behind by");
+            ui.add(egui::DragValue::new(&mut c.full_speed_after_ms).range(100..=60_000).speed(100).suffix(" ms"));
+            ui.end_row();
             ui.label("Fastest speed");
-            ui.add(egui::DragValue::new(&mut c.max_speedup).range(1.0..=2.0).speed(0.01).suffix("x"));
+            ui.add(egui::DragValue::new(&mut c.max_speedup).range(1.0..=4.0).speed(0.05).suffix("x"));
             ui.end_row();
             ui.label("Skip phrases when behind by");
             ui.add(egui::DragValue::new(&mut c.skip_after_ms).range(0..=60_000).speed(100).suffix(" ms"))

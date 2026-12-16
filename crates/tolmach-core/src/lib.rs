@@ -24,6 +24,7 @@ pub mod event;
 pub mod lang;
 pub mod pipeline;
 pub mod registry;
+pub mod stretch;
 pub mod stub;
 pub mod testing;
 pub mod text;

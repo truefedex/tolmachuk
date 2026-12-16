@@ -160,6 +160,7 @@ pub struct SessionConfig {
     /// ...or one direct speech-to-speech engine instead of the three above.
     pub s2s: Option<String>,
     pub voice: Option<String>,
+    /// Speaking rate of the translated speech, 0.5..=4.0 (pitch unchanged).
     pub speed: f32,
     pub vad: VadConfig,
     pub catch_up: CatchUpConfig,
@@ -167,43 +168,46 @@ pub struct SessionConfig {
 
 /// What a session does when the translated speech falls behind: a
 /// translation can take longer to say than the original (Russian runs about
-/// 1.4x English), so during a monologue the not-yet-heard audio keeps growing.
+/// 1.4x English), so during a monologue it lags more and more. The session
+/// then speaks faster; skipping phrases is a last resort and off by default.
 /// Applies only to outputs that play in real time (devices, virtual mic).
+///
+/// "Behind" counts translated speech not heard yet: audio already queued plus
+/// the estimated length of translated text still waiting to be spoken. Speech
+/// is sped up without changing its pitch; listeners follow lectures at 2-4x.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CatchUpConfig {
-    /// Translated speech still waiting to be heard (ms) above which the next
-    /// phrases are spoken faster.
+    /// Speak faster when this far behind (ms).
     pub speedup_after_ms: u32,
-    /// Fastest rate, multiplied with the session `speed` (1.0 = never speed
-    /// up). Reached halfway between `speedup_after_ms` and `skip_after_ms`.
+    /// `max_speedup` is reached this far behind (ms); the rate rises linearly
+    /// from `speedup_after_ms`.
+    pub full_speed_after_ms: u32,
+    /// Fastest rate, on top of the session's `speed` (1.0 = never speed
+    /// up, at most 4.0; the two together are capped at 4.0).
     pub max_speedup: f32,
-    /// Waiting speech (ms) above which phrases are not spoken at all, only
-    /// shown as subtitles, until playback catches up. 0 = never skip.
+    /// This far behind (ms), phrases are only shown as subtitles, not
+    /// spoken. 0 = never skip.
     pub skip_after_ms: u32,
 }
 
 impl Default for CatchUpConfig {
     fn default() -> Self {
-        Self { speedup_after_ms: 1500, max_speedup: 1.3, skip_after_ms: 8000 }
+        Self { speedup_after_ms: 1000, full_speed_after_ms: 6000, max_speedup: 4.0, skip_after_ms: 0 }
     }
 }
 
 impl CatchUpConfig {
-    /// Speed multiplier for a phrase that starts after `backlog_ms` of other speech.
-    pub fn speed_factor(&self, backlog_ms: u64) -> f32 {
+    /// Speed multiplier for speech that starts `behind_ms` late.
+    pub fn speed_factor(&self, behind_ms: u64) -> f32 {
         let start = self.speedup_after_ms as f32;
-        let full = if self.skip_after_ms > self.speedup_after_ms {
-            (start + self.skip_after_ms as f32) / 2.0
-        } else {
-            start + 4000.0
-        };
-        let t = ((backlog_ms as f32 - start) / (full - start)).clamp(0.0, 1.0);
-        1.0 + (self.max_speedup.max(1.0) - 1.0) * t
+        let full = (self.full_speed_after_ms as f32).max(start + 1.0);
+        let t = ((behind_ms as f32 - start) / (full - start)).clamp(0.0, 1.0);
+        1.0 + (self.max_speedup.clamp(1.0, 4.0) - 1.0) * t
     }
 
-    pub fn should_skip(&self, backlog_ms: u64) -> bool {
-        self.skip_after_ms > 0 && backlog_ms > self.skip_after_ms as u64
+    pub fn should_skip(&self, behind_ms: u64) -> bool {
+        self.skip_after_ms > 0 && behind_ms > self.skip_after_ms as u64
     }
 }
 
@@ -278,9 +282,15 @@ impl Config {
             if !s.output.usable_as_output() {
                 bail!("session {:?}: {} cannot be used as an output", s.name, s.output.kind_str());
             }
+            if !(0.5..=4.0).contains(&s.speed) {
+                bail!("session {:?}: speed must be between 0.5 and 4.0", s.name);
+            }
             let c = &s.catch_up;
-            if !(1.0..=2.0).contains(&c.max_speedup) {
-                bail!("session {:?}: catch_up.max_speedup must be between 1.0 and 2.0", s.name);
+            if !(1.0..=4.0).contains(&c.max_speedup) {
+                bail!("session {:?}: catch_up.max_speedup must be between 1.0 and 4.0", s.name);
+            }
+            if c.full_speed_after_ms <= c.speedup_after_ms {
+                bail!("session {:?}: catch_up.full_speed_after_ms must be above speedup_after_ms", s.name);
             }
             if c.skip_after_ms != 0 && c.skip_after_ms <= c.speedup_after_ms {
                 bail!("session {:?}: catch_up.skip_after_ms must be 0 or above speedup_after_ms", s.name);
@@ -325,25 +335,26 @@ mod tests {
     #[test]
     fn catch_up_is_validated() {
         let mut cfg = Config::example();
-        cfg.sessions[0].catch_up.max_speedup = 3.0;
+        cfg.sessions[0].catch_up.max_speedup = 4.5;
         assert!(cfg.validate().is_err());
-        cfg.sessions[0].catch_up = CatchUpConfig { skip_after_ms: 1000, ..Default::default() };
+        cfg.sessions[0].catch_up = CatchUpConfig { full_speed_after_ms: 500, ..Default::default() };
         assert!(cfg.validate().is_err());
-        cfg.sessions[0].catch_up.skip_after_ms = 0;
+        cfg.sessions[0].catch_up = CatchUpConfig { skip_after_ms: 900, ..Default::default() };
+        assert!(cfg.validate().is_err());
+        cfg.sessions[0].catch_up.skip_after_ms = 20_000;
         cfg.validate().unwrap();
     }
 
     #[test]
     fn catch_up_ramps_speed_then_skips() {
-        let c = CatchUpConfig::default(); // 1500 .. 4750 ramp, skip above 8000
+        let c = CatchUpConfig::default(); // 1000 .. 6000 ms -> 1x .. 4x, never skip
         assert_eq!(c.speed_factor(0), 1.0);
-        assert_eq!(c.speed_factor(1500), 1.0);
-        assert!((c.speed_factor(3125) - 1.15).abs() < 1e-3);
-        assert!((c.speed_factor(6000) - 1.3).abs() < 1e-6);
-        assert!(!c.should_skip(8000) && c.should_skip(8001));
-        let never = CatchUpConfig { skip_after_ms: 0, ..c };
-        assert!(!never.should_skip(u64::MAX));
-        assert!((never.speed_factor(5500) - 1.3).abs() < 1e-6);
+        assert_eq!(c.speed_factor(1000), 1.0);
+        assert!((c.speed_factor(3500) - 2.5).abs() < 1e-3);
+        assert!((c.speed_factor(60_000) - 4.0).abs() < 1e-6);
+        assert!(!c.should_skip(u64::MAX));
+        let skip = CatchUpConfig { skip_after_ms: 10_000, ..c };
+        assert!(!skip.should_skip(10_000) && skip.should_skip(10_001));
     }
 
     use super::*;

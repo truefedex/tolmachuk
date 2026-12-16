@@ -187,31 +187,24 @@ impl TtsEngine for StubTts {
     fn sample_rate(&self) -> u32 {
         self.rate
     }
-    fn start_session(&self, params: &StreamParams) -> crate::Result<Box<dyn TtsSession>> {
-        let speed = params.speed.clamp(0.25, 4.0);
-        Ok(Box::new(StubTtsSession { rate: self.rate, base_speed: speed, speed }))
+    fn start_session(&self, _params: &StreamParams) -> crate::Result<Box<dyn TtsSession>> {
+        Ok(Box::new(StubTtsSession { rate: self.rate }))
     }
 }
 
 struct StubTtsSession {
     rate: u32,
-    base_speed: f32,
-    speed: f32,
 }
 
 impl TtsSession for StubTtsSession {
-    fn set_speed_factor(&mut self, factor: f32) {
-        self.speed = (self.base_speed * factor).clamp(0.25, 4.0);
-    }
-
     fn synthesize(
         &mut self,
         text: &str,
         sink: &mut dyn FnMut(&[f32]) -> crate::Result<()>,
     ) -> crate::Result<()> {
         let rate = self.rate as f32;
-        let char_len = (0.055 * rate / self.speed) as usize;
-        let gap_len = (0.08 * rate / self.speed) as usize;
+        let char_len = (0.055 * rate) as usize;
+        let gap_len = (0.08 * rate) as usize;
         for word in text.split_whitespace() {
             let mut block = Vec::with_capacity(word.chars().count() * char_len + gap_len);
             for ch in word.chars() {
@@ -321,9 +314,9 @@ mod tests {
     }
 
     #[test]
-    fn tts_duration_scales_with_text_and_speed() {
+    fn tts_duration_scales_with_text() {
         let tts = StubTts::new(16_000);
-        let mut p = StreamParams::new("t", "uk", "en");
+        let p = StreamParams::new("t", "uk", "en");
         let len = |p: &StreamParams, text: &str| {
             let mut n = 0;
             tts.start_session(p).unwrap().synthesize(text, &mut |b| {
@@ -336,7 +329,5 @@ mod tests {
         let short = len(&p, "hi");
         let long = len(&p, "hello there");
         assert!(long > short * 3);
-        p.speed = 2.0;
-        assert!(len(&p, "hello there") < long * 6 / 10);
     }
 }

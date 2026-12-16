@@ -26,8 +26,7 @@
 //! | `espeak_voice` | from `target_lang` | espeak-ng voice, e.g. `"ru"`, `"en-us"` |
 //! | `espeak_program` | `"espeak-ng"` | path to the program |
 //! | `speaker` | 0 | speaker id for multi-speaker models; a session's numeric `voice` overrides it |
-//! | `speed` | 1.0 | multiplied by the session's `speed` |
-//! | `noise_scale`, `noise_scale_w`, `length_scale` | 0.667, 0.8, 1.0 | vits/matcha sampling |
+//! | `noise_scale`, `noise_scale_w` | 0.667, 0.8 | vits/matcha sampling |
 //! | `silence_scale` | 0.2 | pause length between sentences inside one call |
 //! | `max_sentence_chars` | 200 | longer sentences are cut at commas/spaces |
 //! | `threads`, `provider`, `debug` | min(cores, 4), `"cpu"`, false | ONNX Runtime settings |
@@ -55,7 +54,6 @@ pub enum Phonemizer {
 pub struct Settings {
     pub phonemizer: Phonemizer,
     pub speaker: i32,
-    pub speed: f32,
     pub silence_scale: f32,
     pub max_sentence_chars: usize,
 }
@@ -80,7 +78,6 @@ pub fn tts_config(p: &Params) -> tolmach_core::Result<(OfflineTtsConfig, Setting
             m.vits.dict_dir = dict_dir;
             m.vits.noise_scale = p.float("noise_scale", 0.667)? as f32;
             m.vits.noise_scale_w = p.float("noise_scale_w", 0.8)? as f32;
-            m.vits.length_scale = p.float("length_scale", 1.0)? as f32;
         }
         "kokoro" => {
             m.kokoro.model = model_file(p, "model", true)?;
@@ -89,14 +86,12 @@ pub fn tts_config(p: &Params) -> tolmach_core::Result<(OfflineTtsConfig, Setting
             m.kokoro.lexicon = lexicon;
             m.kokoro.dict_dir = dict_dir;
             m.kokoro.lang = p.str("lang")?.map(str::to_string);
-            m.kokoro.length_scale = p.float("length_scale", 1.0)? as f32;
         }
         "kitten" => {
             m.kitten.model = model_file(p, "model", true)?;
             m.kitten.voices = model_file(p, "voices", true)?;
             m.kitten.tokens = tokens;
             m.kitten.lexicon = lexicon;
-            m.kitten.length_scale = p.float("length_scale", 1.0)? as f32;
         }
         "matcha" => {
             m.matcha.acoustic_model = model_file(p, "acoustic_model", true)?;
@@ -105,7 +100,6 @@ pub fn tts_config(p: &Params) -> tolmach_core::Result<(OfflineTtsConfig, Setting
             m.matcha.lexicon = lexicon;
             m.matcha.dict_dir = dict_dir;
             m.matcha.noise_scale = p.float("noise_scale", 0.667)? as f32;
-            m.matcha.length_scale = p.float("length_scale", 1.0)? as f32;
         }
         other => bail!("unknown `model_type` {other:?}"),
     }
@@ -119,10 +113,14 @@ pub fn tts_config(p: &Params) -> tolmach_core::Result<(OfflineTtsConfig, Setting
         },
         other => bail!("`phonemizer` must be \"espeak-ng\" or \"none\", got {other:?}"),
     };
+    for key in ["speed", "length_scale"] {
+        if !p.float(key, f64::NAN)?.is_nan() {
+            tracing::warn!("TTS `{key}` is no longer used: set the session's `speed` instead");
+        }
+    }
     let settings = Settings {
         phonemizer,
         speaker: p.int("speaker", 0)?.max(0) as i32,
-        speed: p.float("speed", 1.0)?.clamp(0.25, 4.0) as f32,
         silence_scale: p.float("silence_scale", 0.2)? as f32,
         max_sentence_chars: p.int("max_sentence_chars", 200)?.max(0) as usize,
     };
@@ -195,8 +193,6 @@ impl TtsEngine for SherpaTts {
             lock: self.lock.clone(),
             espeak,
             speaker,
-            base_speed: self.settings.speed * params.speed.clamp(0.25, 4.0),
-            speed: self.settings.speed * params.speed.clamp(0.25, 4.0),
             silence_scale: self.settings.silence_scale,
             max_sentence_chars: self.settings.max_sentence_chars,
         }))
@@ -208,18 +204,11 @@ struct SherpaTtsSession {
     lock: Arc<Mutex<()>>,
     espeak: Option<Espeak>,
     speaker: i32,
-    /// Configured speed (engine `speed` x session `speed`).
-    base_speed: f32,
-    speed: f32,
     silence_scale: f32,
     max_sentence_chars: usize,
 }
 
 impl TtsSession for SherpaTtsSession {
-    fn set_speed_factor(&mut self, factor: f32) {
-        self.speed = (self.base_speed * factor).clamp(0.25, 4.0);
-    }
-
     fn synthesize(
         &mut self,
         text: &str,
@@ -228,7 +217,6 @@ impl TtsSession for SherpaTtsSession {
         let text = normalize_apostrophes(text);
         for sentence in split_sentences(&text, self.max_sentence_chars) {
             let mut gen = GenerationConfig {
-                speed: self.speed,
                 sid: self.speaker,
                 silence_scale: self.silence_scale,
                 ..Default::default()
@@ -302,10 +290,9 @@ mod tests {
     #[test]
     fn piper_defaults_to_espeak() {
         let dir = dir_with(&["tokens.txt", "voice.onnx"]);
-        let (c, s) = parse(&dir, "model_type='vits'\nmodel='voice.onnx'\nspeed=1.2").unwrap();
+        let (c, s) = parse(&dir, "model_type='vits'\nmodel='voice.onnx'").unwrap();
         assert!(c.model.vits.model.unwrap().ends_with("voice.onnx"));
         assert_eq!(s.phonemizer, Phonemizer::EspeakNg { program: None, voice: None });
-        assert!((s.speed - 1.2).abs() < 1e-6);
         let (_, s) = parse(&dir, "model_type='vits'\nmodel='voice.onnx'\nphonemizer='none'").unwrap();
         assert_eq!(s.phonemizer, Phonemizer::None);
         assert!(parse(&dir, "model_type='vits'\nmodel='voice.onnx'\nphonemizer='x'").is_err());
