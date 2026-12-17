@@ -1,20 +1,19 @@
 # Tolmach configuration with real offline models (English <-> Russian).
 #
-#   scripts/download-models.sh            # ~4.5 GB into ~/.local/share/tolmach/models
+#   scripts/download-models.sh            # ~4.7 GB into ~/.local/share/tolmach/models
 #   sudo apt install espeak-ng            # phonemes for the Piper (Russian) voice
 #   cp config/models.example.toml ~/.config/tolmach/config.toml
 #   tolmachd bench --say "Привет! Как у тебя дела сегодня?"
 #   tolmachd run
 #
-# Models (all allow commercial use; licenses, attribution and the Gemma terms
-# in docs/models.md):
-#   ASR  Nemotron 3.5 ASR Streaming 0.6B  - multilingual, text appears while you speak
-#   MT   TranslateGemma 4B                - llama.cpp, any pair, GPU if there is one
-#        (quickmt en-ru / ru-en, CTranslate2, as a fast CPU-only alternative)
-#   TTS  Kokoro 82M (English), Piper ru_RU irina (Russian)
+# Models (all allow commercial use; licenses and attribution in
+# docs/models.md):
+#   Speech -> translated text   Gemma 4 E2B (llama.cpp, GPU if there is one),
+#                               E4B as a better, slower alternative
+#   TTS                         Kokoro 82M (English), Piper ru_RU irina (Russian)
 #
 # For Ukrainian: scripts/download-models.sh tts-piper-uk, then point the
-# sessions at the uk voice (TranslateGemma handles any pair).
+# sessions at the uk voice (Gemma 4 hears and translates uk).
 
 [general]
 log_level = "info"
@@ -22,71 +21,40 @@ device_sample_rate = 48000
 
 # ------------------------------------------------------------------ engines --
 
-# Streaming ASR. One engine serves both sessions (each gets its own stream).
-[engines.asr]
-role = "asr"
-kind = "sherpa_online"
-model_dir = "~/.local/share/tolmach/models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"
-encoder = "encoder.int8.onnx"
-decoder = "decoder.int8.onnx"
-joiner = "joiner.int8.onnx"
-tokens = "tokens.txt"
-# "session": tell the model the session's source language (most accurate);
-# "auto": let it detect; or a fixed code like "ru".
-language = "session"
-threads = 4
-
-# Whole-utterance alternative: Parakeet TDT 0.6B v3 (25 European languages).
-# Often more accurate, but text appears only after you stop speaking.
-# Download with: scripts/download-models.sh asr-parakeet
-[engines.asr_parakeet]
-role = "asr"
-kind = "sherpa_offline"
-model_dir = "~/.local/share/tolmach/models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
-model_type = "nemo_transducer"
-encoder = "encoder.int8.onnx"
-decoder = "decoder.int8.onnx"
-joiner = "joiner.int8.onnx"
-tokens = "tokens.txt"
-threads = 4
-
-[engines.mt_ru_en]
-role = "mt"
-kind = "ct2"
-model = "~/.local/share/tolmach/models/quickmt-ru-en"
-source_lang = "ru"
-target_lang = "en"
-threads = 4
-beam_size = 2           # 1 = greedy, a bit faster
-
-[engines.mt_en_ru]
-role = "mt"
-kind = "ct2"
-model = "~/.local/share/tolmach/models/quickmt-en-ru"
-source_lang = "en"
-target_lang = "ru"
-threads = 4
-beam_size = 2
-
-# TranslateGemma 4B (llama.cpp), used by both sessions: better than quickmt,
-# especially on short replies, where quickmt ru -> en invents words. One
-# engine serves any pair and both sessions (~2.5 GB; Gemma Terms of Use:
-# commercial use allowed, with the conditions in docs/models.md).
+# Gemma 4 E2B hears a whole phrase and answers with what was said and its
+# translation, which streams, so TTS starts on its first words. One engine
+# serves both sessions; each session has its own context. Apache-2.0.
 # gpu_layers = 99 runs it on the GPU: Metal on macOS (built in), Vulkan
 # elsewhere (`--features vulkan`); without a GPU build it runs on the CPU.
-# One sentence: 0.4 s on Metal, 0.55 s on the CPU of an Apple M4 Pro;
-# 2.1-2.6 s on an i5-1335U (quickmt: 0.05-0.3 s). On a slow computer without
-# a GPU, set `mt = "mt_ru_en"` / `"mt_en_ru"` to use quickmt instead.
-[engines.mt_gemma]
-role = "mt"
-kind = "llama"
-model = "~/.local/share/tolmach/models/translategemma-4b-it/translategemma-4b-it.Q4_K_M.gguf"
+# i5-1335U, Vulkan on its Iris Xe, after a 9 s sentence ends: its first
+# words go to TTS after 3.3-4.2 s, the whole translation after 4.4-5.0 s;
+# 3.6 GB for one direction, 4.2 GB for both. On its CPU alone: 7 s for a
+# 12 s sentence.
+# Lazy loading (`lazy`, on by default) reads Gemma's large per-layer tables
+# from disk when needed: 5.4 GB without it.
+# Languages tested: speech in en, fr, ru, uk; translation into en, ru, uk.
+# Add more with languages = [...] (docs/models.md).
+[engines.ast]
+role = "ast"
+kind = "llama_ast"
+model = "~/.local/share/tolmach/models/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B_q4_0-it.gguf"
+mmproj = "~/.local/share/tolmach/models/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B-it-mmproj.gguf"
 gpu_layers = 99
-threads = 4
-context_size = 2048
-max_tokens = 256
-prompt_mode = "chat"
-history = 4
+# threads = 8           # CPU threads (default: all)
+# max_tokens = 512      # source text + translation, per phrase
+
+# Gemma 4 E4B: fewer mistakes in both the source text and the translation,
+# about twice as slow. On the i5's Iris Xe the whole translation takes
+# 7.6-8.4 s after a 9 s sentence, and both directions 6.2 GB: for a fast GPU
+# or Apple Silicon. Download
+# with scripts/download-models.sh ast-gemma-4-e4b, then set ast = "ast_e4b"
+# in the sessions.
+[engines.ast_e4b]
+role = "ast"
+kind = "llama_ast"
+model = "~/.local/share/tolmach/models/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B_q4_0-it.gguf"
+mmproj = "~/.local/share/tolmach/models/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B-it-mmproj.gguf"
+gpu_layers = 99
 
 # English voice. Kokoro speaker ids: 0..53; 3 = af_heart.
 [engines.tts_en]
@@ -124,8 +92,7 @@ input = { kind = "default" }
 # macOS: "Tolmach Mic" of drivers/macos/tolmach-audio, or another loopback
 # device: add device = "BlackHole 2ch" (README, macOS).
 output = { kind = "virtual_mic", name = "tolmach_mic", description = "Tolmach Mic (translated)" }
-asr = "asr"
-mt = "mt_gemma"
+ast = "ast"
 tts = "tts_en"
 
 # A pause of hangover_ms ends a phrase; once a phrase is split_after_ms long,
@@ -164,8 +131,7 @@ target_lang = "ru"
 # macOS: "Tolmach Speaker", or another loopback device: device = "BlackHole 16ch".
 input = { kind = "virtual_speaker", name = "tolmach_call", description = "Tolmach Call Audio" }
 output = { kind = "default" }
-asr = "asr"
-mt = "mt_gemma"
+ast = "ast"
 tts = "tts_ru"
 
 # A pause of hangover_ms ends a phrase; once a phrase is split_after_ms long,

@@ -8,6 +8,8 @@ preset.
 
 | preset | role | model | runtime | languages | license |
 |--------|------|-------|---------|-----------|---------|
+| `ast-gemma-4-e2b` | speech → translated text | Gemma 4 E2B, Google's QAT q4_0 GGUF + audio projector (pinned) | llama.cpp `llama_ast` | tested: speech in en, fr, ru, uk; translation into en, ru, uk (the card says 35+) | Apache-2.0 |
+| `ast-gemma-4-e4b` | same | Gemma 4 E4B, the same files | same | same | Apache-2.0 |
 | `asr-nemotron` | ASR, streaming | Nemotron 3.5 ASR Streaming 0.6B (int8, 560 ms chunks) | sherpa-onnx `sherpa_online` | ~40, incl. en, ru, uk; language per session or auto | NVIDIA Open Model License (OpenMDW); check the model card |
 | `asr-nemotron-en` | ASR, streaming | Nemotron speech streaming 0.6B, English | `sherpa_online` | en | same |
 | `asr-parakeet` | ASR, per utterance | Parakeet TDT 0.6B v3 (int8) | `sherpa_offline` | 25 European, incl. ru, uk; auto-detects | CC-BY-4.0 (attribution) |
@@ -22,9 +24,12 @@ and `tolmachd check` and the GUI warn when a session's language is not one
 of them. The languages come from this catalogue (models are recognized by
 their file or directory name, see `tolmach-core/src/catalog.rs`), from the
 language pair of a CTranslate2 model, or are "any" for LLM translators.
-For a model the catalogue does not know, state them in its engine section:
-`languages = ["de", "fr"]` (ASR: recognized; TTS: spoken) or
-`source_languages` / `target_languages` (MT).
+Gemma 4 lists only the languages we have tested. For more, or for a model
+the catalogue does not know, state them in its engine section:
+`languages = ["de", "fr"]` (ASR: recognized; TTS: spoken; MT and speech →
+translated text: both sides) or `source_languages` / `target_languages`.
+Gemma 4 needs the source language named (`source_lang = "auto"` is not
+supported): its prompt says which language it hears.
 
 Piper voices are trained on different datasets, and a few datasets have
 non-commercial terms. Read each voice's `MODEL_CARD` before shipping it.
@@ -37,6 +42,9 @@ a separate program for Piper phonemes and is not linked into Tolmach.
 
 CC-BY-4.0 models (quickmt, Parakeet) require credit in the product, e.g. an
 "About / Licenses" page listing the model name, authors, license and link.
+
+Gemma 4 E2B and E4B are under Apache-2.0, not the Gemma Terms of Use below:
+ship the license text with the model and keep its notices.
 
 TranslateGemma is under the [Gemma Terms of Use](https://gemma.ai/resources/terms)
 (read 2026-12-16, version of 2026-04-01; the Terms Appendix lists
@@ -64,6 +72,13 @@ can be updated.
 
 ## Choosing
 
+* **Speech → translated text** (`ast`, the default in
+  `config/models.example.toml`): Gemma 4 hears a whole phrase and answers
+  with what was said and its translation, so it replaces ASR and MT. E2B
+  runs on an ordinary laptop's GPU; E4B makes fewer mistakes and is about
+  twice as slow. Numbers below and in `docs/s2s-evaluation.md`, section 6.
+  The source text is shown once the phrase has ended, not while the person
+  speaks.
 * **Live subtitles and lowest delay**: Nemotron streaming. Text appears while
   the person speaks, and only the last ~0.5 s of audio is left to decode when
   they stop.
@@ -73,7 +88,7 @@ can be updated.
   CPU cost.
 * **MT**: quickmt models are small Transformers, fast on CPU in int8, but
   ru → en invents words on one-word replies (below). TranslateGemma 4B
-  (`mt_gemma` in `config/models.example.toml`) translates short replies and
+  (`kind = "llama"`, `mt_gemma` in the cascade example before A4) translates short replies and
   longer speech better, for about 0.35 s more per utterance on a GPU and
   2.5 GB more memory.
 * **TTS**: Kokoro sounds most natural for English. Piper voices are light and
@@ -92,7 +107,8 @@ tolmachd bench --json ... > results.json
 speaks this session's source language), or with `--say-engine ID`. A real
 recording (`--wav`, one utterance per file, any rate) is a fairer ASR test.
 
-The table shows median, p90 and max over the runs:
+The table shows median, p90 and max over the runs. For an ASR → MT → TTS
+session:
 
 * **ASR real-time factor**: compute time ÷ audio length while streaming. Must
   be below 1.0 to keep up; below 0.3 leaves room for the other engines.
@@ -104,9 +120,21 @@ The table shows median, p90 and max over the runs:
   first audio, i.e. from the moment the speaker stops to the first
   translated sound. Device buffering adds a few tens of ms.
 
+For a speech → translated text session, the engine hears each input in one
+call from the end of speech, as it does live:
+
+* **AST source text first**: when the source text began to appear.
+* **AST translation first**: when the translation began.
+* **AST first piece for TTS**: when the first piece that early speech
+  (`[sessions.early_speech]`) hands to TTS was complete.
+* **AST whole utterance** and **real-time factor**: the whole call, and that
+  over the audio length. A line below the table gives it over all inputs.
+* **END-TO-END**: VAD silence wait + AST first piece + TTS first audio.
+  Compare AST whole utterance with a cascade's ASR finalize + MT.
+
 ### Measured: Apple M4 Pro (12 cores, macOS), 2026-12-16
 
-CPU only, `config/models.example.toml`, release build, macOS voices
+CPU only, `config/models.example.toml` as it was before A4 (the cascade), release build, macOS voices
 (`say`) as input, 5 runs. All engines load in about 1.7 s; both sessions
 running take 2.6 GB of memory.
 
@@ -148,6 +176,32 @@ longer speech it kept parts quickmt dropped ("…in Zoom to discuss the
 project"). The official TranslateGemma prompt (`prompt_mode = "raw"`)
 was no better than the chat template here and misread a time once.
 Both sessions can share the one engine.
+
+### Measured: Gemma 4 on an i5-1335U (Windows, Vulkan on Iris Xe), 2026-12-17
+
+`tolmachd bench` with `ast` sessions on 24 FLEURS sentences per direction
+(3–17 s, median 8–10 s), `gpu_layers = 99`, lazy mode on, stub TTS. Times
+from the end of speech, medians over the four directions ru → en, uk → en,
+en → ru, en → uk:
+
+| | E2B | E4B |
+|---|---|---|
+| Source text begins | 1.4–1.5 s | 2.4–2.5 s |
+| First piece of translation for TTS | 3.3–4.2 s | 5.6–6.9 s |
+| Whole translation | 4.4–5.0 s | 7.6–8.4 s |
+| Real-time factor | 0.46–0.54 | 0.80–0.94 |
+| Peak working set, both directions on one engine | 4.2 GB | 6.2 GB (measured with the larger sliding-window cache, A3) |
+
+With `config/models.example.toml` and real voices (E2B, two sentences and a
+`--say` phrase per direction), the first translated sound came 4.1 s after
+the end of speech for ru → en (Kokoro's first audio: 0.85 s) and 3.5 s for
+en → ru (Piper: 0.38 s), VAD wait included.
+
+`llama-server` b13413 was 13–23% faster on the same sentences, and gave the
+same translation for 86 of 96 (E2B) and 94 of 96 (E4B); the rest differ by a
+word or a clause. The llama.cpp inside `llama-cpp-2` is two and a half
+months older, the likely cause (`docs/ast-plan.md`, A4). Quality against the cascade: `docs/s2s-evaluation.md`,
+section 6.
 
 ## GPU
 

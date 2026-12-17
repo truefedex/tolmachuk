@@ -122,7 +122,11 @@ impl LlamaAst {
     pub fn load(id: &str, opts: LlamaAstOptions) -> tolmach_core::Result<Self> {
         for (key, path) in [("model", &opts.model_path), ("mmproj", &opts.mmproj_path)] {
             if !path.exists() {
-                bail!("engine {id:?}: {key} file {} not found", path.display());
+                bail!(
+                    "engine {id:?}: {key} file {} not found (download Gemma 4 with \
+                     scripts/download-models.sh ast-gemma-4-e2b or ast-gemma-4-e4b)",
+                    path.display()
+                );
             }
         }
         let backend = backend()?;
@@ -191,6 +195,9 @@ impl AstEngine for LlamaAst {
     }
 
     fn start_session(&self, params: &StreamParams) -> tolmach_core::Result<Box<dyn AstSession>> {
+        if params.source_lang.is_auto() {
+            bail!("{}: llama_ast needs the source language, which its prompt names; \"auto\" is not supported", self.name);
+        }
         let (jobs_tx, jobs_rx) = bounded::<Job>(4);
         let (ready_tx, ready_rx) = bounded::<tolmach_core::Result<()>>(1);
         let (loaded, opts) = (self.loaded.clone(), self.opts.clone());
@@ -262,7 +269,12 @@ fn worker(
             .with_n_ctx(NonZeroU32::new(opts.context_size))
             .with_n_batch(opts.batch_size)
             .with_n_threads(opts.threads)
-            .with_n_threads_batch(opts.threads);
+            .with_n_threads_batch(opts.threads)
+            // Gemma's sliding-window layers keep only their window, as in
+            // llama-server: less memory. Only the instruction is kept between
+            // utterances, and `hear` evaluates it again if the window has
+            // dropped its start.
+            .with_swa_full(false);
         loaded.model.new_context(backend, params).map_err(|e| anyhow!("creating llama context: {e}"))
     });
     let mut ctx = match ctx {
@@ -273,19 +285,26 @@ fn worker(
         }
     };
     let _ = ready.send(Ok(()));
+    let mut cached = 0;
     for job in jobs {
-        let res = hear(&loaded, &mut ctx, &opts, &prompt, &job);
+        let res = hear(&loaded, &mut ctx, &opts, &prompt, &mut cached, &job);
         let _ = job.reply.send(Reply::Done(res));
     }
 }
 
 /// One utterance: evaluate the prompt with its audio, then generate the
 /// answer, reporting it as it grows.
+///
+/// The text before the audio is the same for every utterance of a session,
+/// so it stays in the cache, as `llama-server` keeps a common prefix: on the
+/// Iris Xe that saves about 0.4 s a phrase. `cached` is its length in
+/// positions (0: not in the cache).
 fn hear(
     loaded: &Loaded,
     ctx: &mut LlamaContext<'_>,
     opts: &LlamaAstOptions,
     prompt: &Prompt,
+    cached: &mut usize,
     job: &Job,
 ) -> tolmach_core::Result<AstResult> {
     let max = MAX_AUDIO_S * loaded.sample_rate as usize;
@@ -298,21 +317,44 @@ fn hear(
     } else {
         &job.audio[..]
     };
+    let t0 = Instant::now();
     let bitmap = MtmdBitmap::from_audio_data(audio).map_err(|e| anyhow!("audio for the model: {e}"))?;
-    ctx.clear_kv_cache();
     let n_ctx = ctx.n_ctx() as usize;
-    let n_past = {
+    let n_batch = opts.batch_size.max(1) as i32;
+    let (n_past, tokenized) = {
         let mut mtmd = loaded.mtmd.lock().unwrap_or_else(PoisonError::into_inner);
-        let text = MtmdInputText { text: prompt.text.clone(), add_special: true, parse_special: true };
-        let chunks = mtmd.tokenize(text, &[&bitmap]).map_err(|e| anyhow!("building the prompt: {e}"))?;
-        let n = chunks.total_positions().max(0) as usize;
+        // Keep the text before the audio, drop the rest. The sliding-window
+        // layers may have dropped its start after a long utterance: then it
+        // is evaluated again.
+        let kept = *cached > 0
+            && ctx.clear_kv_cache_seq(Some(0), Some(*cached as u32), None).unwrap_or(false)
+            && ctx.kv_cache_seq_pos_min(0) == 0
+            && ctx.kv_cache_seq_pos_max(0) == *cached as i32 - 1;
+        if !kept {
+            ctx.clear_kv_cache();
+            *cached = 0;
+            let head = MtmdInputText { text: prompt.head.clone(), add_special: true, parse_special: true };
+            let chunks = mtmd.tokenize(head, &[]).map_err(|e| anyhow!("building the prompt: {e}"))?;
+            let n = chunks
+                .eval_chunks(&mut mtmd, ctx, 0, 0, n_batch, false)
+                .map_err(|e| anyhow!("evaluating the prompt: {e}"))?;
+            *cached = n.max(0) as usize;
+        }
+        // mtmd tokenizes the text on each side of the audio on its own, so
+        // the two parts give the same tokens as the whole prompt would
+        let tail = MtmdInputText { text: prompt.tail.clone(), add_special: false, parse_special: true };
+        let chunks = mtmd.tokenize(tail, &[&bitmap]).map_err(|e| anyhow!("building the prompt: {e}"))?;
+        let tokenized = Instant::now();
+        let n = *cached + chunks.total_positions().max(0) as usize;
         if n + opts.max_tokens > n_ctx {
             bail!("utterance too long for context_size {n_ctx} ({n} prompt positions + max_tokens {})", opts.max_tokens);
         }
-        chunks
-            .eval_chunks(&mut mtmd, ctx, 0, 0, opts.batch_size.max(1) as i32, true)
-            .map_err(|e| anyhow!("evaluating the prompt: {e}"))?
+        let n_past = chunks
+            .eval_chunks(&mut mtmd, ctx, *cached as i32, 0, n_batch, true)
+            .map_err(|e| anyhow!("evaluating the prompt: {e}"))?;
+        (n_past, tokenized)
     };
+    let evaluated = Instant::now();
 
     let vocab = loaded.model.vocab();
     let mut sampler = LlamaSampler::greedy();
@@ -320,6 +362,7 @@ fn hear(
     let mut bytes: Vec<u8> = Vec::new();
     let mut shown = AstResult::default();
     let mut logits = -1; // the last prompt position
+    let mut generated = 0;
     for pos in (n_past..).take(opts.max_tokens) {
         if job.cancel.load(Ordering::Relaxed) {
             break;
@@ -329,6 +372,7 @@ fn hear(
         if vocab.is_eog(tok) || Some(tok) == loaded.end_of_turn {
             break;
         }
+        generated += 1;
         bytes.extend(vocab.token_to_piece(tok, false, None));
         let now = prompt.read(valid_utf8_prefix(&bytes), false);
         if now != shown {
@@ -344,6 +388,17 @@ fn hear(
     }
     let answer = valid_utf8_prefix(&bytes);
     let result = prompt.read(answer, true);
+    let ms = |a: Instant, b: Instant| b.duration_since(a).as_millis();
+    let done = Instant::now();
+    tracing::debug!(
+        positions = n_past,
+        cached = *cached,
+        tokenize_ms = ms(t0, tokenized),
+        prompt_ms = ms(tokenized, evaluated),
+        generated,
+        generate_ms = ms(evaluated, done),
+        "heard an utterance"
+    );
     if result.translation.is_empty() && !answer.trim().is_empty() && !job.cancel.load(Ordering::Relaxed) {
         tracing::warn!(answer, "no {:?} in the model's answer: taken as the source text only", prompt.marker);
     }
@@ -354,9 +409,11 @@ fn hear(
 
 /// The prompt for one language pair, and how to read the answer to it.
 struct Prompt {
-    /// Gemma 4's chat format with the media marker where the audio goes;
-    /// tokenized with BOS. Thinking is off: no system turn with `<|think|>`.
-    text: String,
+    /// Gemma 4's chat format, in two parts: the user turn up to the audio
+    /// (tokenized with BOS), then the media marker where the audio goes and
+    /// the rest. Thinking is off: no system turn with `<|think|>`.
+    head: String,
+    tail: String,
     /// `"{Target}:"`, which starts the translation in the answer.
     marker: String,
 }
@@ -366,7 +423,8 @@ impl Prompt {
         let (source, target) = (source.english_name(), target.english_name());
         let instruction = instruction.replace("{source}", source).replace("{target}", target);
         Self {
-            text: format!("<|turn>user\n{}{}<turn|>\n<|turn>model\n", instruction.trim(), mtmd_default_marker()),
+            head: format!("<|turn>user\n{}", instruction.trim()),
+            tail: format!("{}<turn|>\n<|turn>model\n", mtmd_default_marker()),
             marker: format!("{target}:"),
         }
     }
@@ -418,8 +476,10 @@ mod tests {
     #[test]
     fn prompt_is_gemma_4_chat_with_the_audio_after_the_text() {
         let p = Prompt::new(DEFAULT_AST_PROMPT, &Lang::from("uk"), &Lang::from("en"));
-        assert!(p.text.starts_with("<|turn>user\nTranscribe the following speech segment in Ukrainian, then translate it into English.\n"));
-        assert!(p.text.ends_with("'English: ', then the translation in English.<__media__><turn|>\n<|turn>model\n"), "{}", p.text);
+        let text = format!("{}{}", p.head, p.tail);
+        assert!(text.starts_with("<|turn>user\nTranscribe the following speech segment in Ukrainian, then translate it into English.\n"));
+        assert!(text.ends_with("'English: ', then the translation in English.<__media__><turn|>\n<|turn>model\n"), "{text}");
+        assert!(p.tail.starts_with("<__media__>"), "the cached part ends where the audio starts");
         assert_eq!(p.marker, "English:");
     }
 
@@ -547,6 +607,35 @@ mod tests {
         let (again, _, secs) = hear_wav(s.as_mut(), &env("TOLMACH_TEST_WAV"), e.sample_rate());
         eprintln!("again: {secs:.2} s");
         assert_eq!(again, r, "greedy decoding of the same audio must give the same answer");
+    }
+
+    /// The prompt in two parts (the cached text, then the audio and the
+    /// rest) gives the same tokens as the whole prompt.
+    #[test]
+    #[ignore = "needs TOLMACH_TEST_AST_MODEL and TOLMACH_TEST_AST_MMPROJ"]
+    fn real_ast_prompt_parts_tokenize_as_the_whole() {
+        use llama_cpp_2::mtmd::MtmdInputChunkType;
+        let e = real_engine();
+        let p = Prompt::new(DEFAULT_AST_PROMPT, &Lang::from("ru"), &Lang::from("en"));
+        let bitmap = MtmdBitmap::from_audio_data(&vec![0.0; 16_000]).unwrap();
+        let mtmd = e.loaded.mtmd.lock().unwrap();
+        let tokens = |text: String, add_special: bool, media: &[&MtmdBitmap]| {
+            let chunks = mtmd.tokenize(MtmdInputText { text, add_special, parse_special: true }, media).unwrap();
+            let mut out = Vec::new();
+            for i in 0..chunks.len() {
+                let c = chunks.get(i).unwrap();
+                match c.chunk_type() {
+                    MtmdInputChunkType::Text => out.extend(c.text_tokens().unwrap().iter().map(|t| Some(t.0))),
+                    _ => out.extend(std::iter::repeat_n(None, c.n_tokens())),
+                }
+            }
+            out
+        };
+        let whole = tokens(format!("{}{}", p.head, p.tail), true, &[&bitmap]);
+        let mut parts = tokens(p.head.clone(), true, &[]);
+        parts.extend(tokens(p.tail.clone(), false, &[&bitmap]));
+        assert_eq!(parts, whole);
+        assert!(whole.len() > 50, "{}", whole.len());
     }
 
     /// The engine in a session, as the daemon runs it: the VAD cuts the

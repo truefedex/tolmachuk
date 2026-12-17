@@ -2,7 +2,7 @@
 # Download the models used by config/models.example.toml.
 #
 #   scripts/download-models.sh                 # the default set (English <-> Russian)
-#   scripts/download-models.sh asr-parakeet mt-en-uk
+#   scripts/download-models.sh ast-gemma-4-e4b tts-piper-uk
 #   scripts/download-models.sh --list
 #   TOLMACH_MODELS=/data/models scripts/download-models.sh
 #
@@ -13,6 +13,7 @@
 #
 # Licenses (all allow commercial use; see docs/models.md for the attribution
 # each one asks for):
+#   Gemma 4 E2B / E4B      Apache-2.0
 #   Nemotron 3.5 ASR       NVIDIA Open Model License (OpenMDW)
 #   Parakeet TDT 0.6B v3   CC-BY-4.0
 #   Kokoro 82M             Apache-2.0
@@ -33,6 +34,8 @@ QUICKMT_FILES=(model.bin config.json source_vocabulary.json target_vocabulary.js
 # macOS ships bash 3.2, which has no `declare -A`).
 desc() {
   case "$1" in
+    ast-gemma-4-e2b) echo "Gemma 4 E2B QAT q4_0 + audio projector: speech -> translated text, llama.cpp (~4.3 GB)" ;;
+    ast-gemma-4-e4b) echo "Gemma 4 E4B QAT q4_0 + audio projector: better, about twice as slow (~6.1 GB)" ;;
     asr-nemotron)    echo "Nemotron 3.5 ASR streaming 0.6B int8, ~40 languages, live partials (~700 MB)" ;;
     asr-nemotron-en) echo "Nemotron speech streaming 0.6B int8, English only (~700 MB)" ;;
     asr-parakeet)    echo "Parakeet TDT 0.6B v3 int8, 25 European languages, whole-utterance (~650 MB)" ;;
@@ -47,8 +50,8 @@ desc() {
     *) return 1 ;;
   esac
 }
-ORDER=(asr-nemotron asr-nemotron-en asr-parakeet tts-kokoro tts-piper-ru tts-piper-uk mt-en-ru mt-ru-en mt-en-uk mt-uk-en mt-translategemma)
-DEFAULT=(asr-nemotron tts-kokoro tts-piper-ru mt-translategemma mt-en-ru mt-ru-en)
+ORDER=(ast-gemma-4-e2b ast-gemma-4-e4b asr-nemotron asr-nemotron-en asr-parakeet tts-kokoro tts-piper-ru tts-piper-uk mt-en-ru mt-ru-en mt-en-uk mt-uk-en mt-translategemma)
+DEFAULT=(ast-gemma-4-e2b tts-kokoro tts-piper-ru)
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "error: '$1' is required" >&2; exit 1; }; }
 
@@ -108,9 +111,23 @@ hf_file() {
   mv "$DIR/$dir/$file.tmp" "$DIR/$dir/$file"
 }
 
+# gemma4 SIZE REVISION MODEL_SHA256 MMPROJ_SHA256: Google's QAT q4_0 GGUF of
+# Gemma 4 E2B or E4B and its audio (and image) projector, one directory.
+gemma4() {
+  local repo="google/gemma-4-$1-it-qat-q4_0-gguf"
+  hf_file "$repo" "$2" "gemma-4-$1_q4_0-it.gguf" "$3" "${repo#google/}"
+  hf_file "$repo" "$2" "gemma-4-$1-it-mmproj.gguf" "$4" "${repo#google/}"
+}
+
 get() {
   echo "$1: $(desc "$1" || true)"
   case "$1" in
+    ast-gemma-4-e2b) gemma4 E2B 675cff42a74c774d6cb76f76d8eacb49b48c9b93 \
+                       fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634 \
+                       021059cce659fe7f9170d5599761d7bbaf644b798dab9503aca30dc43e6beb14 ;;
+    ast-gemma-4-e4b) gemma4 E4B 4b4a2c1d584be7264f87aac328a1bc739ce81b6c \
+                       676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee \
+                       7498a37cb619e55f2fcf87eb931f56e99389ed6d432e4c5c66110694c0d65578 ;;
     asr-nemotron)    sherpa sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 asr-models ;;
     asr-nemotron-en) sherpa sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25 asr-models ;;
     asr-parakeet)    sherpa sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 asr-models ;;

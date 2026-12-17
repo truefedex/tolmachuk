@@ -83,6 +83,21 @@ const SENSE_VOICE: &[&str] = &["zh", "en", "ja", "ko", "yue"];
 const KOKORO_ESPEAK: &[&str] = &["en", "es", "fr", "hi", "it", "ja", "pt", "zh"];
 const KOKORO_LEXICON: &[&str] = &["en", "zh"];
 
+/// Gemma 4 E2B and E4B (`llama_ast`). Their card says "35+ languages"
+/// without a list, so these are the languages we have tested
+/// (`docs/s2s-evaluation.md`, section 6): speech in four, translations into
+/// three. A config adds more with `languages = [...]`.
+const GEMMA_4_HEARS: &[&str] = &["en", "fr", "ru", "uk"];
+const GEMMA_4_SPEAKS: &[&str] = &["en", "ru", "uk"];
+
+/// Known speech -> translated text models: (name fragment, source languages,
+/// target languages). The fragments name the size, so `translategemma-4b`
+/// does not match.
+const KNOWN_AST: &[(&str, &[&str], &[&str])] = &[
+    ("gemma-4-e2b", GEMMA_4_HEARS, GEMMA_4_SPEAKS),
+    ("gemma-4-e4b", GEMMA_4_HEARS, GEMMA_4_SPEAKS),
+];
+
 /// Known speech recognition models: (name fragment, languages, detects the
 /// language itself). Empty languages = any.
 const KNOWN_ASR: &[(&str, &[&str], bool)] = &[
@@ -124,6 +139,17 @@ pub fn engine_languages(cfg: &EngineConfig) -> EngineLanguages {
                     EngineLanguages { hears: LangSet::only(&[&s]), speaks: LangSet::only(&[&t]), detects: None }
                 }
                 _ => EngineLanguages::unknown(cfg.role),
+            }
+        }
+        (EngineRole::Ast, "llama_ast") => {
+            // its prompt names the source language, so it cannot be "auto"
+            match KNOWN_AST.iter().find(|(name, ..)| model.contains(name)) {
+                Some((_, hears, speaks)) => EngineLanguages {
+                    hears: LangSet::only(hears),
+                    speaks: LangSet::only(speaks),
+                    detects: Some(false),
+                },
+                None => EngineLanguages { detects: Some(false), ..EngineLanguages::unknown(cfg.role) },
             }
         }
         (EngineRole::Asr, "sherpa_online" | "sherpa_offline") => {
@@ -276,8 +302,8 @@ pub fn check_language(engines: &Engines, session: &SessionConfig, side: Side, la
             supported,
         };
         if side == Side::Source && lang.is_auto() {
-            // only speech recognition needs to know the language
-            if e.role == EngineRole::Asr && langs.detects == Some(false) {
+            // only engines that hear speech need to know the language
+            if matches!(e.role, EngineRole::Asr | EngineRole::Ast) && langs.detects == Some(false) {
                 out.push(problem(Vec::new()));
             }
             continue;
@@ -300,7 +326,8 @@ pub fn engine_fits(cfg: &EngineConfig, source: &Lang, target: &Lang) -> bool {
     match cfg.role {
         EngineRole::Asr => hears,
         EngineRole::Tts => l.speaks.allows(target),
-        EngineRole::Mt | EngineRole::Ast | EngineRole::S2s => (source.is_auto() || l.hears.allows(source)) && l.speaks.allows(target),
+        EngineRole::Ast => hears && l.speaks.allows(target),
+        EngineRole::Mt | EngineRole::S2s => (source.is_auto() || l.hears.allows(source)) && l.speaks.allows(target),
     }
 }
 
@@ -366,6 +393,16 @@ mod tests {
         let ct2b = engine_languages(&engine("role='mt'\nkind='ct2'\nmodel='x'\nsource_lang='uk'\ntarget_lang='en'"));
         assert_eq!((codes(&ct2b.hears), codes(&ct2b.speaks)), (vec!["uk"], vec!["en"]));
 
+        let e2b = engine_languages(&engine(
+            "role='ast'\nkind='llama_ast'\nmodel='~/m/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B_q4_0-it.gguf'\nmmproj='x.gguf'",
+        ));
+        assert_eq!((codes(&e2b.hears), codes(&e2b.speaks)), (vec!["en", "fr", "ru", "uk"], vec!["en", "ru", "uk"]));
+        assert_eq!(e2b.detects, Some(false));
+        let e4b = engine_languages(&engine("role='ast'\nkind='llama_ast'\nmodel='C:\\m\\gemma-4-E4B_q4_0-it.gguf'"));
+        assert_eq!(codes(&e4b.speaks), ["en", "ru", "uk"]);
+        let tg = engine_languages(&engine("role='ast'\nkind='llama_ast'\nmodel='translategemma-4b-it.Q4_K_M.gguf'"));
+        assert_eq!((tg.hears, tg.detects), (LangSet::Unknown, Some(false)));
+
         let llm = engine_languages(&engine("role='mt'\nkind='llama'\nmodel='translategemma-4b-it.Q4_K_M.gguf'"));
         assert_eq!((llm.hears, llm.speaks), (LangSet::Any, LangSet::Any));
 
@@ -398,6 +435,13 @@ mod tests {
         let ast = &cfg.engines["ast"];
         assert!(engine_fits(ast, &"ru".into(), &"en".into()));
         assert!(!engine_fits(ast, &"ru".into(), &"de".into()));
+        // llama_ast's prompt names the source language
+        let auto = check_language(&cfg.engines, &cfg.sessions[0], Side::Source, &"auto".into());
+        assert_eq!(auto.len(), 1, "{auto:?}");
+        assert!(auto[0].to_string().contains("cannot detect"), "{}", auto[0]);
+        assert!(!engine_fits(ast, &"auto".into(), &"en".into()));
+        let stub: EngineConfig = engine("role='ast'\nkind='stub'");
+        assert!(engine_fits(&stub, &"auto".into(), &"en".into()));
     }
 
     #[test]

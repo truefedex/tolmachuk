@@ -1,7 +1,8 @@
 //! `tolmachd bench`: measure how fast the engines of one session are on this
 //! computer, without audio devices.
 //!
-//! For each input utterance (a WAV file, or a phrase spoken by a TTS engine):
+//! For each input utterance (a WAV file, or a phrase spoken by a TTS engine),
+//! a cascade session (ASR → MT → TTS) is measured in three steps:
 //!
 //! 1. **ASR**: the audio is fed in 20 ms chunks as fast as possible. We record
 //!    the real-time factor (compute time / audio time; must stay well below 1
@@ -12,18 +13,27 @@
 //! 3. **TTS**: the translation is synthesized; time to the first audio block
 //!    and the real-time factor.
 //!
+//! A speech → translated text session (`ast` + TTS) hears the whole utterance
+//! in one call, as it does live once the VAD has found its end. We record when
+//! the source text first appeared, when the translation began, when its first
+//! piece was ready for early speech (the session's `early_speech` settings),
+//! the whole call, and its real-time factor. TTS then speaks that first piece
+//! and the rest.
+//!
 //! The *end-to-end* estimate is the delay from the moment the speaker stops
-//! to the first translated sound: VAD silence wait (`hangover_ms`) + ASR
-//! finalize + MT (whole utterance) + TTS first audio. Audio-device buffering
-//! (tens of ms) is not included.
+//! to the first translated sound: VAD silence wait (`hangover_ms`) + the time
+//! until the text TTS starts with is ready (cascade: ASR finalize + the whole
+//! MT; `ast`: the first piece) + TTS first audio. Audio-device buffering (tens
+//! of ms) is not included.
 
 use anyhow::{anyhow, bail, Context};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tolmach_core::audio::LinearResampler;
 use tolmach_core::config::{Chain, Config, EngineRole, SessionConfig};
-use tolmach_core::engine::{AsrEngine, StreamParams, Translator, TtsEngine};
+use tolmach_core::engine::{AsrEngine, AstSession, StreamParams, Translator, TtsEngine};
 use tolmach_core::lang::Lang;
 use tolmach_core::registry::{EngineSet, Registry};
 
@@ -44,11 +54,10 @@ pub struct BenchArgs {
 struct Sample {
     input: String,
     audio_ms: f64,
-    asr_rtf: f64,
-    asr_first_partial_audio_ms: Option<f64>,
-    asr_finalize_ms: f64,
-    mt_first_ms: f64,
-    mt_total_ms: f64,
+    #[serde(flatten)]
+    cascade: Option<CascadeTimes>,
+    #[serde(flatten)]
+    ast: Option<AstTimes>,
     tts_first_audio_ms: f64,
     tts_total_ms: f64,
     tts_rtf: f64,
@@ -57,10 +66,54 @@ struct Sample {
     translation: String,
 }
 
+#[derive(Debug, Clone, Default, serde::Serialize)]
+struct CascadeTimes {
+    asr_rtf: f64,
+    asr_first_partial_audio_ms: Option<f64>,
+    asr_finalize_ms: f64,
+    mt_first_ms: f64,
+    mt_total_ms: f64,
+}
+
+/// Times of one `ast` call, from its start: the end of speech.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+struct AstTimes {
+    /// The source text first appeared.
+    ast_source_first_ms: Option<f64>,
+    /// The translation began (the pipeline's `ast_first`).
+    ast_first_ms: Option<f64>,
+    /// The first piece early speech hands to TTS was complete (the whole
+    /// translation, if no piece was complete before the end).
+    ast_first_piece_ms: f64,
+    /// The whole call.
+    ast_total_ms: f64,
+    ast_rtf: f64,
+}
+
 struct Input {
     name: String,
-    /// Mono audio at the ASR engine's sample rate.
+    /// Mono audio at the rate the session hears at.
     samples: Vec<f32>,
+}
+
+/// What turns speech into translated text.
+enum Hearing {
+    Cascade { asr: Arc<dyn AsrEngine>, mt: Arc<dyn Translator>, chunk_ms: u32 },
+    /// One session for every input, as a live session translates every
+    /// utterance with one.
+    Ast { session: Box<dyn AstSession>, min_words: usize, first_max_words: usize },
+}
+
+/// What `Hearing` gives TTS.
+struct Heard {
+    cascade: Option<CascadeTimes>,
+    ast: Option<AstTimes>,
+    transcript: String,
+    translation: String,
+    /// The text TTS starts with, and how long after the end of speech it was
+    /// ready.
+    first_piece: String,
+    first_piece_ms: f64,
 }
 
 pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result<()> {
@@ -71,9 +124,15 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
         );
     }
     let session = pick_session(cfg, args.session.as_deref())?;
-    let (asr_id, mt_id, tts_id) = match (session.chain(), &session.asr, &session.mt, &session.tts) {
-        (Some(Chain::Cascade), Some(a), Some(m), Some(t)) => (a.clone(), m.clone(), t.clone()),
-        _ => bail!("session {:?} is not an ASR→MT→TTS session; bench measures cascades", session.name),
+    let (hear_ids, tts_id) = match (session.chain(), &session.asr, &session.mt, &session.ast, &session.tts) {
+        (Some(Chain::Cascade), Some(a), Some(m), _, Some(t)) => {
+            (vec![(a.clone(), EngineRole::Asr), (m.clone(), EngineRole::Mt)], t.clone())
+        }
+        (Some(Chain::Ast), _, _, Some(a), Some(t)) => (vec![(a.clone(), EngineRole::Ast)], t.clone()),
+        _ => bail!(
+            "session {:?} is neither ASR→MT→TTS nor speech→translated text→TTS; bench measures those",
+            session.name
+        ),
     };
 
     let say_engine = if args.say.is_empty() {
@@ -91,7 +150,8 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     };
 
     let mut set = EngineSet::default();
-    let mut wanted = vec![(asr_id.clone(), EngineRole::Asr), (mt_id.clone(), EngineRole::Mt), (tts_id.clone(), EngineRole::Tts)];
+    let mut wanted = hear_ids.clone();
+    wanted.push((tts_id.clone(), EngineRole::Tts));
     if let Some(s) = &say_engine {
         wanted.push((s.clone(), EngineRole::Tts));
     }
@@ -108,15 +168,35 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
         eprintln!("loaded {id:<14} ({}) in {} ms", ecfg.kind, t0.elapsed().as_millis());
         set.insert(id, h);
     }
-    let asr = set.asr(&asr_id)?;
-    let mt = set.mt(&mt_id)?;
     let tts = set.tts(&tts_id)?;
+    let params = StreamParams {
+        voice: session.voice.clone(),
+        ..StreamParams::new(session.name.clone(), session.source_lang.clone(), session.target_lang.clone())
+    };
+    let (mut hearing, rate) = match hear_ids.as_slice() {
+        [(asr, _), (mt, _)] => {
+            let asr = set.asr(asr)?;
+            let rate = asr.sample_rate();
+            (Hearing::Cascade { asr, mt: set.mt(mt)?, chunk_ms: args.chunk_ms }, rate)
+        }
+        [(ast, _)] => {
+            let ast = set.ast(ast)?;
+            let early = &session.early_speech;
+            let hearing = Hearing::Ast {
+                session: ast.start_session(&params)?,
+                min_words: early.min_words as usize,
+                first_max_words: early.first_max_words as usize,
+            };
+            (hearing, ast.sample_rate())
+        }
+        _ => unreachable!("one or two engines hear"),
+    };
 
-    // ---- inputs, resampled to the ASR rate
+    // ---- inputs, resampled to the rate the session hears at
     let mut inputs = Vec::new();
     for path in &args.wav {
-        let (rate, mono) = read_wav(path)?;
-        inputs.push(Input { name: path.display().to_string(), samples: resample(&mono, rate, asr.sample_rate()) });
+        let (from, mono) = read_wav(path)?;
+        inputs.push(Input { name: path.display().to_string(), samples: resample(&mono, from, rate) });
     }
     if let Some(say_id) = &say_engine {
         let say_tts = set.tts(say_id)?;
@@ -135,20 +215,22 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
             let lead = say_tts.sample_rate() as usize * session.vad.pre_roll_ms as usize / 1000;
             let mut samples = vec![0.0; lead];
             samples.extend(audio);
-            inputs.push(Input { name: format!("say: {text}"), samples: resample(&samples, say_tts.sample_rate(), asr.sample_rate()) });
+            inputs.push(Input { name: format!("say: {text}"), samples: resample(&samples, say_tts.sample_rate(), rate) });
         }
     }
 
-    let params = StreamParams {
-        voice: session.voice.clone(),
-        ..StreamParams::new(session.name.clone(), session.source_lang.clone(), session.target_lang.clone())
-    };
     let hangover_ms = session.vad.hangover_ms as f64;
+    let engines: Vec<String> = hear_ids
+        .iter()
+        .map(|(id, role)| format!("{}={id}", role.as_str()))
+        .chain([format!("tts={tts_id}")])
+        .collect();
     eprintln!(
-        "session {:?}: {} -> {}, asr={asr_id} mt={mt_id} tts={tts_id}, {} input(s), {} warm-up + {} run(s)",
+        "session {:?}: {} -> {}, {}, {} input(s), {} warm-up + {} run(s)",
         session.name,
         session.source_lang.as_str(),
         session.target_lang.as_str(),
+        engines.join(" "),
         inputs.len(),
         args.warmup,
         args.runs
@@ -158,7 +240,7 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     for input in &inputs {
         for run in 0..args.warmup + args.runs.max(1) {
             let keep_audio = run == args.warmup && args.save_dir.is_some();
-            let (sample, audio) = measure(input, &asr, &mt, &tts, &params, args.chunk_ms, hangover_ms, keep_audio)?;
+            let (sample, audio) = measure(input, rate, &mut hearing, &tts, &params, hangover_ms, keep_audio)?;
             if run == args.warmup {
                 if !args.json {
                     println!("\n{}", input.name);
@@ -188,17 +270,73 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
 fn measure(
     input: &Input,
-    asr: &Arc<dyn AsrEngine>,
-    mt: &Arc<dyn Translator>,
+    rate: u32,
+    hearing: &mut Hearing,
     tts: &Arc<dyn TtsEngine>,
     params: &StreamParams,
-    chunk_ms: u32,
     hangover_ms: f64,
     keep_audio: bool,
 ) -> anyhow::Result<(Sample, Option<Vec<f32>>)> {
+    let audio_ms = input.samples.len() as f64 * 1000.0 / rate as f64;
+    let heard = match hearing {
+        Hearing::Cascade { asr, mt, chunk_ms } => hear_cascade(input, asr, mt, params, *chunk_ms)?,
+        Hearing::Ast { session, min_words, first_max_words } => {
+            hear_ast(input, session.as_mut(), *min_words, *first_max_words, audio_ms)?
+        }
+    };
+
+    // ---- TTS: the first piece, then the rest
+    // (if the translation changed after the piece, only the timing matters here)
+    let rest = heard.translation.strip_prefix(heard.first_piece.as_str()).unwrap_or_default();
+    let mut tts_session = tts.start_session(params)?;
+    let mut tts_first = None;
+    let mut out_samples = 0usize;
+    let mut kept = keep_audio.then(Vec::new);
+    let t0 = Instant::now();
+    for text in [heard.first_piece.trim(), rest.trim()] {
+        if text.is_empty() {
+            continue;
+        }
+        tts_session.synthesize(text, &mut |b| {
+            tts_first.get_or_insert_with(|| t0.elapsed());
+            out_samples += b.len();
+            if let Some(k) = kept.as_mut() {
+                k.extend_from_slice(b);
+            }
+            Ok(())
+        })?;
+    }
+    let tts_total = t0.elapsed();
+    let tts_audio_ms = out_samples as f64 * 1000.0 / tts.sample_rate() as f64;
+    let tts_first_ms = ms(tts_first.unwrap_or(tts_total));
+    let sample = Sample {
+        input: input.name.clone(),
+        audio_ms,
+        cascade: heard.cascade,
+        ast: heard.ast,
+        tts_first_audio_ms: tts_first_ms,
+        tts_total_ms: ms(tts_total),
+        tts_rtf: if tts_audio_ms > 0.0 { ms(tts_total) / tts_audio_ms } else { 0.0 },
+        end_to_end_ms: hangover_ms + heard.first_piece_ms + tts_first_ms,
+        transcript: heard.transcript,
+        translation: heard.translation,
+    };
+    Ok((sample, kept))
+}
+
+fn hear_cascade(
+    input: &Input,
+    asr: &Arc<dyn AsrEngine>,
+    mt: &Arc<dyn Translator>,
+    params: &StreamParams,
+    chunk_ms: u32,
+) -> anyhow::Result<Heard> {
     let rate = asr.sample_rate() as f64;
     let chunk = ((rate * chunk_ms.max(1) as f64 / 1000.0) as usize).max(1);
     let audio_ms = input.samples.len() as f64 * 1000.0 / rate;
@@ -244,73 +382,120 @@ fn measure(
     };
     let mt_total = t0.elapsed();
 
-    // ---- TTS
-    let mut tts_session = tts.start_session(params)?;
-    let mut tts_first = None;
-    let mut out_samples = 0usize;
-    let mut kept = keep_audio.then(Vec::new);
-    let t0 = Instant::now();
-    if !translation.is_empty() {
-        tts_session.synthesize(&translation, &mut |b| {
-            tts_first.get_or_insert_with(|| t0.elapsed());
-            out_samples += b.len();
-            if let Some(k) = kept.as_mut() {
-                k.extend_from_slice(b);
-            }
-            Ok(())
-        })?;
-    }
-    let tts_total = t0.elapsed();
-    let tts_audio_ms = out_samples as f64 * 1000.0 / tts.sample_rate() as f64;
-
-    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
-    let tts_first_ms = ms(tts_first.unwrap_or(tts_total));
-    let sample = Sample {
-        input: input.name.clone(),
-        audio_ms,
-        asr_rtf: ms(compute) / audio_ms.max(1.0),
-        asr_first_partial_audio_ms: first_partial,
-        asr_finalize_ms: ms(finalize),
-        mt_first_ms: ms(mt_first.unwrap_or(mt_total)),
-        mt_total_ms: ms(mt_total),
-        tts_first_audio_ms: tts_first_ms,
-        tts_total_ms: ms(tts_total),
-        tts_rtf: if tts_audio_ms > 0.0 { ms(tts_total) / tts_audio_ms } else { 0.0 },
-        end_to_end_ms: hangover_ms + ms(finalize) + ms(mt_total) + tts_first_ms,
+    Ok(Heard {
+        cascade: Some(CascadeTimes {
+            asr_rtf: ms(compute) / audio_ms.max(1.0),
+            asr_first_partial_audio_ms: first_partial,
+            asr_finalize_ms: ms(finalize),
+            mt_first_ms: ms(mt_first.unwrap_or(mt_total)),
+            mt_total_ms: ms(mt_total),
+        }),
+        ast: None,
         transcript,
+        first_piece: translation.clone(),
         translation,
-    };
-    Ok((sample, kept))
+        first_piece_ms: ms(finalize) + ms(mt_total),
+    })
+}
+
+fn hear_ast(
+    input: &Input,
+    session: &mut dyn AstSession,
+    min_words: usize,
+    first_max_words: usize,
+    audio_ms: f64,
+) -> anyhow::Result<Heard> {
+    let mut source_first = None;
+    let mut first = None;
+    let mut piece: Option<(Duration, String)> = None;
+    let t0 = Instant::now();
+    let result = session.translate(&input.samples, &mut |p| {
+        if source_first.is_none() && !p.source.trim().is_empty() {
+            source_first = Some(t0.elapsed());
+        }
+        if !p.translation.is_empty() {
+            first.get_or_insert_with(|| t0.elapsed());
+            if piece.is_none() {
+                // the same cut the pipeline's early speech makes
+                if let Some(n) = tolmach_core::text::early_chunk(&p.translation, min_words, first_max_words) {
+                    piece = Some((t0.elapsed(), p.translation[..n].to_string()));
+                }
+            }
+        }
+        ControlFlow::Continue(())
+    })?;
+    let total = t0.elapsed();
+    let (piece_at, first_piece) = piece.unwrap_or_else(|| (total, result.translation.clone()));
+    Ok(Heard {
+        cascade: None,
+        ast: Some(AstTimes {
+            ast_source_first_ms: source_first.map(ms),
+            ast_first_ms: first.map(ms),
+            ast_first_piece_ms: ms(piece_at),
+            ast_total_ms: ms(total),
+            ast_rtf: ms(total) / audio_ms.max(1.0),
+        }),
+        transcript: result.source,
+        translation: result.translation,
+        first_piece,
+        first_piece_ms: ms(piece_at),
+    })
 }
 
 fn print_table(samples: &[Sample], hangover_ms: f64) {
     type Col = (&'static str, fn(&Sample) -> Option<f64>, &'static str);
-    let cols: [Col; 9] = [
-        ("ASR real-time factor", |s| Some(s.asr_rtf), "x"),
-        ("ASR first text at (audio)", |s| s.asr_first_partial_audio_ms, "ms"),
-        ("ASR finalize after speech", |s| Some(s.asr_finalize_ms), "ms"),
-        ("MT first sentence", |s| Some(s.mt_first_ms), "ms"),
-        ("MT whole utterance", |s| Some(s.mt_total_ms), "ms"),
+    let cascade: [Col; 5] = [
+        ("ASR real-time factor", |s| s.cascade.as_ref().map(|c| c.asr_rtf), "x"),
+        ("ASR first text at (audio)", |s| s.cascade.as_ref().and_then(|c| c.asr_first_partial_audio_ms), "ms"),
+        ("ASR finalize after speech", |s| s.cascade.as_ref().map(|c| c.asr_finalize_ms), "ms"),
+        ("MT first sentence", |s| s.cascade.as_ref().map(|c| c.mt_first_ms), "ms"),
+        ("MT whole utterance", |s| s.cascade.as_ref().map(|c| c.mt_total_ms), "ms"),
+    ];
+    let ast: [Col; 5] = [
+        ("AST source text first", |s| s.ast.as_ref().and_then(|a| a.ast_source_first_ms), "ms"),
+        ("AST translation first", |s| s.ast.as_ref().and_then(|a| a.ast_first_ms), "ms"),
+        ("AST first piece for TTS", |s| s.ast.as_ref().map(|a| a.ast_first_piece_ms), "ms"),
+        ("AST whole utterance", |s| s.ast.as_ref().map(|a| a.ast_total_ms), "ms"),
+        ("AST real-time factor", |s| s.ast.as_ref().map(|a| a.ast_rtf), "x"),
+    ];
+    let tts: [Col; 4] = [
         ("TTS first audio", |s| Some(s.tts_first_audio_ms), "ms"),
         ("TTS real-time factor", |s| Some(s.tts_rtf), "x"),
         ("TTS whole utterance", |s| Some(s.tts_total_ms), "ms"),
         ("END-TO-END (speech stop -> sound)", |s| Some(s.end_to_end_ms), "ms"),
     ];
+    let is_ast = samples.first().is_some_and(|s| s.ast.is_some());
+    let hear: &[Col] = if is_ast { &ast } else { &cascade };
     println!("\n{:<36} {:>10} {:>10} {:>10}", "", "median", "p90", "max");
-    for (name, f, unit) in cols {
+    for (name, f, unit) in hear.iter().chain(&tts) {
         let mut v: Vec<f64> = samples.iter().filter_map(f).collect();
         if v.is_empty() {
             println!("{name:<36} {:>10}", "-");
             continue;
         }
         v.sort_by(|a, b| a.total_cmp(b));
-        let fmt = |x: f64| if unit == "x" { format!("{x:.2}x") } else { format!("{x:.0} ms") };
+        let fmt = |x: f64| if *unit == "x" { format!("{x:.2}x") } else { format!("{x:.0} ms") };
         println!("{name:<36} {:>10} {:>10} {:>10}", fmt(percentile(&v, 0.5)), fmt(percentile(&v, 0.9)), fmt(*v.last().unwrap()));
     }
-    println!(
-        "\nEnd-to-end = VAD silence wait {hangover_ms:.0} ms + ASR finalize + MT + TTS first audio.\n\
-         A real-time factor below 1.0 keeps up with live speech; aim for 0.3 or less."
-    );
+    if is_ast {
+        let (time, audio) = samples
+            .iter()
+            .filter_map(|s| s.ast.as_ref().map(|a| (a.ast_total_ms, s.audio_ms)))
+            .fold((0.0, 0.0), |(t, a), (st, sa)| (t + st, a + sa));
+        println!(
+            "\nAST times count from the end of speech: the engine hears the whole utterance then.\n\
+             All inputs: {:.1} s of AST for {:.1} s of speech (real-time factor {:.2}).\n\
+             End-to-end = VAD silence wait {hangover_ms:.0} ms + AST first piece + TTS first audio. Live, TTS\n\
+             speaks that piece while the rest is generated; here they run one after the other.\n\
+             To compare with a cascade's end-to-end, take AST whole utterance instead of the first piece.",
+            time / 1000.0,
+            audio / 1000.0,
+            time / audio.max(1.0)
+        );
+    } else {
+        println!("\nEnd-to-end = VAD silence wait {hangover_ms:.0} ms + ASR finalize + MT + TTS first audio.");
+    }
+    println!("A real-time factor below 1.0 keeps up with live speech; aim for 0.3 or less.");
 }
 
 fn percentile(sorted: &[f64], q: f64) -> f64 {
@@ -324,8 +509,8 @@ fn pick_session<'a>(cfg: &'a Config, name: Option<&str>) -> anyhow::Result<&'a S
         None => cfg
             .sessions
             .iter()
-            .find(|s| s.enabled && s.chain() == Some(Chain::Cascade))
-            .context("no enabled ASR→MT→TTS session in config; pass --session"),
+            .find(|s| s.enabled && matches!(s.chain(), Some(Chain::Cascade | Chain::Ast)))
+            .context("no enabled ASR→MT→TTS or speech→translated text→TTS session in config; pass --session"),
     }
 }
 
@@ -404,6 +589,36 @@ mod tests {
         };
         run(&cfg, &reg, args).unwrap();
         assert!(dir.join("bench-1.wav").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bench_measures_the_ast_path() {
+        let mut cfg: Config = toml::from_str(tolmach_core::config::EXAMPLE_TOML).unwrap();
+        cfg.engines.insert("ast_stub".into(), toml::from_str("role = 'ast'\nkind = 'stub'").unwrap());
+        let s = &mut cfg.sessions[0];
+        (s.asr, s.mt, s.s2s) = (None, None, None);
+        s.ast = Some("ast_stub".into());
+        s.tts = Some("tts_stub".into());
+        let name = s.name.clone();
+        assert_eq!(pick_session(&cfg, None).unwrap().name, name, "an ast session is picked by default");
+        let mut set = EngineSet::default();
+        set.insert("ast_stub".to_string(), Registry::with_builtin().build("ast_stub", &cfg.engines["ast_stub"]).unwrap());
+        let params = StreamParams::new("t", "ru", "en");
+        let session = set.ast("ast_stub").unwrap().start_session(&params).unwrap();
+        let mut hearing = Hearing::Ast { session, min_words: 3, first_max_words: 2 };
+        let input = Input { name: "tone".into(), samples: vec![0.1; 16000] };
+        let tts: Arc<dyn TtsEngine> = Arc::new(tolmach_core::stub::StubTts::new(16000));
+        let (sample, _) = measure(&input, 16000, &mut hearing, &tts, &params, 450.0, false).unwrap();
+        let a = sample.ast.as_ref().expect("ast times");
+        assert!(sample.cascade.is_none());
+        assert!(!sample.translation.is_empty(), "{sample:?}");
+        assert!(a.ast_first_ms.is_some() && a.ast_first_piece_ms <= a.ast_total_ms, "{a:?}");
+        assert!((sample.audio_ms - 1000.0).abs() < 1.0);
+        assert_eq!(sample.end_to_end_ms, 450.0 + a.ast_first_piece_ms + sample.tts_first_audio_ms);
+        // the cascade's JSON keeps its shape; the ast's has its own fields
+        let json = serde_json::to_value(&sample).unwrap();
+        assert!(json.get("ast_total_ms").is_some() && json.get("asr_rtf").is_none(), "{json}");
     }
 
     /// The real-model example config parses, validates and only names engine

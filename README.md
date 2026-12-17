@@ -113,7 +113,7 @@ cargo build --release
 ./target/release/tolmachd dry-run --s2s      # same, through the direct S2S path
 ./target/release/tolmachd dry-run --ast      # same, through speech -> translated text (ast), then TTS
 
-# 2. Real models (English <-> Russian, ~4.5 GB; see docs/models.md)
+# 2. Real models (English <-> Russian, ~4.7 GB; see docs/models.md)
 sudo apt install espeak-ng                   # phonemes for Piper voices
 scripts/download-models.sh                   # into ~/.local/share/tolmach/models
 mkdir -p ~/.config/tolmach && cp config/models.example.toml ~/.config/tolmach/config.toml
@@ -175,7 +175,7 @@ Commands below are for PowerShell, from the repository root.
    defaults: in Settings > System > Sound set your **real** microphone and
    speakers/headphones back as default, otherwise Tolmach records its own output.
 
-4. Models (~4.5 GB, English <-> Russian). Use Git's bash, not `bash` from
+4. Models (~4.7 GB, English <-> Russian). Use Git's bash, not `bash` from
    PowerShell (that can be WSL, which would put the models into the Linux home):
 
    ```powershell
@@ -337,13 +337,13 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 | Config, validation, control socket, CLI | working |
 | Settings GUI | working: sessions, engines, endpoints, VAD, start/stop daemon, live subtitles |
 | llama.cpp translator | implemented (chat template or raw prompt, KV prefix reuse, history); builds and unit tests pass; not yet run on a real GGUF model |
-| Speech to translated text (`llama_ast`: Gemma 4 E2B/E4B on llama.cpp) | implemented; run on real weights (Windows, Vulkan on Iris Xe), also in a session with early speech: E4B gives the same text as `llama-server`, lazy loading, both directions on one model; see docs/ast-plan.md |
+| Speech to translated text (`llama_ast`: Gemma 4 E2B/E4B on llama.cpp) | implemented; run on real weights (Windows, Vulkan on Iris Xe), also in a session with early speech; on 96 sentences the same translation as `llama-server` for 86 (E2B) and 94 (E4B), 13–23% slower (likely the older bundled llama.cpp); lazy loading, both directions on one model; see docs/ast-plan.md |
 | Streaming ASR (`sherpa_online`: Nemotron 3.5 ASR Streaming, Zipformer, ...) | implemented on sherpa-onnx; run on real weights (Nemotron 3.5, ru and en, macOS): real-time factor 0.07 on an M4 Pro; see docs/models.md |
 | Utterance ASR (`sherpa_offline`: Parakeet TDT v3, Whisper, SenseVoice, ...) | implemented; same state |
 | TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; Kokoro (en) and Piper irina (ru) run on real weights (macOS) |
 | Translation (`ct2`: quickmt, Opus-MT on CTranslate2) | implemented, sentence-by-sentence partials; quickmt en↔ru run on real weights (macOS); ru→en invents words on one-word phrases (docs/models.md) |
-| `tolmachd bench` latency measurement | working (checked on stub engines) |
-| Model downloader with checksums (`scripts/download-models.sh`) | working (checked against a local mirror) |
+| `tolmachd bench` latency measurement | working: cascade and `ast` sessions; the `ast` path run on Gemma 4 E2B/E4B (Windows, Vulkan), see docs/ast-plan.md |
+| Model downloader with checksums (`scripts/download-models.sh`) | working (checked against a local mirror); the Gemma 4 presets are pinned to a commit and SHA-256, checked against Hugging Face but not downloaded through the script |
 | Cloud | config and protocol only |
 
 To test engines with real models (after `scripts/download-models.sh`):

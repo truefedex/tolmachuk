@@ -73,7 +73,8 @@ enum Cmd {
     },
     /// Measure the latency of a session's engines on this computer (no audio devices).
     Bench {
-        /// Session to measure (default: the first enabled ASR→MT→TTS session).
+        /// Session to measure (default: the first enabled ASR→MT→TTS or
+        /// speech→translated text→TTS session).
         #[arg(short, long)]
         session: Option<String>,
         /// Speech in the session's source language (any WAV; one utterance per file).

@@ -245,7 +245,8 @@ a stub engine, `tolmachd dry-run --ast`, and a third mode in `tolmach-gui`.
     still spoken. The cascade translates and speaks everything it heard, so
     *Apply* can now lose the last phrase.
 - Each utterance is heard on its own: no history, and the KV cache is cleared
-  each time. Audio over 30 s is cut there, with a warning.
+  each time, except the instruction before the audio (since A4). Audio over
+  30 s is cut there, with a warning.
 
 Measured on the i5-1335U (Vulkan, Iris Xe, `gpu_layers = 99`) with FLEURS
 clip 1510: ru, 12.4 s, and en, 7.1 s. The engine uses the llama.cpp bundled
@@ -264,6 +265,9 @@ release.
   They are not faster than one by one: the GPU is the limit.
 - E2B's differences come from the different llama.cpp build; E4B matches
   word for word, so the prompt and the parser are right.
+  - A4 showed the cause of the "Он" was how the prompt was evaluated:
+    with the instruction evaluated apart from the audio, as `llama-server`
+    does with its cached prefix, E2B hears "ООН" on the GPU too.
 - Two directions take more memory here than on `llama-server` with `-np 2`
   (3.8 GB for E2B), probably because each session has its own context and
   compute buffers.
@@ -281,7 +285,7 @@ release.
     answer at 2.8 s.
 - **A3's "done when" waits for A4.** It asks for `bench` through the `ast`
   path, and `bench` learns that path in A4. One clip per model is not that
-  check.
+  check. A4 ran it: the same text, but 13–23% slower (see A4).
 - Not checked yet: the Mac, a build without Vulkan, clips near 30 s.
 
 ### A4. Config, tools and downloads
@@ -303,6 +307,93 @@ shows `ast` sessions, `tolmachd engines` lists `ast` kinds, and
 - `download-models.sh` gets presets `ast-gemma-4-e2b` and `ast-gemma-4-e4b`,
   pinned to a commit and a SHA-256.
 - `docs/models.md` gets the Gemma 4 entries, with the section 6 numbers.
+
+**Done on 2026-12-17:**
+
+- **`bench`** measures `ast` sessions. One `AstSession` serves every input,
+  as live. Per input it records when the source text began, when the
+  translation began, when its first piece for early speech was complete
+  (the session's `early_speech`), the whole call and its real-time factor,
+  then TTS. End-to-end counts to the first piece. The cascade's JSON keeps
+  its shape.
+- **Catalogue.** `gemma-4-e2b` and `gemma-4-e4b` in the model's file name
+  give the tested languages: speech in en, fr, ru, uk; translation into en,
+  ru, uk. `llama_ast` cannot detect the source language (its prompt names
+  it), so `check` and the GUI now flag `source_lang = "auto"` on an `ast`
+  engine, and `llama_ast` refuses it.
+- **Downloads.** `ast-gemma-4-e2b` (4.3 GB) and `ast-gemma-4-e4b` (6.1 GB):
+  Google's QAT q4_0 GGUF and audio projector, pinned to a commit and SHA-256.
+  The hashes match Hugging Face and the files measured here; the URLs were
+  checked, but the files were not downloaded again through the script. The
+  default set is now E2B, Kokoro and Piper ru (4.7 GB).
+- **`config/models.example.toml`** uses Gemma 4 E2B for both sessions, with
+  E4B as a second engine section. The ASR and MT engines left it now rather
+  than in A6, so the default download no longer fetches them.
+- **GUI.** The engine page lists `llama_ast`'s keys. Sessions and the engine
+  picker came in A2; languages and the `auto` warning come from the
+  catalogue.
+- **Engine changes found by the check:**
+  - The instruction before the audio stays in the KV cache, as
+    `llama-server` keeps a common prefix: 0.2 s less per phrase on E2B.
+    `real_ast_prompt_parts_tokenize_as_the_whole` checks that the two parts
+    give the same tokens as the whole prompt.
+  - The sliding-window layers keep only their window (`swa_full = false`),
+    as `llama-server` does: E2B's two directions take 4.19 GB (peak working
+    set; private 4.70 GB) instead of 4.29 GB.
+  - A debug log gives the time to tokenize, to evaluate the prompt and to
+    generate (`--log tolmach_llama=debug`).
+
+**A3's check**: `bench` on the 24 FLEURS sentences per direction of section
+6, stub TTS, Vulkan on the Iris Xe, `gpu_layers = 99`, lazy mode on.
+Section 6's numbers come from `llama-server` b13413:
+
+| | ru → en | uk → en | en → ru | en → uk |
+|---|---|---|---|---|
+| E2B, median until the whole translation: `bench` / section 6 | 4.74 / 4.04 s | 4.99 / 4.20 s | 4.39 / 3.58 s | 4.64 / 3.86 s |
+| E2B, real-time factor | 0.46 / 0.38 | 0.52 / 0.43 | 0.51 / 0.42 | 0.54 / 0.44 |
+| E2B, the same translation / source text as section 6 | 22 / 23 of 24 | 21 / 23 | 21 / 24 | 22 / 22 |
+| E2B, first piece for TTS / source text begins | 3.68 / 1.45 s | 4.15 / 1.49 s | 3.30 / 1.44 s | 3.48 / 1.45 s |
+| E4B, median until the whole translation | 8.32 / 7.35 s | 8.35 / 7.35 s | 7.60 / 6.71 s | 8.27 / 7.31 s |
+| E4B, real-time factor | 0.80 / 0.69 | 0.88 / 0.77 | 0.88 / 0.76 | 0.94 / 0.82 |
+| E4B, the same translation / source text | 23 / 23 of 24 | 23 / 21 | 24 / 23 | 24 / 24 |
+| E4B, first piece for TTS / source text begins | 6.50 / 2.45 s | 6.86 / 2.48 s | 5.64 / 2.45 s | 6.11 / 2.44 s |
+
+- **The text is close; the speed is not.**
+  - E4B: 94 of 96 translations are identical to section 6's.
+  - E2B: 86 of 96. The other ten differ by a word or a clause, and none is
+    cut short. A few are worse, such as "Сто восемьдесят тарелок" for 108
+    plates (en → ru 1532), and a few are better.
+  - The source texts: 92 of 96 identical for E2B, 91 for E4B.
+  - Speed: E2B is 17–23% slower than section 6, E4B 13–14%. That is not
+    noise.
+- **Why.** Not our settings: 10 threads instead of 12, and lazy mode off,
+  changed nothing (E2B ru → en: 4.81 and 4.96 s). Our batch of 512 against
+  the server's 2048 does not matter either: a 12 s sentence is 318 new
+  positions, one batch either way. On
+  sentence 1510, evaluating the prompt and audio took 1455 ms against
+  1096 ms, and each generated token 52 ms against 48. `llama-cpp-sys-2`
+  0.1.161, the newest release (2026-11-03), bundles llama.cpp `d812350` of
+  2026-10-05: 1,984 commits before b13413, many of them Vulkan speed-ups.
+  The gap is most likely that version; not confirmed. A `llama-server`
+  built from `d812350`, or the upgrade itself, would show it.
+- **To close it**: a newer llama.cpp under `llama-cpp-2`, from a newer
+  release or from the git repository with its `llama.cpp` submodule moved
+  on. The lazy-mode code relies on `LlamaModel`'s layout and must be
+  checked then.
+- **Early speech helps.** The first piece of E2B's translation is ready
+  3.3–4.2 s after the end of speech, about 1 s before the whole of it, and
+  TTS starts on it then.
+- **The example config itself**, Gemma paths aside, with real voices:
+  `check` and `engines` show both sessions and Gemma's languages. `bench`
+  ran two FLEURS sentences and a `--say` phrase per direction, 3 runs:
+  - ru → en: Piper's "Привет! Как у тебя дела сегодня?" was heard right
+    and translated "Hi. How are you today?". First translated sound 4.1 s
+    after the end of speech (median; Kokoro's first audio 0.85 s).
+  - en → ru: Kokoro's "Hello, how are you today?" became "Здравствуйте,
+    как у вас дела сегодня?". First sound 3.5 s (Piper's first audio
+    0.38 s).
+  - Kokoro still skips English words missing from its lexicon
+    ("countries", "reflects"): the known problem under "Later".
 
 ### A6. What goes
 
