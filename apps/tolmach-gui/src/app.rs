@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tolmach_core::catalog::{check_language, engine_fits, Side};
 use tolmach_core::config::{
-    Config, EngineConfig, EngineRole, Endpoint, SessionConfig, MACOS_VIRTUAL_MIC_DEVICE, MACOS_VIRTUAL_SPEAKER_DEVICE,
+    Chain, Config, EngineConfig, EngineRole, Endpoint, SessionConfig, MACOS_VIRTUAL_MIC_DEVICE, MACOS_VIRTUAL_SPEAKER_DEVICE,
 };
 use tolmach_core::control;
 use tolmach_core::event::EventKind;
@@ -18,6 +18,7 @@ fn known_kinds(role: EngineRole) -> &'static [&'static str] {
     match role {
         EngineRole::Asr => &["stub", "cloud"],
         EngineRole::Mt => &["stub", "llama", "cloud"],
+        EngineRole::Ast => &["stub"],
         EngineRole::Tts => &["stub", "cloud"],
         EngineRole::S2s => &["stub", "cloud"],
     }
@@ -288,7 +289,7 @@ impl TolmachApp {
             .cfg
             .sessions
             .iter()
-            .filter(|s| [&s.asr, &s.mt, &s.tts, &s.s2s].iter().any(|r| r.as_deref() == Some(id.as_str())))
+            .filter(|s| s.engine_ids().any(|r| *r == id))
             .map(|s| s.name.clone())
             .collect();
 
@@ -480,32 +481,51 @@ fn session_editor(
         ui.end_row();
 
         ui.label("Mode");
-        let mut direct = s.s2s.is_some();
+        // an unfinished chain (an engine not chosen yet) still shows its mode
+        let mut chain = s.chain().unwrap_or(if s.s2s.is_some() {
+            Chain::Direct
+        } else if s.ast.is_some() {
+            Chain::Ast
+        } else {
+            Chain::Cascade
+        });
         ui.horizontal(|ui| {
-            let a = ui.radio_value(&mut direct, false, "Cascade: ASR, then MT, then TTS");
-            let b = ui.radio_value(&mut direct, true, "Direct speech-to-speech");
-            if a.changed() || b.changed() {
-                if direct {
-                    s.s2s = first_of(engines, EngineRole::S2s).or_else(|| Some(String::new()));
-                    s.asr = None;
-                    s.mt = None;
-                    s.tts = None;
-                } else {
-                    s.s2s = None;
-                    s.asr = first_of(engines, EngineRole::Asr);
-                    s.mt = first_of(engines, EngineRole::Mt);
-                    s.tts = first_of(engines, EngineRole::Tts);
+            let before = chain;
+            ui.radio_value(&mut chain, Chain::Cascade, "Cascade: ASR, then MT, then TTS");
+            ui.radio_value(&mut chain, Chain::Ast, "Speech to translated text, then TTS");
+            ui.radio_value(&mut chain, Chain::Direct, "Direct speech-to-speech");
+            if chain != before {
+                let tts = s.tts.take().or_else(|| first_of(engines, EngineRole::Tts));
+                (s.asr, s.mt, s.ast, s.s2s) = (None, None, None, None);
+                match chain {
+                    Chain::Cascade => {
+                        s.asr = first_of(engines, EngineRole::Asr);
+                        s.mt = first_of(engines, EngineRole::Mt);
+                        s.tts = tts;
+                    }
+                    Chain::Ast => {
+                        s.ast = first_of(engines, EngineRole::Ast).or_else(|| Some(String::new()));
+                        s.tts = tts;
+                    }
+                    Chain::Direct => {
+                        s.s2s = first_of(engines, EngineRole::S2s).or_else(|| Some(String::new()));
+                    }
                 }
             }
         });
         ui.end_row();
         let langs = (&s.source_lang.clone(), &s.target_lang.clone());
-        if direct {
-            engine_row(ui, "Speech-to-speech", &mut s.s2s, engines, EngineRole::S2s, langs);
-        } else {
-            engine_row(ui, "Recognition (ASR)", &mut s.asr, engines, EngineRole::Asr, langs);
-            engine_row(ui, "Translation (MT)", &mut s.mt, engines, EngineRole::Mt, langs);
-            engine_row(ui, "Voice (TTS)", &mut s.tts, engines, EngineRole::Tts, langs);
+        match chain {
+            Chain::Direct => engine_row(ui, "Speech-to-speech", &mut s.s2s, engines, EngineRole::S2s, langs),
+            Chain::Ast => {
+                engine_row(ui, "Speech to translated text", &mut s.ast, engines, EngineRole::Ast, langs);
+                engine_row(ui, "Voice (TTS)", &mut s.tts, engines, EngineRole::Tts, langs);
+            }
+            Chain::Cascade => {
+                engine_row(ui, "Recognition (ASR)", &mut s.asr, engines, EngineRole::Asr, langs);
+                engine_row(ui, "Translation (MT)", &mut s.mt, engines, EngineRole::Mt, langs);
+                engine_row(ui, "Voice (TTS)", &mut s.tts, engines, EngineRole::Tts, langs);
+            }
         }
 
         ui.label("Voice");
@@ -735,7 +755,7 @@ fn rename_engine(cfg: &mut Config, old: &str, new: &str) {
         cfg.engines.insert(new.to_string(), e);
     }
     for s in &mut cfg.sessions {
-        for r in [&mut s.asr, &mut s.mt, &mut s.tts, &mut s.s2s] {
+        for r in [&mut s.asr, &mut s.mt, &mut s.ast, &mut s.tts, &mut s.s2s] {
             if r.as_deref() == Some(old) {
                 *r = Some(new.to_string());
             }

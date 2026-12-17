@@ -111,6 +111,7 @@ cargo build --release
 # 1. Self-contained check: synthetic speech -> stub ASR/MT/TTS -> WAV file
 ./target/release/tolmachd dry-run            # writes dry-run-output.wav
 ./target/release/tolmachd dry-run --s2s      # same, through the direct S2S path
+./target/release/tolmachd dry-run --ast      # same, through speech -> translated text (ast), then TTS
 
 # 2. Real models (English <-> Russian, ~4.5 GB; see docs/models.md)
 sudo apt install espeak-ng                   # phonemes for Piper voices
@@ -231,7 +232,7 @@ llama context, its own recognizer state).
 
 | crate | role |
 |-------|------|
-| `crates/tolmach-core` | No audio-backend or model code. Engine traits (`AsrEngine`, `Translator`, `TtsEngine`, `S2sEngine`), audio I/O traits, resampler, energy VAD, session pipeline, config, events, control protocol, engine registry, stub engines, test signals. |
+| `crates/tolmach-core` | No audio-backend or model code. Engine traits (`AsrEngine`, `Translator`, `AstEngine`, `TtsEngine`, `S2sEngine`), audio I/O traits, resampler, energy VAD, session pipeline, config, events, control protocol, engine registry, stub engines, test signals. |
 | `crates/tolmach-audio` | Audio endpoints: PipeWire virtual mic/speaker (Linux), physical devices via cpal (all OSes), WAV files, null. Real-time callbacks talk to the pipeline through lock-free ring buffers. |
 | `crates/tolmach-llama` | `kind = "llama"` translator on llama.cpp through the `llama-cpp-2` crate. |
 | `crates/tolmach-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
@@ -272,8 +273,8 @@ llama context, its own recognizer state).
   so a speaker who barely pauses is translated in pieces of a few seconds.
   Partial results already go to the event stream (subtitles); latency is
   measured per stage
-  (`asr_finalize`, `mt`, `tts_first_audio`, `processing`, `playback_wait`,
-  `end_to_end`). `end_to_end` is the time until the translation is *heard*:
+  (`asr_finalize`, `mt`, `ast_first`, `ast`, `tts_first_audio`, `processing`,
+  `playback_wait`, `end_to_end`). `end_to_end` is the time until the translation is *heard*:
   on live outputs a phrase may wait behind earlier translated speech
   (`playback_wait`).
 * **Keeping up.** A translation can take longer to say than the original

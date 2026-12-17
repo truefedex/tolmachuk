@@ -6,6 +6,9 @@
 //!               (resample,   │      │      │    (resample)
 //!                VAD)        └──────┴──────┴──► events (subtitles, latency)
 //!
+//!  ast mode:     capture ─► ast ─► tts ─► playback
+//!               (speech straight to translated text, one utterance at a time)
+//!
 //!  direct mode:  capture ─► s2s ─► playback
 //! ```
 //!
@@ -16,8 +19,8 @@
 //! thread stops (stop flag, end of file, or error) and drops its sender, every
 //! following stage drains its queue and exits, and the output is finished last.
 
-use crate::audio::{AudioInput, AudioOutput, LinearResampler, ReadResult};
-use crate::config::{CatchUpConfig, EarlySpeechConfig, SessionConfig};
+use crate::audio::{samples_to_duration, AudioInput, AudioOutput, LinearResampler, ReadResult};
+use crate::config::{CatchUpConfig, Chain, EarlySpeechConfig, SessionConfig};
 use crate::engine::*;
 use crate::event::{Event, EventKind, EventSender};
 use crate::registry::EngineSet;
@@ -35,27 +38,40 @@ use std::time::{Duration, Instant};
 #[derive(Clone)]
 pub enum Processor {
     Cascade { asr: Arc<dyn AsrEngine>, mt: Arc<dyn Translator>, tts: Arc<dyn TtsEngine> },
+    /// Speech straight to translated text, then TTS.
+    Ast { ast: Arc<dyn AstEngine>, tts: Arc<dyn TtsEngine> },
     Direct(Arc<dyn S2sEngine>),
 }
 
 impl Processor {
     pub fn from_session(cfg: &SessionConfig, engines: &EngineSet) -> crate::Result<Self> {
-        if let Some(id) = &cfg.s2s {
-            return Ok(Processor::Direct(engines.s2s(id)?));
-        }
         let get = |o: &Option<String>, what: &str| {
             o.clone().ok_or_else(|| anyhow!("session {:?}: no {what} engine", cfg.name))
         };
-        Ok(Processor::Cascade {
-            asr: engines.asr(&get(&cfg.asr, "asr")?)?,
-            mt: engines.mt(&get(&cfg.mt, "mt")?)?,
-            tts: engines.tts(&get(&cfg.tts, "tts")?)?,
+        Ok(match cfg.chain() {
+            Some(Chain::Cascade) => Processor::Cascade {
+                asr: engines.asr(&get(&cfg.asr, "asr")?)?,
+                mt: engines.mt(&get(&cfg.mt, "mt")?)?,
+                tts: engines.tts(&get(&cfg.tts, "tts")?)?,
+            },
+            Some(Chain::Ast) => Processor::Ast {
+                ast: engines.ast(&get(&cfg.ast, "ast")?)?,
+                tts: engines.tts(&get(&cfg.tts, "tts")?)?,
+            },
+            Some(Chain::Direct) => Processor::Direct(engines.s2s(&get(&cfg.s2s, "s2s")?)?),
+            None => {
+                return Err(anyhow!(
+                    "session {:?}: its engines form no chain (asr + mt + tts, ast + tts, or s2s)",
+                    cfg.name
+                ))
+            }
         })
     }
 
     fn input_rate(&self) -> u32 {
         match self {
             Processor::Cascade { asr, .. } => asr.sample_rate(),
+            Processor::Ast { ast, .. } => ast.sample_rate(),
             Processor::Direct(s) => s.input_sample_rate(),
         }
     }
@@ -65,6 +81,7 @@ impl Processor {
             Processor::Cascade { asr, mt, tts } => {
                 format!("{} → {} → {}", asr.name(), mt.name(), tts.name())
             }
+            Processor::Ast { ast, tts } => format!("{} → {}", ast.name(), tts.name()),
             Processor::Direct(s) => format!("direct {}", s.name()),
         }
     }
@@ -111,8 +128,8 @@ struct Committed {
 }
 
 /// A piece of translation for the TTS stage: one or more sentences. The
-/// translation of an utterance arrives sentence by sentence while the MT
-/// engine is still generating, so speech can start early.
+/// translation of an utterance arrives sentence by sentence while the MT or
+/// AST engine is still generating, so speech can start early.
 struct ToSpeak {
     /// May be empty: the last piece of an utterance only tells that its
     /// translation is complete.
@@ -358,6 +375,17 @@ pub fn spawn_session(
                 tts_stage(ctx, tts, p, out_rate, speed, &catch_up, &clock, tts_rx, play_tx)
             })?);
         }
+        Processor::Ast { ast, tts } => {
+            let (tts_tx, tts_rx) = bounded::<ToSpeak>(QUEUE);
+            let p = spec.params.clone();
+            let early = spec.early_speech.clone();
+            threads.push(ctx.spawn("ast", move |ctx| ast_stage(ctx, ast, p, &early, seg_rx, tts_tx))?);
+            let p = spec.params.clone();
+            let (speed, catch_up, clock) = (spec.speed, spec.catch_up.clone(), clock.clone());
+            threads.push(ctx.spawn("tts", move |ctx| {
+                tts_stage(ctx, tts, p, out_rate, speed, &catch_up, &clock, tts_rx, play_tx)
+            })?);
+        }
         Processor::Direct(s2s) => {
             let p = spec.params.clone();
             threads.push(ctx.spawn("s2s", move |ctx| s2s_stage(ctx, s2s, p, out_rate, seg_rx, play_tx))?);
@@ -462,66 +490,215 @@ fn mt_stage(
     tx: Sender<ToSpeak>,
 ) -> crate::Result<()> {
     let mut session = mt.start_session(&params)?;
-    // Translation length / source length in characters, learned per session:
-    // tells TTS how much of a translation is still to come.
-    let mut ratio = 1.1f32;
+    let mut ratio = LengthRatio::new();
     for (utterance, c) in (0u64..).zip(rx) {
         let t0 = Instant::now();
-        let expected = (count_chars(&c.text) as f32 * ratio) as usize;
-        // Pieces of the partial translation go to TTS as soon as they are
-        // complete (see `EarlySpeechConfig`); `spoken` is what was sent.
-        let mut spoken = String::new();
-        let mut stopped = false;
-        let speak = |text: &str, spoken: &str, last: bool, stopped: &mut bool| {
-            let piece = text.trim();
-            if (piece.is_empty() && !last) || *stopped {
-                return;
-            }
-            let said = count_chars(spoken) + count_chars(piece);
-            let chars_to_come = if last { 0 } else { expected.saturating_sub(said).max(1) };
-            let item = ToSpeak {
-                text: piece.to_string(),
-                utterance,
-                origin: c.origin,
-                spoken_for: c.spoken_for,
-                first: spoken.trim().is_empty(),
-                chars_to_come,
-            };
-            *stopped = tx.send(item).is_err();
-        };
+        let expected = ratio.expected(count_chars(&c.text));
+        let mut pieces = Pieces::new(&tx, early, utterance, c.origin, c.spoken_for, expected);
         let translated = session.translate(&c.text, &mut |partial| {
             ctx.emit(EventKind::Translation {
                 source: c.text.clone(),
                 text: partial.to_string(),
                 is_final: false,
             });
-            // engines extend their partial translation; if one ever rewrites
-            // what was already spoken, wait for the final text
-            while let Some(rest) = partial.strip_prefix(spoken.as_str()) {
-                let max = if spoken.trim().is_empty() { early.first_max_words } else { early.max_words };
-                let Some(n) = crate::text::early_chunk(rest, early.min_words as usize, max as usize) else { break };
-                speak(&rest[..n], &spoken, false, &mut stopped);
-                spoken.push_str(&rest[..n]);
-            }
+            pieces.partial(partial);
         })?;
         ctx.latency("mt", t0);
         ctx.emit(EventKind::Translation { source: c.text.clone(), text: translated.clone(), is_final: true });
-        // the rest; should the final text differ from the spoken part, say
-        // it from where they part (repeating a few words beats losing them)
-        let common = common_prefix_len(&translated, &spoken);
-        if common < spoken.len() {
-            tracing::debug!(session = %ctx.name, spoken = %spoken, final_text = %translated, "translation changed after speaking began");
-        }
-        speak(&translated[common..], &spoken[..common.min(spoken.len())], true, &mut stopped);
-        let (src, dst) = (count_chars(&c.text), count_chars(&translated));
-        if src >= 20 && dst > 0 {
-            ratio = 0.7 * ratio + 0.3 * (dst as f32 / src as f32).clamp(0.3, 3.0);
-        }
-        if stopped {
-            return Err(anyhow!("tts stage stopped"));
-        }
+        pieces.finish(&translated, &ctx.name)?;
+        ratio.learn(&c.text, &translated);
     }
     Ok(())
+}
+
+/// Speech straight to translated text: collects each utterance's audio
+/// until the VAD ends it, then has the engine hear it all at once. The
+/// source text is shown as it comes, and the translation goes to TTS in
+/// pieces as in `mt_stage`.
+fn ast_stage(
+    ctx: &Ctx,
+    ast: Arc<dyn AstEngine>,
+    params: StreamParams,
+    early: &EarlySpeechConfig,
+    rx: Receiver<Seg>,
+    tx: Sender<ToSpeak>,
+) -> crate::Result<()> {
+    let mut session = ast.start_session(&params)?;
+    let rate = ast.sample_rate();
+    let mut ratio = LengthRatio::new();
+    let mut audio: Vec<f32> = Vec::new();
+    let mut utterance = 0u64;
+    for msg in rx {
+        let at = match msg {
+            Seg::Audio(a) => {
+                audio.extend_from_slice(&a);
+                continue;
+            }
+            Seg::End { at } => at,
+        };
+        if audio.is_empty() {
+            continue;
+        }
+        // from the samples, not arrival times, so file inputs get it right too
+        let spoken_for = samples_to_duration(audio.len(), rate);
+        let mut heard = String::new();
+        let mut source_shown = false;
+        let mut pieces: Option<Pieces> = None;
+        let result = session.translate(&audio, &mut |p| {
+            if p.translation.is_empty() {
+                // the source text as it grows
+                if !source_shown && !p.source.trim().is_empty() && p.source != heard {
+                    heard.clone_from(&p.source);
+                    ctx.emit(EventKind::Transcript { text: p.source.clone(), is_final: false });
+                }
+                return;
+            }
+            if pieces.is_none() {
+                // the translation has begun, so the source text is complete
+                if !p.source.trim().is_empty() {
+                    ctx.emit(EventKind::Transcript { text: p.source.clone(), is_final: true });
+                    source_shown = true;
+                }
+                ctx.latency("ast_first", at);
+                let expected = ratio.expected(source_chars(&p.source, spoken_for));
+                pieces = Some(Pieces::new(&tx, early, utterance, at, spoken_for, expected));
+            }
+            ctx.emit(EventKind::Translation {
+                source: p.source.clone(),
+                text: p.translation.clone(),
+                is_final: false,
+            });
+            if let Some(pieces) = pieces.as_mut() {
+                pieces.partial(&p.translation);
+            }
+        })?;
+        audio.clear();
+        ctx.latency("ast", at);
+        let AstResult { source, translation } = result;
+        if !source_shown && !source.trim().is_empty() {
+            ctx.emit(EventKind::Transcript { text: source.clone(), is_final: true });
+        }
+        if translation.trim().is_empty() && pieces.is_none() {
+            continue; // nothing to say: silence or noise
+        }
+        ctx.emit(EventKind::Translation { source: source.clone(), text: translation.clone(), is_final: true });
+        let pieces = pieces.unwrap_or_else(|| {
+            let expected = ratio.expected(source_chars(&source, spoken_for));
+            Pieces::new(&tx, early, utterance, at, spoken_for, expected)
+        });
+        pieces.finish(&translation, &ctx.name)?;
+        ratio.learn(&source, &translation);
+        utterance += 1;
+    }
+    Ok(())
+}
+
+/// Characters of a source text, or, when there is none, an estimate from
+/// how long the speaker spoke (about 13 a second).
+fn source_chars(source: &str, spoken_for: Duration) -> usize {
+    match count_chars(source) {
+        0 => (spoken_for.as_secs_f32() * 13.0) as usize,
+        n => n,
+    }
+}
+
+/// Translation length over source length in characters, learned per
+/// session: tells TTS how much of a translation is still to come.
+struct LengthRatio(f32);
+
+impl LengthRatio {
+    fn new() -> Self {
+        Self(1.1)
+    }
+    fn expected(&self, source_chars: usize) -> usize {
+        (source_chars as f32 * self.0) as usize
+    }
+    fn learn(&mut self, source: &str, translation: &str) {
+        let (src, dst) = (count_chars(source), count_chars(translation));
+        if src >= 20 && dst > 0 {
+            self.0 = 0.7 * self.0 + 0.3 * (dst as f32 / src as f32).clamp(0.3, 3.0);
+        }
+    }
+}
+
+/// Hands one utterance's translation to the TTS stage: pieces of it as soon
+/// as they are complete, while it is still being generated (see
+/// `EarlySpeechConfig`), then the rest once it is final.
+struct Pieces<'a> {
+    tx: &'a Sender<ToSpeak>,
+    early: &'a EarlySpeechConfig,
+    utterance: u64,
+    origin: Instant,
+    spoken_for: Duration,
+    /// Expected characters of the whole translation.
+    expected: usize,
+    /// What was sent so far.
+    spoken: String,
+    /// The TTS stage is gone.
+    stopped: bool,
+}
+
+impl<'a> Pieces<'a> {
+    fn new(
+        tx: &'a Sender<ToSpeak>,
+        early: &'a EarlySpeechConfig,
+        utterance: u64,
+        origin: Instant,
+        spoken_for: Duration,
+        expected: usize,
+    ) -> Self {
+        Self { tx, early, utterance, origin, spoken_for, expected, spoken: String::new(), stopped: false }
+    }
+
+    /// Send `piece`, which follows `said` characters already sent. Only the
+    /// last piece may be empty: it tells that the translation is complete.
+    fn send(&mut self, piece: &str, said: usize, first: bool, last: bool) {
+        let piece = piece.trim();
+        if (piece.is_empty() && !last) || self.stopped {
+            return;
+        }
+        let chars_to_come = if last { 0 } else { self.expected.saturating_sub(said + count_chars(piece)).max(1) };
+        let item = ToSpeak {
+            text: piece.to_string(),
+            utterance: self.utterance,
+            origin: self.origin,
+            spoken_for: self.spoken_for,
+            first,
+            chars_to_come,
+        };
+        self.stopped = self.tx.send(item).is_err();
+    }
+
+    /// The translation so far: send the pieces of it that are complete.
+    fn partial(&mut self, partial: &str) {
+        // engines extend their partial translation; if one ever rewrites
+        // what was already spoken, wait for the final text
+        while let Some(rest) = partial.strip_prefix(self.spoken.as_str()) {
+            let first = self.spoken.trim().is_empty();
+            let max = if first { self.early.first_max_words } else { self.early.max_words };
+            let Some(n) = crate::text::early_chunk(rest, self.early.min_words as usize, max as usize) else { break };
+            let piece = &rest[..n];
+            self.send(piece, count_chars(&self.spoken), first, false);
+            self.spoken.push_str(piece);
+        }
+    }
+
+    /// The final translation: send what was not sent yet. Should it differ
+    /// from what was sent, say it from where they part (repeating a few
+    /// words beats losing them).
+    fn finish(mut self, translated: &str, session: &str) -> crate::Result<()> {
+        let common = common_prefix_len(translated, &self.spoken);
+        if common < self.spoken.len() {
+            tracing::debug!(session, spoken = %self.spoken, final_text = %translated, "translation changed after speaking began");
+        }
+        let kept = &self.spoken[..common.min(self.spoken.len())];
+        let (said, first) = (count_chars(kept), kept.trim().is_empty());
+        self.send(&translated[common..], said, first, true);
+        if self.stopped {
+            return Err(anyhow!("tts stage stopped"));
+        }
+        Ok(())
+    }
 }
 
 fn count_chars(t: &str) -> usize {
@@ -843,6 +1020,10 @@ mod tests {
         role = "s2s"
         kind = "stub"
         script = ["Один.", "Два три.", "Чотири п'ять шість."]
+        [engines.ast]
+        role = "ast"
+        kind = "stub"
+        script = ["Один.", "Два три.", "Чотири п'ять шість."]
     "#;
 
     fn finals(ev: &[Event]) -> Vec<String> {
@@ -880,6 +1061,85 @@ mod tests {
         let (ev, out) = run(&toml);
         assert_eq!(finals(&ev).len(), 3);
         assert!(!out.buffer.lock().is_empty());
+    }
+
+    /// Speech → translated text: one call per utterance gives the source
+    /// text (shown as it grows) and the translation, which is spoken.
+    #[test]
+    fn ast_mode_translates_every_utterance() {
+        let toml = format!(
+            "{ENGINES}\n[[sessions]]\nname='a'\nsource_lang='uk'\ntarget_lang='en'\n\
+             input={{kind='null'}}\noutput={{kind='null'}}\nast='ast'\ntts='tts'\n"
+        );
+        let (ev, out) = run(&toml);
+        let lines = ["Один.", "Два три.", "Чотири п'ять шість."];
+        assert_eq!(finals(&ev), lines.map(|l| format!("[en] {l}")));
+        let heard: Vec<&str> = ev
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Transcript { text, is_final: true } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(heard, lines);
+        // the translation carries its source
+        let sources: Vec<&str> = ev
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Translation { source, is_final: true, .. } => Some(source.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sources, lines);
+        // "Два три." grows word by word before it is final
+        assert!(ev.iter().any(|e| matches!(&e.kind, EventKind::Transcript { text, is_final: false } if text == "Два")));
+        for stage in ["ast_first", "ast", "end_to_end"] {
+            let n = count(&ev, |k| matches!(k, EventKind::Latency { stage: s, .. } if s == stage));
+            assert_eq!(n, 3, "{stage}");
+        }
+        assert!(matches!(&ev[0].kind, EventKind::SessionStarted { engines, .. } if engines == "stub-ast → stub-tts"));
+        assert!(*out.finished.lock());
+        assert!(out.buffer.lock().len() > 48_000, "output too short");
+    }
+
+    /// An utterance the engine finds nothing in is neither shown nor spoken.
+    #[test]
+    fn ast_says_nothing_for_an_empty_result() {
+        struct Silent;
+        impl AstEngine for Silent {
+            fn name(&self) -> &str {
+                "silent"
+            }
+            fn sample_rate(&self) -> u32 {
+                16_000
+            }
+            fn start_session(&self, _: &StreamParams) -> crate::Result<Box<dyn AstSession>> {
+                struct S;
+                impl AstSession for S {
+                    fn translate(&mut self, _: &[f32], _: &mut dyn FnMut(&AstResult)) -> crate::Result<AstResult> {
+                        Ok(AstResult::default())
+                    }
+                }
+                Ok(Box::new(S))
+            }
+        }
+        let spec = SessionSpec {
+            params: StreamParams::new("s", "uk", "en"),
+            speed: 1.0,
+            vad: Default::default(),
+            catch_up: Default::default(),
+            early_speech: Default::default(),
+            processor: Processor::Ast { ast: Arc::new(Silent), tts: Arc::new(crate::stub::StubTts::new(16_000)) },
+        };
+        let input = MemoryInput::new(16_000, speech_like_signal(16_000, 2), false, "synthetic");
+        let output = MemoryOutput::new(16_000);
+        let (tx, rx) = crossbeam_channel::unbounded();
+        spawn_session(spec, Box::new(input), Box::new(output.clone()), tx).unwrap().join().unwrap();
+        let ev: Vec<Event> = rx.try_iter().collect();
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Latency { stage, .. } if stage == "ast")), 2);
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Transcript { .. } | EventKind::Translation { .. })), 0);
+        assert_eq!(count(&ev, |k| matches!(k, EventKind::Speaking { .. })), 0);
+        assert!(output.buffer.lock().is_empty());
     }
 
     #[test]
@@ -1006,13 +1266,16 @@ mod tests {
     }
 
     /// What a session with stub engines speaks, piece by piece, for one
-    /// recognized phrase.
-    fn spoken_pieces(script: &str) -> (Vec<String>, Vec<Event>) {
+    /// recognized phrase: through the cascade, or with `ast` through the
+    /// speech → translated text chain.
+    fn spoken_pieces(script: &str, ast: bool) -> (Vec<String>, Vec<Event>) {
+        let chain = if ast { "ast='ast'" } else { "asr='asr'\nmt='mt'" };
         let toml = format!(
             "[engines.asr]\nrole='asr'\nkind='stub'\nscript=['{script}']\n\
              [engines.mt]\nrole='mt'\nkind='stub'\n\
+             [engines.ast]\nrole='ast'\nkind='stub'\nscript=['{script}']\n\
              [engines.tts]\nrole='tts'\nkind='stub'\nsample_rate=16000\n\
-             [[sessions]]\nname='c'\ninput={{kind='null'}}\noutput={{kind='null'}}\nasr='asr'\nmt='mt'\ntts='tts'\n"
+             [[sessions]]\nname='c'\ninput={{kind='null'}}\noutput={{kind='null'}}\n{chain}\ntts='tts'\n"
         );
         let cfg = Config::from_toml_str(&toml).unwrap();
         let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
@@ -1036,11 +1299,13 @@ mod tests {
     /// measured once per utterance.
     #[test]
     fn translation_is_spoken_in_pieces() {
-        let (spoken, ev) = spoken_pieces("One two three. Four five six. Seven eight.");
-        assert_eq!(spoken, ["[en] One two three.", "Four five six.", "Seven eight."]);
-        assert_eq!(count(&ev, |k| matches!(k, EventKind::Latency { stage, .. } if stage == "end_to_end")), 1);
-        let (spoken, _) = spoken_pieces("one two three four five six seven eight nine ten");
-        assert_eq!(spoken, ["[en] one two three four five", "six seven eight nine ten"]);
+        for ast in [false, true] {
+            let (spoken, ev) = spoken_pieces("One two three. Four five six. Seven eight.", ast);
+            assert_eq!(spoken, ["[en] One two three.", "Four five six.", "Seven eight."], "ast: {ast}");
+            assert_eq!(count(&ev, |k| matches!(k, EventKind::Latency { stage, .. } if stage == "end_to_end")), 1);
+            let (spoken, _) = spoken_pieces("one two three four five six seven eight nine ten", ast);
+            assert_eq!(spoken, ["[en] one two three four five", "six seven eight nine ten"], "ast: {ast}");
+        }
     }
 
     /// Twelve long phrases arrive at once; each is spoken in two pieces (its

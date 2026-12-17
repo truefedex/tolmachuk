@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tolmach_core::audio::LinearResampler;
-use tolmach_core::config::{Config, EngineRole, SessionConfig};
+use tolmach_core::config::{Chain, Config, EngineRole, SessionConfig};
 use tolmach_core::engine::{AsrEngine, StreamParams, Translator, TtsEngine};
 use tolmach_core::lang::Lang;
 use tolmach_core::registry::{EngineSet, Registry};
@@ -71,8 +71,8 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
         );
     }
     let session = pick_session(cfg, args.session.as_deref())?;
-    let (asr_id, mt_id, tts_id) = match (&session.asr, &session.mt, &session.tts, &session.s2s) {
-        (Some(a), Some(m), Some(t), None) => (a.clone(), m.clone(), t.clone()),
+    let (asr_id, mt_id, tts_id) = match (session.chain(), &session.asr, &session.mt, &session.tts) {
+        (Some(Chain::Cascade), Some(a), Some(m), Some(t)) => (a.clone(), m.clone(), t.clone()),
         _ => bail!("session {:?} is not an ASR→MT→TTS session; bench measures cascades", session.name),
     };
 
@@ -324,7 +324,7 @@ fn pick_session<'a>(cfg: &'a Config, name: Option<&str>) -> anyhow::Result<&'a S
         None => cfg
             .sessions
             .iter()
-            .find(|s| s.enabled && s.s2s.is_none())
+            .find(|s| s.enabled && s.chain() == Some(Chain::Cascade))
             .context("no enabled ASR→MT→TTS session in config; pass --session"),
     }
 }

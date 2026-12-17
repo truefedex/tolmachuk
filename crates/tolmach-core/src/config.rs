@@ -54,16 +54,20 @@ impl Default for GeneralConfig {
 pub enum EngineRole {
     Asr,
     Mt,
+    /// Speech straight to translated text (ASR and MT in one model).
+    Ast,
     Tts,
     S2s,
 }
 
 impl EngineRole {
-    pub const ALL: [EngineRole; 4] = [EngineRole::Asr, EngineRole::Mt, EngineRole::Tts, EngineRole::S2s];
+    pub const ALL: [EngineRole; 5] =
+        [EngineRole::Asr, EngineRole::Mt, EngineRole::Ast, EngineRole::Tts, EngineRole::S2s];
     pub fn as_str(self) -> &'static str {
         match self {
             EngineRole::Asr => "asr",
             EngineRole::Mt => "mt",
+            EngineRole::Ast => "ast",
             EngineRole::Tts => "tts",
             EngineRole::S2s => "s2s",
         }
@@ -182,11 +186,14 @@ pub struct SessionConfig {
     pub target_lang: Lang,
     pub input: Endpoint,
     pub output: Endpoint,
-    /// Cascade engines (ids from `[engines]`)...
+    /// Engines (ids from `[engines]`), one of three chains: `asr` + `mt` +
+    /// `tts` (the cascade), `ast` + `tts`, or `s2s` alone.
     pub asr: Option<String>,
     pub mt: Option<String>,
+    /// Speech straight to translated text, in place of `asr` and `mt`.
+    pub ast: Option<String>,
     pub tts: Option<String>,
-    /// ...or one direct speech-to-speech engine instead of the three above.
+    /// One direct speech-to-speech engine in place of all the others.
     pub s2s: Option<String>,
     pub voice: Option<String>,
     /// Speaking rate of the translated speech, 0.5..=4.0 (pitch unchanged).
@@ -265,6 +272,36 @@ impl CatchUpConfig {
     }
 }
 
+/// Which engines a session runs (see [`SessionConfig::chain`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chain {
+    /// `asr` + `mt` + `tts`.
+    Cascade,
+    /// `ast` + `tts`.
+    Ast,
+    /// `s2s` alone.
+    Direct,
+}
+
+impl SessionConfig {
+    /// The chain this session's engines form, or `None` if they form none
+    /// (one missing, or engines of two chains).
+    pub fn chain(&self) -> Option<Chain> {
+        let set = |o: &Option<String>| o.is_some();
+        match (set(&self.asr), set(&self.mt), set(&self.ast), set(&self.tts), set(&self.s2s)) {
+            (true, true, false, true, false) => Some(Chain::Cascade),
+            (false, false, true, true, false) => Some(Chain::Ast),
+            (false, false, false, false, true) => Some(Chain::Direct),
+            _ => None,
+        }
+    }
+
+    /// Every engine id the session refers to.
+    pub fn engine_ids(&self) -> impl Iterator<Item = &String> {
+        [&self.asr, &self.mt, &self.ast, &self.tts, &self.s2s].into_iter().flatten()
+    }
+}
+
 impl Default for SessionConfig {
     fn default() -> Self {
         Self {
@@ -276,6 +313,7 @@ impl Default for SessionConfig {
             output: Endpoint::Default,
             asr: None,
             mt: None,
+            ast: None,
             tts: None,
             s2s: None,
             voice: None,
@@ -365,13 +403,14 @@ impl Config {
             };
             check(&s.asr, EngineRole::Asr)?;
             check(&s.mt, EngineRole::Mt)?;
+            check(&s.ast, EngineRole::Ast)?;
             check(&s.tts, EngineRole::Tts)?;
             check(&s.s2s, EngineRole::S2s)?;
-            let cascade = s.asr.is_some() && s.mt.is_some() && s.tts.is_some();
-            match (s.s2s.is_some(), cascade) {
-                (true, false) | (false, true) => {}
-                (true, true) => bail!("session {:?}: set either s2s or asr+mt+tts, not both", s.name),
-                (false, false) => bail!("session {:?}: needs s2s or all of asr, mt and tts", s.name),
+            if s.chain().is_none() {
+                bail!(
+                    "session {:?}: set the engines of one chain: asr + mt + tts, ast + tts, or s2s alone",
+                    s.name
+                );
             }
         }
         // On macOS a loopback device carries what is played into it to its
@@ -462,6 +501,40 @@ mod tests {
         let mut cfg = Config::example();
         cfg.sessions[0].input = Endpoint::VirtualMic { name: "x".into(), description: None, device: None };
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn engines_must_form_one_chain() {
+        let toml = "[engines.asr]\nrole='asr'\nkind='stub'\n[engines.mt]\nrole='mt'\nkind='stub'\n\
+                    [engines.ast]\nrole='ast'\nkind='stub'\n[engines.tts]\nrole='tts'\nkind='stub'\n\
+                    [engines.s2s]\nrole='s2s'\nkind='stub'\n[[sessions]]\nname='s'\n";
+        let with = |engines: &[&str]| {
+            let mut cfg = Config::from_toml_str(toml).unwrap();
+            let s = &mut cfg.sessions[0];
+            for e in engines {
+                let id = Some(e.to_string());
+                match *e {
+                    "asr" => s.asr = id,
+                    "mt" => s.mt = id,
+                    "ast" => s.ast = id,
+                    "tts" => s.tts = id,
+                    _ => s.s2s = id,
+                }
+            }
+            (cfg.sessions[0].chain(), cfg.validate().is_ok())
+        };
+        assert_eq!(with(&["asr", "mt", "tts"]), (Some(Chain::Cascade), true));
+        assert_eq!(with(&["ast", "tts"]), (Some(Chain::Ast), true));
+        assert_eq!(with(&["s2s"]), (Some(Chain::Direct), true));
+        for broken in [&["ast"][..], &["ast", "mt", "tts"], &["asr", "ast", "tts"], &["s2s", "tts"], &["asr", "mt"], &[]] {
+            assert_eq!(with(broken), (None, false), "{broken:?}");
+        }
+        // an ast slot must name an ast engine
+        let mut cfg = Config::from_toml_str(toml).unwrap();
+        cfg.sessions[0].ast = Some("mt".into());
+        cfg.sessions[0].tts = Some("tts".into());
+        let err = cfg.validate().unwrap_err().to_string();
+        assert!(err.contains("has role mt, expected ast"), "{err}");
     }
 
     #[test]

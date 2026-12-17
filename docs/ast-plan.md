@@ -164,6 +164,9 @@ Order:
 
 ### A2. The `ast` role
 
+Done on 2026-12-17: the trait, the role, the `ast` session field, the stage,
+a stub engine, `tolmachd dry-run --ast`, and a third mode in `tolmach-gui`.
+
 - **Trait.** `AstEngine` (`Send + Sync`) gives the sample rate and opens a
   per-session `AstSession`.
   - `AstSession::translate(audio, on_partial)` takes one utterance and
@@ -211,8 +214,19 @@ Order:
     audio encoding, or a second projector at about 1 GB more.
 - A real-model test marked `#[ignore]`, gated on an environment variable, as
   the other engines have.
+- **Decide whether a call can be stopped partway.** `AstSession::translate`
+  runs to the end, so stopping a session or *Apply* waits for it: up to about
+  7 s with E4B on the i5 (`mt_stage` has the same gap today, about 3 s).
+  Letting `on_partial` return "stop" is cheap while no real engine implements
+  the trait, and costs a change to every engine later.
 
 ### A4. Config, tools and downloads
+
+A2 already did some of this: `tolmach-gui` has a third session mode (speech
+to translated text, then TTS) with an `ast` engine picker, `tolmachd check`
+shows `ast` sessions, `tolmachd engines` lists `ast` kinds, and
+`tolmachd dry-run --ast` runs the path with a stub. `bench` still refuses
+`ast` sessions.
 
 - `catalog.rs` knows Gemma 4's languages. The card says "35+" without a
   list, so the catalogue lists the languages we have tested. A config can

@@ -80,6 +80,36 @@ pub trait TranslatorSession: Send {
     fn translate(&mut self, text: &str, on_partial: &mut dyn FnMut(&str)) -> crate::Result<String>;
 }
 
+// ------------------------------------------ speech → translated text ----
+
+/// What an `ast` engine knows about one utterance: what was said, in the
+/// source language, and its translation. Both may be empty (silence, noise,
+/// or an engine that gives no source text).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AstResult {
+    pub source: String,
+    pub translation: String,
+}
+
+/// Speech straight to translated text in one model (`ast`, e.g. Gemma 4 or
+/// Canary), followed by a TTS engine. Takes the place of ASR and MT. Not
+/// streaming: it hears a whole utterance once the VAD has ended it.
+pub trait AstEngine: Send + Sync {
+    fn name(&self) -> &str;
+    /// Sample rate the engine wants (the pipeline resamples to it). Usually 16 kHz.
+    fn sample_rate(&self) -> u32;
+    fn start_session(&self, params: &StreamParams) -> crate::Result<Box<dyn AstSession>>;
+}
+
+pub trait AstSession: Send {
+    /// Translate one utterance. `on_partial` receives the result so far while
+    /// it is being generated (for subtitles and early speech): the source text
+    /// as it grows, then, once the translation has begun, the whole source text
+    /// with the growing translation. An engine that has the source text only
+    /// at the end may report it then.
+    fn translate(&mut self, audio: &[f32], on_partial: &mut dyn FnMut(&AstResult)) -> crate::Result<AstResult>;
+}
+
 // ---------------------------------------------------------------- TTS ----
 
 pub trait TtsEngine: Send + Sync {
@@ -111,7 +141,7 @@ pub enum S2sOutput {
 }
 
 /// End-to-end speech-to-speech model (e.g. a future open Hibiki/Seamless-like
-/// model, or the paid cloud service). Replaces ASR→MT→TTS for a session.
+/// model, or the paid cloud service). Replaces every other engine of a session.
 pub trait S2sEngine: Send + Sync {
     fn name(&self) -> &str;
     fn input_sample_rate(&self) -> u32;

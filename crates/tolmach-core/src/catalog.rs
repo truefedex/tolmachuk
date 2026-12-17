@@ -7,7 +7,7 @@
 //!
 //! Any engine section can state its languages, overriding all of this:
 //! `languages = ["en", "ru"]` (ASR: what it recognizes; TTS: what it speaks)
-//! or `source_languages` / `target_languages` (MT, S2S).
+//! or `source_languages` / `target_languages` (MT, AST, S2S).
 
 use crate::config::{Config, EngineConfig, EngineRole, SessionConfig};
 use crate::lang::Lang;
@@ -64,7 +64,7 @@ impl EngineLanguages {
         match role {
             EngineRole::Asr => Self { hears, speaks: LangSet::Any, detects },
             EngineRole::Tts => Self { hears: LangSet::Any, speaks, detects: None },
-            EngineRole::Mt | EngineRole::S2s => Self { hears, speaks, detects },
+            EngineRole::Mt | EngineRole::Ast | EngineRole::S2s => Self { hears, speaks, detects },
         }
     }
 }
@@ -170,7 +170,7 @@ pub fn engine_languages(cfg: &EngineConfig) -> EngineLanguages {
                 langs.speaks = s;
             }
         }
-        EngineRole::Mt | EngineRole::S2s => {
+        EngineRole::Mt | EngineRole::Ast | EngineRole::S2s => {
             if let Some(s) = list("source_languages").or_else(|| list("languages")) {
                 langs.hears = s;
             }
@@ -252,8 +252,8 @@ impl fmt::Display for LangProblem {
 /// config sections.
 pub fn side_engines<'a>(engines: &'a Engines, session: &'a SessionConfig, side: Side) -> Vec<(&'a str, &'a EngineConfig)> {
     let ids: Vec<&Option<String>> = match side {
-        Side::Source => vec![&session.asr, &session.mt, &session.s2s],
-        Side::Target => vec![&session.mt, &session.tts, &session.s2s],
+        Side::Source => vec![&session.asr, &session.mt, &session.ast, &session.s2s],
+        Side::Target => vec![&session.mt, &session.ast, &session.tts, &session.s2s],
     };
     ids.into_iter()
         .flatten()
@@ -300,7 +300,7 @@ pub fn engine_fits(cfg: &EngineConfig, source: &Lang, target: &Lang) -> bool {
     match cfg.role {
         EngineRole::Asr => hears,
         EngineRole::Tts => l.speaks.allows(target),
-        EngineRole::Mt | EngineRole::S2s => (source.is_auto() || l.hears.allows(source)) && l.speaks.allows(target),
+        EngineRole::Mt | EngineRole::Ast | EngineRole::S2s => (source.is_auto() || l.hears.allows(source)) && l.speaks.allows(target),
     }
 }
 
@@ -381,6 +381,23 @@ mod tests {
         assert_eq!(codes(&t.speaks), ["ja", "ko"]);
         let m = engine_languages(&engine("role='mt'\nkind='llama'\nmodel='m.gguf'\ntarget_languages=['en']"));
         assert_eq!((m.hears, codes(&m.speaks)), (LangSet::Any, vec!["en"]));
+    }
+
+    #[test]
+    fn ast_engine_is_checked_on_both_sides() {
+        let cfg = Config::from_toml_str(
+            "[engines.ast]\nrole='ast'\nkind='llama_ast'\nlanguages=['en','ru','uk']\n\
+             [engines.tts]\nrole='tts'\nkind='sherpa_tts'\nmodel_type='kokoro'\n\
+             [[sessions]]\nname='s'\nsource_lang='de'\ntarget_lang='en'\nast='ast'\ntts='tts'\n",
+        )
+        .unwrap();
+        let p = language_problems(&cfg);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!((p[0].engine.as_str(), p[0].side), ("ast", Side::Source));
+        assert_eq!(p[0].to_string(), "ast does not translate from German; only from English, Russian, Ukrainian");
+        let ast = &cfg.engines["ast"];
+        assert!(engine_fits(ast, &"ru".into(), &"en".into()));
+        assert!(!engine_fits(ast, &"ru".into(), &"de".into()));
     }
 
     #[test]

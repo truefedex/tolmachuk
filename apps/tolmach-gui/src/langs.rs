@@ -346,6 +346,7 @@ pub fn session_warnings(ui: &mut egui::Ui, s: &mut SessionConfig, engines: &Engi
                     let slot = match p.role {
                         EngineRole::Asr => &mut s.asr,
                         EngineRole::Mt => &mut s.mt,
+                        EngineRole::Ast => &mut s.ast,
                         EngineRole::Tts => &mut s.tts,
                         EngineRole::S2s => &mut s.s2s,
                     };

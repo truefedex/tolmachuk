@@ -12,7 +12,7 @@
 //! ```
 
 use crate::config::{Config, EngineConfig, EngineRole};
-use crate::engine::{AsrEngine, S2sEngine, Translator, TtsEngine};
+use crate::engine::{AsrEngine, AstEngine, S2sEngine, Translator, TtsEngine};
 use anyhow::{anyhow, bail, Context};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -24,6 +24,7 @@ type Factory<T> = Box<dyn Fn(&str, &EngineConfig) -> crate::Result<Arc<T>> + Sen
 pub enum EngineHandle {
     Asr(Arc<dyn AsrEngine>),
     Mt(Arc<dyn Translator>),
+    Ast(Arc<dyn AstEngine>),
     Tts(Arc<dyn TtsEngine>),
     S2s(Arc<dyn S2sEngine>),
 }
@@ -32,6 +33,7 @@ pub enum EngineHandle {
 pub struct Registry {
     asr: BTreeMap<String, Factory<dyn AsrEngine>>,
     mt: BTreeMap<String, Factory<dyn Translator>>,
+    ast: BTreeMap<String, Factory<dyn AstEngine>>,
     tts: BTreeMap<String, Factory<dyn TtsEngine>>,
     s2s: BTreeMap<String, Factory<dyn S2sEngine>>,
 }
@@ -60,6 +62,12 @@ impl Registry {
     {
         self.mt.insert(kind.to_string(), Box::new(f));
     }
+    pub fn register_ast<F>(&mut self, kind: &str, f: F)
+    where
+        F: Fn(&str, &EngineConfig) -> crate::Result<Arc<dyn AstEngine>> + Send + Sync + 'static,
+    {
+        self.ast.insert(kind.to_string(), Box::new(f));
+    }
     pub fn register_tts<F>(&mut self, kind: &str, f: F)
     where
         F: Fn(&str, &EngineConfig) -> crate::Result<Arc<dyn TtsEngine>> + Send + Sync + 'static,
@@ -78,6 +86,7 @@ impl Registry {
         match role {
             EngineRole::Asr => self.asr.keys().cloned().collect(),
             EngineRole::Mt => self.mt.keys().cloned().collect(),
+            EngineRole::Ast => self.ast.keys().cloned().collect(),
             EngineRole::Tts => self.tts.keys().cloned().collect(),
             EngineRole::S2s => self.s2s.keys().cloned().collect(),
         }
@@ -95,6 +104,7 @@ impl Registry {
         let h = match cfg.role {
             EngineRole::Asr => EngineHandle::Asr(self.asr.get(&cfg.kind).ok_or_else(missing)?(id, cfg)?),
             EngineRole::Mt => EngineHandle::Mt(self.mt.get(&cfg.kind).ok_or_else(missing)?(id, cfg)?),
+            EngineRole::Ast => EngineHandle::Ast(self.ast.get(&cfg.kind).ok_or_else(missing)?(id, cfg)?),
             EngineRole::Tts => EngineHandle::Tts(self.tts.get(&cfg.kind).ok_or_else(missing)?(id, cfg)?),
             EngineRole::S2s => EngineHandle::S2s(self.s2s.get(&cfg.kind).ok_or_else(missing)?(id, cfg)?),
         };
@@ -113,7 +123,7 @@ impl EngineSet {
     pub fn load(registry: &Registry, config: &Config) -> crate::Result<Self> {
         let mut set = Self::default();
         for s in config.sessions.iter().filter(|s| s.enabled) {
-            for id in [&s.asr, &s.mt, &s.tts, &s.s2s].into_iter().flatten() {
+            for id in s.engine_ids() {
                 if set.engines.contains_key(id) {
                     continue;
                 }
@@ -144,6 +154,12 @@ impl EngineSet {
         match self.engines.get(id) {
             Some(EngineHandle::Mt(e)) => Ok(e.clone()),
             _ => bail!("MT engine {id:?} not loaded"),
+        }
+    }
+    pub fn ast(&self, id: &str) -> crate::Result<Arc<dyn AstEngine>> {
+        match self.engines.get(id) {
+            Some(EngineHandle::Ast(e)) => Ok(e.clone()),
+            _ => bail!("AST engine {id:?} not loaded"),
         }
     }
     pub fn tts(&self, id: &str) -> crate::Result<Arc<dyn TtsEngine>> {
@@ -244,6 +260,13 @@ mod tests {
         assert!(set.asr("asr_stub").is_ok());
         assert!(set.mt("mt_stub").is_ok());
         assert!(set.mt("asr_stub").is_err());
+
+        let ast: EngineConfig = toml::from_str("role='ast'\nkind='stub'").unwrap();
+        let mut set = set;
+        set.insert("ast", reg.build("ast", &ast).unwrap());
+        assert!(set.ast("ast").is_ok());
+        assert!(set.tts("ast").is_err());
+        assert!(reg.kinds(EngineRole::Ast).contains(&"stub".to_string()));
 
         let err = reg.build("mt_llama", &cfg.engines["mt_llama"]).err().unwrap();
         assert!(err.to_string().contains("no mt implementation of kind \"llama\""), "{err}");

@@ -4,6 +4,8 @@
 //! GUI) be developed and tested before any model is downloaded:
 //! * ASR returns phrases from a `script` list, one per utterance, with partials.
 //! * MT tags the text with the target language: `[en] Привіт`.
+//! * AST does both: it "hears" the next `script` line and returns it with its
+//!   tagged translation, reporting both as they grow.
 //! * TTS renders one short tone per character, so you *hear* when and how much
 //!   it would speak.
 //! * S2S chains the three above, exercising the direct-model code path.
@@ -18,6 +20,7 @@ use std::sync::Arc;
 pub fn register(r: &mut Registry) {
     r.register_asr("stub", |id, cfg| Ok(Arc::new(StubAsr::from_config(id, cfg)?)));
     r.register_mt("stub", |id, cfg| Ok(Arc::new(StubTranslator::from_config(id, cfg)?)));
+    r.register_ast("stub", |id, cfg| Ok(Arc::new(StubAst::new(Params::new(id, cfg).str_list("script")?))));
     r.register_tts("stub", |id, cfg| Ok(Arc::new(StubTts::from_config(id, cfg)?)));
     r.register_s2s("stub", |id, cfg| {
         let p = Params::new(id, cfg);
@@ -38,14 +41,18 @@ pub struct StubAsr {
     partial_every_ms: u64,
 }
 
+/// The `script` of a stub engine, or a default one.
+fn script_or_default(script: Vec<String>) -> Arc<Vec<String>> {
+    Arc::new(if script.is_empty() {
+        vec!["Це тестова фраза.".to_string(), "Ще одна фраза.".to_string()]
+    } else {
+        script
+    })
+}
+
 impl StubAsr {
     pub fn new(script: Vec<String>) -> Self {
-        let script = if script.is_empty() {
-            vec!["Це тестова фраза.".to_string(), "Ще одна фраза.".to_string()]
-        } else {
-            script
-        };
-        Self { script: Arc::new(script), next: Arc::new(AtomicUsize::new(0)), partial_every_ms: 300 }
+        Self { script: script_or_default(script), next: Arc::new(AtomicUsize::new(0)), partial_every_ms: 300 }
     }
     fn from_config(id: &str, cfg: &EngineConfig) -> crate::Result<Self> {
         let p = Params::new(id, cfg);
@@ -162,6 +169,68 @@ impl TranslatorSession for StubTranslatorSession {
             on_partial(&out);
         }
         Ok(out)
+    }
+}
+
+// ---------------------------------------------------------------- AST ----
+
+/// Speech to translated text: one `script` line per utterance (shared across
+/// sessions, like [`StubAsr`]), translated as [`StubTranslator`] does.
+pub struct StubAst {
+    script: Arc<Vec<String>>,
+    next: Arc<AtomicUsize>,
+}
+
+impl StubAst {
+    pub fn new(script: Vec<String>) -> Self {
+        Self { script: script_or_default(script), next: Arc::new(AtomicUsize::new(0)) }
+    }
+}
+
+impl AstEngine for StubAst {
+    fn name(&self) -> &str {
+        "stub-ast"
+    }
+    fn sample_rate(&self) -> u32 {
+        16_000
+    }
+    fn start_session(&self, params: &StreamParams) -> crate::Result<Box<dyn AstSession>> {
+        Ok(Box::new(StubAstSession {
+            script: self.script.clone(),
+            next: self.next.clone(),
+            target: params.target_lang.to_string(),
+        }))
+    }
+}
+
+struct StubAstSession {
+    script: Arc<Vec<String>>,
+    next: Arc<AtomicUsize>,
+    target: String,
+}
+
+impl AstSession for StubAstSession {
+    fn translate(&mut self, audio: &[f32], on_partial: &mut dyn FnMut(&AstResult)) -> crate::Result<AstResult> {
+        if audio.is_empty() {
+            return Ok(AstResult::default());
+        }
+        let line = &self.script[self.next.fetch_add(1, Ordering::Relaxed) % self.script.len()];
+        // the source text word by word, then the translation word by word
+        let mut r = AstResult::default();
+        for w in line.split_whitespace() {
+            if !r.source.is_empty() {
+                r.source.push(' ');
+            }
+            r.source.push_str(w);
+            on_partial(&r);
+        }
+        r.translation = format!("[{}]", self.target);
+        for w in line.split_whitespace() {
+            r.translation.push(' ');
+            r.translation.push_str(w);
+            on_partial(&r);
+        }
+        Ok(r)
     }
 }
 
@@ -311,6 +380,19 @@ mod tests {
         s.push_audio(&[0.0; 160]).unwrap();
         assert_eq!(s.end_utterance().unwrap()[0].text, "four");
         assert!(s.end_utterance().unwrap().is_empty(), "no audio -> no transcript");
+    }
+
+    #[test]
+    fn ast_gives_source_then_translation() {
+        let ast = StubAst::new(vec!["one two".into(), "three".into()]);
+        let mut s = ast.start_session(&StreamParams::new("t", "en", "uk")).unwrap();
+        let mut seen = Vec::new();
+        let r = s.translate(&[0.0; 1600], &mut |p| seen.push(p.clone())).unwrap();
+        assert_eq!(r, AstResult { source: "one two".into(), translation: "[uk] one two".into() });
+        let at = |source: &str, translation: &str| AstResult { source: source.into(), translation: translation.into() };
+        assert_eq!(seen, [at("one", ""), at("one two", ""), at("one two", "[uk] one"), at("one two", "[uk] one two")]);
+        assert_eq!(s.translate(&[0.0; 160], &mut |_| {}).unwrap().source, "three");
+        assert_eq!(s.translate(&[], &mut |_| {}).unwrap(), AstResult::default(), "no audio -> no text");
     }
 
     #[test]

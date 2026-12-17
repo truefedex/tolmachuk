@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
-use tolmach_core::config::{Config, Endpoint};
+use tolmach_core::config::{Chain, Config, Endpoint};
 use tolmach_core::control::SessionStatus;
 use tolmach_core::event::{Event, EventKind};
 use tolmach_core::pipeline::{spawn_session, SessionHandle, SessionSpec};
@@ -98,7 +98,7 @@ pub fn dry_run(
     input: Option<PathBuf>,
     output: PathBuf,
     utterances: u32,
-    s2s: bool,
+    chain: Chain,
     realtime: bool,
 ) -> anyhow::Result<()> {
     let mut cfg = Config::from_toml_str(include_str!("../../../config/dry-run.toml"))?;
@@ -108,16 +108,24 @@ pub fn dry_run(
         None => Endpoint::Synthetic { utterances, realtime },
     };
     s.output = Endpoint::WavFile { path: output.clone(), realtime: false };
-    if s2s {
-        cfg.engines.insert(
-            "direct".into(),
-            toml_engine("role = 's2s'\nkind = 'stub'\nscript = ['Добрий вечір.', 'Це тестовий прогін конвеєра.', 'До побачення!']"),
-        );
-        let s = &mut cfg.sessions[0];
-        s.asr = None;
-        s.mt = None;
-        s.tts = None;
-        s.s2s = Some("direct".into());
+    let script = "script = ['Добрий вечір.', 'Це тестовий прогін конвеєра.', 'До побачення!']";
+    match chain {
+        Chain::Cascade => {}
+        Chain::Ast => {
+            cfg.engines.insert("ast".into(), toml_engine(&format!("role = 'ast'\nkind = 'stub'\n{script}")));
+            let s = &mut cfg.sessions[0];
+            s.asr = None;
+            s.mt = None;
+            s.ast = Some("ast".into());
+        }
+        Chain::Direct => {
+            cfg.engines.insert("direct".into(), toml_engine(&format!("role = 's2s'\nkind = 'stub'\n{script}")));
+            let s = &mut cfg.sessions[0];
+            s.asr = None;
+            s.mt = None;
+            s.tts = None;
+            s.s2s = Some("direct".into());
+        }
     }
     cfg.validate()?;
     run(cfg, None, false)?;

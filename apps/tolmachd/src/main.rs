@@ -17,7 +17,7 @@ mod daemon;
 use anyhow::{bail, Context};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
-use tolmach_core::config::{Config, EngineRole};
+use tolmach_core::config::{Chain, Config, EngineRole};
 use tolmach_core::registry::{EngineSet, Registry};
 
 #[derive(Parser)]
@@ -52,8 +52,11 @@ enum Cmd {
         #[arg(long, default_value_t = 3)]
         utterances: u32,
         /// Use the direct speech-to-speech code path instead of ASR→MT→TTS.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "ast")]
         s2s: bool,
+        /// Use the speech → translated text path (AST, then TTS) instead of ASR→MT→TTS.
+        #[arg(long)]
+        ast: bool,
         /// Pace the input in real time (like a microphone).
         #[arg(long)]
         realtime: bool,
@@ -169,8 +172,13 @@ fn main() -> anyhow::Result<()> {
             let cfg = load()?;
             daemon::run(cfg, Some(config_path), true)?;
         }
-        Cmd::DryRun { input, output, utterances, s2s, realtime } => {
-            daemon::dry_run(input, output, utterances, s2s, realtime)?;
+        Cmd::DryRun { input, output, utterances, s2s, ast, realtime } => {
+            let chain = match (s2s, ast) {
+                (true, _) => Chain::Direct,
+                (_, true) => Chain::Ast,
+                _ => Chain::Cascade,
+            };
+            daemon::dry_run(input, output, utterances, chain, realtime)?;
         }
         Cmd::Translate { engine, from, to, text } => {
             let cfg = load()?;
@@ -264,14 +272,13 @@ fn main() -> anyhow::Result<()> {
                     s.target_lang,
                     s.input.kind_str(),
                     s.output.kind_str(),
-                    match &s.s2s {
-                        Some(e) => format!("s2s={e}"),
-                        None => format!(
-                            "asr={} mt={} tts={}",
-                            s.asr.as_deref().unwrap_or("-"),
-                            s.mt.as_deref().unwrap_or("-"),
-                            s.tts.as_deref().unwrap_or("-")
-                        ),
+                    {
+                        let id = |o: &Option<String>| o.as_deref().unwrap_or("-").to_string();
+                        match (&s.s2s, &s.ast) {
+                            (Some(e), _) => format!("s2s={e}"),
+                            (None, Some(e)) => format!("ast={e} tts={}", id(&s.tts)),
+                            (None, None) => format!("asr={} mt={} tts={}", id(&s.asr), id(&s.mt), id(&s.tts)),
+                        }
                     }
                 );
             }
