@@ -799,7 +799,8 @@ comes first.
   Apple Silicon:
   - llama.cpp on Metal: built by default on Apple (llama.cpp's CMake turns
     it on; `tolmach-llama`'s `metal` feature changes nothing), used when an
-    engine sets `gpu_layers`. Not yet run on a real model;
+    engine sets `gpu_layers`. Runs TranslateGemma 4B: 0.4 s a sentence on
+    an M4 Pro, against 0.55 s on its CPU (`docs/models.md`);
   - sherpa-onnx with the CoreML provider: already in the macOS release
     libraries; slower than the CPU for the int8 Nemotron and no faster for
     Kokoro, so the CPU stays the default;
