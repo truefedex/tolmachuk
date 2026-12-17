@@ -25,10 +25,11 @@ with Slint (section 6).
 
 Sizes of the phases below: S = days, M = one to two weeks, L = several weeks.
 
-Before Phase 1: [`s2s-evaluation.md`](s2s-evaluation.md) checks whether a
-direct speech-to-speech model, or a model that turns speech straight into
-translated text, should replace the cascade. Its outcome decides which
-packages the catalogue starts with.
+Decided on 2026-12-17 ([`s2s-evaluation.md`](s2s-evaluation.md), section 5):
+the daemon moves from the cascade (ASR → MT → TTS) to one model that turns
+speech into translated text (`ast`), plus our TTS. The cascade goes.
+[`ast-plan.md`](ast-plan.md) plans that work, and the catalogue starts with
+those packages.
 
 ## 1. What the user sees
 
@@ -60,11 +61,11 @@ Settings.
        audio device is not installed.
      - On Windows: the Tolmach driver is missing, or a Tolmach device is the
        Windows default.
-4. **Models.** "Tolmach needs these models (2.1 GB). They stay on this
+4. **Models.** "Tolmach needs these models (4.8 GB). They stay on this
    computer."
-   - A table lists for each model: what it does (speech recognition,
-     translation, voice), its name, languages, size, license (with a link)
-     and source (with a link).
+   - A table lists for each model: what it does (speech translation or
+     voice), its name, languages, size, license (with a link) and source
+     (with a link).
    - Free disk space is shown under the table.
    - *Download* starts the download. A progress view shows each model and
      the total, with speed, time left and *Cancel*. A cancelled download
@@ -106,8 +107,10 @@ To change a setting while translating, click *Apply*. Translation restarts
   what I said (as recognized), their lines show the translation. *Show in:
   My language | Their language* flips every line: my lines then show the
   translation, theirs the original.
-- **The phrase being spoken** appears greyed while it is recognized and turns
-  normal when final.
+- **A phrase appears when the speaker stops.** Its source text comes first,
+  then the translation as it is generated, greyed until it is final. There
+  is no live text while the person still speaks: that would need a
+  streaming ASR beside the model, and none is kept (`ast-plan.md`).
 - **Unspoken phrases** are marked. A phrase was not spoken when translation
   fell too far behind.
 - **Scrolling** follows the newest line unless the user scrolls up. *Jump to
@@ -120,7 +123,7 @@ To change a setting while translating, click *Apply*. Translation restarts
 ### Closing the window while translating
 
 The window does not close straight away. It asks: "Translation is still
-running in the background and uses about 2.1 GB of memory and some processor
+running in the background and uses about 4 GB of memory and some processor
 time." The choices are:
 
 - *Stop translation and close*;
@@ -221,33 +224,37 @@ installable model:
 
 ```toml
 [[package]]
-id = "asr-nemotron-3.5"
-name = "Nemotron 3.5 ASR Streaming 0.6B"
-role = "asr"
-kind = "sherpa_online"
-languages = ["ar", "bg", "cs"]     # … all of them
-detects_language = true
-license = "NVIDIA Open Model License"
+id = "ast-gemma-4-e2b"
+name = "Gemma 4 E2B (speech → translated text)"
+role = "ast"
+kind = "llama_ast"
+languages = ["en", "ru", "uk"]     # … every language it is tested on
+license = "Apache-2.0"
 license_url = "https://…"
 attribution = "…"                  # for the Licenses page; required for CC-BY
-source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models"
+source_url = "https://huggingface.co/…"
 tested = true                      # the simple app offers tested packages only
 ram_mb = 0                         # resident memory while running, measured
-needs = []                         # programs that must exist, e.g. ["espeak-ng"]
-install_dir = "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"
+needs = []                         # programs that must exist, e.g. ["espeak-ng"] for Piper
+install_dir = "gemma-4-e2b"
 
 [[package.files]]
-url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/….tar.bz2"
+url = "https://huggingface.co/…/resolve/<commit>/gemma-4-E2B_q4_0-it.gguf"
 size = 0                           # exact bytes
 sha256 = "…"
-unpack = "tar.bz2"                 # omitted for a plain file
+# unpack = "tar.bz2"               # for archives, such as the sherpa-onnx TTS voices
 
-[package.contents]                 # unpacked files and their SHA-256, written by `models pin`
-"encoder.int8.onnx" = "…"
+[[package.files]]
+url = "https://huggingface.co/…/resolve/<commit>/gemma-4-E2B-it-mmproj.gguf"
+size = 0
+sha256 = "…"
+
+# [package.contents]               # for archives: unpacked files and their SHA-256, written by `models pin`
 
 [package.engine]                   # engine section template; {dir} = install folder
-model_dir = "{dir}"
-encoder = "encoder.int8.onnx"
+model = "{dir}/gemma-4-E2B_q4_0-it.gguf"
+mmproj = "{dir}/gemma-4-E2B-it-mmproj.gguf"
+lazy = true
 ```
 
 The catalogue:
@@ -260,14 +267,14 @@ The catalogue:
 - Keeps the folder names the script uses in `install_dir`, so models that
   `download-models.sh` already fetched are recognized once their files match
   `contents`.
-- Starts with what the script knows: Nemotron 3.5, Nemotron en, Parakeet v3,
-  Kokoro, Piper ru and uk, quickmt en↔ru and en↔uk, then TranslateGemma
-  (GGUF). Its license (Gemma Terms of Use) allows commercial use, with the
-  conditions listed in `docs/models.md` ("Attribution"). It is the
-  better translator: quickmt ru → en invents words on one-word replies,
-  TranslateGemma does not, and on Apple Silicon (Metal) it adds only about
-  0.25 s end to end (`docs/models.md`). `download-models.sh
-  mt-translategemma` fetches it already, pinned.
+- Starts with these packages:
+  - Gemma 4 E2B and E4B (`ast`, Apache-2.0);
+  - Kokoro, and Piper for ru and uk (TTS);
+  - Canary-1B-v2 (`ast`, CC-BY-4.0) later, once its runtime is settled
+    (`ast-plan.md`, A7).
+- The ASR and MT models that `download-models.sh` fetches today (Nemotron,
+  Parakeet, quickmt, TranslateGemma) are not in it: they go with the
+  cascade.
 
 `tolmach_core::models`:
 
@@ -277,10 +284,12 @@ The catalogue:
   `partners(mine, directions)`;
 - `recommend(mine, theirs, directions) -> Result<ModelSet, Unsupported>`:
   - For each direction it picks the cheapest tested chain: one `s2s`
-    package; an `ast` package (speech → translated text) and a TTS; or an
-    ASR for the source language, an MT for the pair and a TTS for the target
-    language (`role` is one of `asr`, `mt`, `tts`, `ast`, `s2s`; see
-    `s2s-evaluation.md`). One ASR shared by both directions is preferred.
+    package, or an `ast` package (speech → translated text) and a TTS for
+    the target language. `role` is one of `ast`, `tts` and `s2s`
+    (`ast-plan.md`).
+  - One `ast` package that serves both directions is preferred.
+  - It chooses between a larger and a smaller `ast` model (Gemma 4 E4B or
+    E2B) from the computer check, when there is one.
   - It uses tested packages only, and prefers the fewest and smallest
     downloads.
   - It returns the total size, the RAM estimate and the programs needed.
@@ -311,8 +320,8 @@ Tests (no models):
   `engine_languages` equal to its declared languages. This keeps
   `catalog.rs` and the catalogue in agreement.
 - Recommender:
-  - en↔ru gives one ASR, 2 MT and 2 TTS.
-  - "Only what I say" drops the other direction's MT and TTS.
+  - en↔ru gives one `ast` package and 2 TTS.
+  - "Only what I say" drops the other direction's TTS.
   - An unsupported pair returns `Unsupported`.
   - The partner lists are right.
 - The table in `docs/models.md` lists the same packages, or is generated from
@@ -455,7 +464,8 @@ working.
    - The control socket starts first, then the engines load, then the devices
      open.
    - `Status.phase` is one of:
-     - `starting { step }`, e.g. "Loading speech recognition (Nemotron 3.5)";
+     - `starting { step }`, e.g. "Loading the translation model (Gemma 4
+       E2B)";
      - `running`;
      - `stopping`;
      - `failed { error, hint }`.
@@ -474,7 +484,8 @@ working.
      it, so nothing is lost when stderr goes nowhere.
    - The log file never contains what was said. `print_event` (heard and
      translated text) keeps writing to stdout only, and text-bearing
-     `tracing` lines, such as the one in `mt_stage`, stay at debug level.
+     `tracing` lines, such as the one in `mt_stage` (later in the `ast`
+     stage), stay at debug level.
      The app runs the daemon at info level.
    - **Stop is immediate.** Today stopping waits up to 30 s for buffered
      virtual-mic audio to play out when nothing reads it (README, Known
@@ -488,7 +499,7 @@ working.
      `Skipped`. Partials, the final line and its translation are tied by
      this id, not by order.
    - In the S2S path, `Translation.source` gets the final transcript of the
-     same utterance.
+     same utterance, as the `ast` stage already does (`ast-plan.md`, A2).
    - The daemon keeps a store of final lines, separate from the 2000-event
      ring, capped at about 20 000 lines. Each line is `Line { seq, session,
      direction, utterance, time_ms, source_lang, target_lang, source,
@@ -539,7 +550,7 @@ Tests (stub engines):
 
 Tests:
 
-- The conversation builder, fed recorded event sequences: cascade and S2S,
+- The conversation builder, fed recorded event sequences: `ast` and S2S,
   partials replaced, events arriving out of order, a daemon restart.
 - Parsing of the JSON progress lines.
 
@@ -701,11 +712,11 @@ startup hint covers the same failure at run time.
 
 - loads the generated config's engines once, as `run` would, both
   directions together (they share the CPU at run time);
-- **ASR:** real-time factor and finalize time on bundled test speech: a few
-  seconds per supported source language, recorded by us so we own the
-  rights. Timing barely depends on the language, so any clip can stand in;
-- **MT:** time for built-in sentences in each source language (text only,
-  no audio);
+- **Speech → translated text:** real-time factor, and the time from the end
+  of speech to the first piece of translation and to the whole of it. It
+  runs on bundled test speech: a few seconds per supported source language,
+  recorded by us so we own the rights. Timing depends little on the
+  language, so any clip can stand in;
 - **TTS:** first audio and real-time factor on built-in sentences in each
   target language;
 - runs the directions at the same time, for the worst case;
@@ -717,8 +728,11 @@ The measuring code in `bench.rs` is split into functions that `bench` and
 **c) Verdict in `tolmach-core`.** In one place, so the CLI and the app agree:
 pass, borderline or fail.
 
-- It judges the ASR real-time factor (`docs/models.md`: below 1.0 to keep
-  up, below 0.3 to leave room) and the estimated end-to-end delay.
+- It judges the real-time factor of the `ast` model with both directions
+  running (below 0.7, as in `s2s-evaluation.md`) and the estimated
+  end-to-end delay.
+- The same numbers choose between a larger and a smaller model, e.g. Gemma 4
+  E4B or E2B.
 - The thresholds are calibrated and recorded on reference computers: an
   Apple Silicon Mac first, then the Windows laptop.
 
@@ -780,21 +794,18 @@ a time, or two microphones.
 ### Phase 10. Polish, S or M each
 
 - **About and Licenses page.**
-  - Installed models with license, link and attribution (required for the
-    CC-BY quickmt and Parakeet models).
-  - For TranslateGemma: the Gemma Terms of Use, the Gemma `NOTICE` text,
-    and its use restrictions passed on in our user agreement
-    (`docs/models.md`, "Attribution").
-  - Libraries: sherpa-onnx, ONNX Runtime, CTranslate2, llama.cpp, and
-    espeak-ng with its source offer.
+  - Installed models with license, link and attribution (required for
+    CC-BY models such as Canary-1B-v2). Gemma 4 is Apache-2.0.
+  - Libraries: sherpa-onnx, ONNX Runtime, llama.cpp, and espeak-ng with its
+    source offer.
   - Slint's `AboutSlint` widget. This is required: it is the attribution
     the Slint Royalty-free License asks for (section 6).
 - **App translation.** English first, then Ukrainian and Russian.
 - **Menu bar icon on macOS, tray icon on Windows** (`tray-icon` crate), so
   *Keep running* has a visible place; an autostart option (a login item on
   macOS).
-- **Model and voice choice** per slot, e.g. "more accurate, but text appears
-  only after you stop speaking".
+- **Model and voice choice** per slot, e.g. "more accurate, but needs a
+  stronger computer".
 - **Models on another drive.**
 
 ### Prerequisites outside the GUI
@@ -806,13 +817,12 @@ comes first.
   Apple Silicon:
   - llama.cpp on Metal: built by default on Apple (llama.cpp's CMake turns
     it on; `tolmach-llama`'s `metal` feature changes nothing), used when an
-    engine sets `gpu_layers`. Runs TranslateGemma 4B: 0.4 s a sentence on
-    an M4 Pro, against 0.55 s on its CPU (`docs/models.md`);
+    engine sets `gpu_layers`. It ran TranslateGemma 4B at 0.4 s a sentence
+    on an M4 Pro, against 0.55 s on its CPU (`docs/models.md`). Gemma 4
+    E2B and E4B are still to be measured there (`ast-plan.md`, A1);
   - sherpa-onnx with the CoreML provider: already in the macOS release
-    libraries; slower than the CPU for the int8 Nemotron and no faster for
-    Kokoro, so the CPU stays the default;
-  - CTranslate2 on arm64 with `ruy`: works, 50–60 ms a sentence, so Apple
-    Accelerate is not needed now.
+    libraries; no faster than the CPU for Kokoro, so the CPU stays the
+    default.
 
   Then measure with `tolmachd bench`. Already working: the build on Apple
   Silicon (Command Line Tools, Homebrew `rustup cmake pkg-config
@@ -866,6 +876,7 @@ comes first.
 
 | milestone | phases | result |
 |---|---|---|
+| M0 Daemon on speech → translated text | `ast-plan.md`, A1–A6 | `tolmachd` translates with Gemma 4 and our TTS in live calls on macOS and Windows, and the cascade is gone. Phase 1's schema, recommender and `models pin` can be built alongside it |
 | M1 No hand-written config | 1, 2, 3 | `tolmachd models download` and `tolmachd setup --mine ru --theirs en` give a working setup on macOS and Windows, without bash or editing TOML |
 | M2 Friendly daemon | 4, 5 | Loading and failed states, readable errors, a conversation store; `tolmach-gui` on the shared client |
 | M3 Simple app, first version | 6, 7 | Setup, download, Start and Stop, the conversation, the close guard |
@@ -935,8 +946,8 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 
 - **macOS is the main platform and the least ready.**
   - Slint has been tried on a Mac only in snapshots; Phase 6 starts there.
-  - The default models run on the Mac's CPU, TranslateGemma on Metal
-    (Phase 8 thresholds can be calibrated there).
+  - Gemma 4 has not run on the Mac yet (`ast-plan.md`, A1). The TTS runs
+    on its CPU. Phase 8 thresholds are calibrated there.
   - Our audio plug-in runs on the development Mac but has not been in a
     real call yet, nor on a clean Mac with a signed installer.
   - Signing, notarization and the microphone permission need an Apple
@@ -956,9 +967,12 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 - **Large downloads on slow connections.** Resume, sizes shown up front, and
   an import path for computers without internet.
 - **Model licenses.** Each package's license is checked before it is marked
-  as tested; Piper voices each have their own MODEL_CARD. The Gemma terms
-  bind the product (user agreement, notices) and Google can update the
-  Prohibited Use Policy, so they are checked again before each release.
+  as tested; Piper voices each have their own MODEL_CARD. Gemma 4 is
+  Apache-2.0. The Gemma Terms of Use, which bind the product through
+  TranslateGemma, go with the cascade.
+- **Speech → translated text is new in the daemon.** Short replies, ru ↔ uk,
+  the Mac and live calls are not tested yet (`ast-plan.md`, A1 and A5).
+  The source text appears only when a phrase ends.
 - **Startup time.** Models take seconds to load. Without the Phase 4
   progress, users will click Start again.
 - **Echo.** There is no echo suppression (README, Next steps), so the
@@ -976,3 +990,9 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
   `config/model-catalog.toml`; the simple app (Slint) and `tolmach-gui`
   (egui) share `tolmach-client`, which stays free of both toolkits. The
   platform order: macOS, then Windows, then Linux.
+- With the code of `ast-plan.md`:
+  - the README and `CLAUDE.md` describe the `ast` path instead of the
+    cascade: architecture, crates, engine kinds and build notes
+    (CTranslate2 goes);
+  - `docs/models.md` gets Gemma 4 and loses the ASR and MT models;
+  - the example configs and `download-models.sh` follow.
