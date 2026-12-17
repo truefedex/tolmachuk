@@ -294,8 +294,9 @@ llama context, its own recognizer state).
   when the daemon starts and disappear when it stops, need no root and no
   config files, and work with both PipeWire and PulseAudio clients.
 * **Model choice is config.** Model paths, prompts, threads, GPU offload are
-  engine parameters in `config.toml`. Only models whose license allows
-  commercial use should be suggested by default (separate research task).
+  engine parameters in `config.toml`. Models whose license allows
+  commercial use are preferred; a non-commercial one is acceptable when it
+  is clearly the best (`docs/s2s-evaluation.md`).
 
 ### Configuration
 

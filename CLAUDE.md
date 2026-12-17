@@ -50,4 +50,5 @@ TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa
 
 ## Conventions
 
-- Only suggest models whose license allows commercial use (see `docs/models.md`); licensing of the project itself is undecided (open core planned), so don't add license headers/fields.
+- Model choice, in order: it installs with nothing extra for the user (llama.cpp, ONNX Runtime or Rust in `tolmachd`; no Python, no CUDA), it runs on an ordinary laptop (i5-1335U, 16 GB), and it translates well. Prefer licenses that allow commercial use, but a non-commercial model is acceptable when it is clearly the best: the product can become non-commercial (donations). Say which it is when suggesting one. See `docs/s2s-evaluation.md`.
+- Licensing of the project itself is undecided (open core planned), so don't add license headers/fields.

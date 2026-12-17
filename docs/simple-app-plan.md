@@ -25,6 +25,11 @@ with Slint (section 6).
 
 Sizes of the phases below: S = days, M = one to two weeks, L = several weeks.
 
+Before Phase 1: [`s2s-evaluation.md`](s2s-evaluation.md) checks whether a
+direct speech-to-speech model, or a model that turns speech straight into
+translated text, should replace the cascade. Its outcome decides which
+packages the catalogue starts with.
+
 ## 1. What the user sees
 
 ### First run
@@ -271,9 +276,11 @@ The catalogue:
 - lists the languages the simple app can offer: `my_languages()` and
   `partners(mine, directions)`;
 - `recommend(mine, theirs, directions) -> Result<ModelSet, Unsupported>`:
-  - For each direction it picks an ASR for the source language, an MT for
-    the pair and a TTS for the target language. One ASR shared by both
-    directions is preferred.
+  - For each direction it picks the cheapest tested chain: one `s2s`
+    package; an `ast` package (speech → translated text) and a TTS; or an
+    ASR for the source language, an MT for the pair and a TTS for the target
+    language (`role` is one of `asr`, `mt`, `tts`, `ast`, `s2s`; see
+    `s2s-evaluation.md`). One ASR shared by both directions is preferred.
   - It uses tested packages only, and prefers the fewest and smallest
     downloads.
   - It returns the total size, the RAM estimate and the programs needed.
