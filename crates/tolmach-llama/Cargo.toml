@@ -1,6 +1,6 @@
 [package]
 name = "tolmach-llama"
-description = "Machine translation for Tolmach through llama.cpp (llama-cpp-2 bindings)"
+description = "Translation for Tolmach through llama.cpp (llama-cpp-2 bindings): text (MT) and speech (AST)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,4 +18,10 @@ tolmach-core.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 crossbeam-channel.workspace = true
-llama-cpp-2 = "0.1.161"
+# Pinned exactly: `ast.rs` loads models through the sys crate and relies on
+# `LlamaModel`'s layout (see `load_model`). Check that before a bump.
+llama-cpp-2 = { version = "=0.1.161", features = ["mtmd"] }
+llama-cpp-sys-2 = "=0.1.161"
+
+[dev-dependencies]
+toml.workspace = true

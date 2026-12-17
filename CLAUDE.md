@@ -22,7 +22,8 @@ Other `tolmachd` subcommands: `init`, `run`, `stop`, `status`, `devices`, `engin
 Real-model tests are `#[ignore]` and gated on env vars pointing at model dirs (models fetched by `scripts/download-models.sh` into `~/.local/share/tolmach/models`, catalogue in `docs/models.md`):
 
 ```sh
-TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama -- --ignored
+TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama translate_with_real_model -- --ignored
+TOLMACH_TEST_AST_MODEL=<model.gguf> TOLMACH_TEST_AST_MMPROJ=<mmproj.gguf> TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru TOLMACH_TEST_GPU_LAYERS=99 cargo test -p tolmach-llama real_ast -- --ignored --nocapture   # real_ast_two_sessions_at_once also needs TOLMACH_TEST_WAV2 (speech in TOLMACH_TEST_TARGET, default en)
 TOLMACH_TEST_CT2=$M/quickmt-en-ru cargo test -p tolmach-ct2 -- --ignored --nocapture
 TOLMACH_TEST_ONLINE_ASR=<dir> TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru cargo test -p tolmach-sherpa online -- --ignored --nocapture
 TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa real_piper -- --ignored --nocapture

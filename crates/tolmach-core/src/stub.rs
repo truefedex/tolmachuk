@@ -14,6 +14,7 @@ use crate::audio::{samples_to_duration, AudioChunk};
 use crate::config::EngineConfig;
 use crate::engine::*;
 use crate::registry::{Params, Registry};
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -210,7 +211,11 @@ struct StubAstSession {
 }
 
 impl AstSession for StubAstSession {
-    fn translate(&mut self, audio: &[f32], on_partial: &mut dyn FnMut(&AstResult)) -> crate::Result<AstResult> {
+    fn translate(
+        &mut self,
+        audio: &[f32],
+        on_partial: &mut dyn FnMut(&AstResult) -> ControlFlow<()>,
+    ) -> crate::Result<AstResult> {
         if audio.is_empty() {
             return Ok(AstResult::default());
         }
@@ -222,13 +227,17 @@ impl AstSession for StubAstSession {
                 r.source.push(' ');
             }
             r.source.push_str(w);
-            on_partial(&r);
+            if on_partial(&r).is_break() {
+                return Ok(r);
+            }
         }
         r.translation = format!("[{}]", self.target);
         for w in line.split_whitespace() {
             r.translation.push(' ');
             r.translation.push_str(w);
-            on_partial(&r);
+            if on_partial(&r).is_break() {
+                break;
+            }
         }
         Ok(r)
     }
@@ -387,12 +396,27 @@ mod tests {
         let ast = StubAst::new(vec!["one two".into(), "three".into()]);
         let mut s = ast.start_session(&StreamParams::new("t", "en", "uk")).unwrap();
         let mut seen = Vec::new();
-        let r = s.translate(&[0.0; 1600], &mut |p| seen.push(p.clone())).unwrap();
+        let r = s
+            .translate(&[0.0; 1600], &mut |p| {
+                seen.push(p.clone());
+                ControlFlow::Continue(())
+            })
+            .unwrap();
         assert_eq!(r, AstResult { source: "one two".into(), translation: "[uk] one two".into() });
         let at = |source: &str, translation: &str| AstResult { source: source.into(), translation: translation.into() };
         assert_eq!(seen, [at("one", ""), at("one two", ""), at("one two", "[uk] one"), at("one two", "[uk] one two")]);
-        assert_eq!(s.translate(&[0.0; 160], &mut |_| {}).unwrap().source, "three");
-        assert_eq!(s.translate(&[], &mut |_| {}).unwrap(), AstResult::default(), "no audio -> no text");
+        let go = &mut |_: &AstResult| ControlFlow::Continue(());
+        assert_eq!(s.translate(&[0.0; 160], go).unwrap().source, "three");
+        assert_eq!(s.translate(&[], go).unwrap(), AstResult::default(), "no audio -> no text");
+        // a Break stops it where it is
+        let mut calls = 0;
+        let r = s
+            .translate(&[0.0; 160], &mut |_| {
+                calls += 1;
+                if calls == 2 { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+            })
+            .unwrap();
+        assert_eq!((calls, r.translation.as_str()), (2, ""));
     }
 
     #[test]

@@ -10,6 +10,7 @@
 
 use crate::audio::AudioChunk;
 use crate::lang::Lang;
+use std::ops::ControlFlow;
 use std::time::Duration;
 
 /// Per-session parameters handed to every engine when a session starts.
@@ -107,7 +108,15 @@ pub trait AstSession: Send {
     /// as it grows, then, once the translation has begun, the whole source text
     /// with the growing translation. An engine that has the source text only
     /// at the end may report it then.
-    fn translate(&mut self, audio: &[f32], on_partial: &mut dyn FnMut(&AstResult)) -> crate::Result<AstResult>;
+    ///
+    /// `on_partial` returns `Break` when the result is no longer wanted (the
+    /// session is stopping): the engine then stops generating and returns what
+    /// it has, so a stop does not wait for the whole translation.
+    fn translate(
+        &mut self,
+        audio: &[f32],
+        on_partial: &mut dyn FnMut(&AstResult) -> ControlFlow<()>,
+    ) -> crate::Result<AstResult>;
 }
 
 // ---------------------------------------------------------------- TTS ----

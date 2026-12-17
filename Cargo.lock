@@ -4106,7 +4106,9 @@ dependencies = [
  "anyhow",
  "crossbeam-channel",
  "llama-cpp-2",
+ "llama-cpp-sys-2",
  "tolmach-core",
+ "toml 0.8.23",
  "tracing",
 ]
 

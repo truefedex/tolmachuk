@@ -220,6 +220,70 @@ a stub engine, `tolmachd dry-run --ast`, and a third mode in `tolmach-gui`.
   Letting `on_partial` return "stop" is cheap while no real engine implements
   the trait, and costs a change to every engine later.
 
+**Done on 2026-12-17** in `crates/tolmach-llama/src/ast.rs`:
+
+- **Config.** `model`, `mmproj`, `gpu_layers`, `lazy` (default on), and
+  `threads`, `context_size`, `batch_size`, `max_tokens`, `prompt`.
+- **Prompt.** The model card's prompt in Gemma 4's chat format, written by
+  the engine: llama.cpp's built-in chat templates do not know Gemma 4's
+  `<|turn>` tokens. It is the same text `llama-server` b13413 makes from the
+  measured requests (checked with its `/apply-template`). The answer is
+  parsed as it streams, and a half-written `"English:"` never shows up in the
+  source text.
+- **Lazy mode.** `llama-cpp-2` cannot set it, so the engine loads the model
+  through `llama-cpp-sys-2` and wraps it in `LlamaModel`. Both crates are
+  pinned to `=0.1.161`, because this relies on `LlamaModel`'s layout.
+- **The shared projector.** llama.cpp cannot encode audio on one
+  `MtmdContext` from two threads (`llama-cpp-2` takes it `&mut`). So there is
+  one projector per engine behind a lock, held while a session evaluates its
+  prompt and audio, not while it generates. No second projector.
+- **Stopping partway.** Yes: `on_partial` returns `ControlFlow`, `ast_stage`
+  returns `Break` once the session is stopping, and the engine stops at the
+  next token. A stop now waits for at most the prompt evaluation.
+  - The price: on the `ast` path a stop drops the utterance being
+    translated, and any queued behind it. Only what already reached TTS is
+    still spoken. The cascade translates and speaks everything it heard, so
+    *Apply* can now lose the last phrase.
+- Each utterance is heard on its own: no history, and the KV cache is cleared
+  each time. Audio over 30 s is cut there, with a warning.
+
+Measured on the i5-1335U (Vulkan, Iris Xe, `gpu_layers = 99`) with FLEURS
+clip 1510: ru, 12.4 s, and en, 7.1 s. The engine uses the llama.cpp bundled
+in `llama-cpp-sys-2` 0.1.161 (ggml 0.26.0); section 6 used the b13413
+release.
+
+| | E2B | E4B |
+|---|---|---|
+| Text against `llama-server` b13413 | ru → en: one word differs ("Он" for "ООН"); en → ru: the same transcript, the translation worded a little differently | the same, both directions |
+| ru clip, one direction | 4.4–4.5 s (`llama-server`: 3.8 s) | |
+| Both clips, one by one / at the same time | 8.5 s / 8.1 s | 15.9 s / 14.5 s |
+| Peak working set / private, one direction | 3.62 / 4.05 GB; without lazy mode 5.41 / 5.84 GB | |
+| The same, both directions on one engine | 4.29 / 4.81 GB | 6.19 / 6.74 GB |
+
+- Two sessions at the same time give the same text as one after the other.
+  They are not faster than one by one: the GPU is the limit.
+- E2B's differences come from the different llama.cpp build; E4B matches
+  word for word, so the prompt and the parser are right.
+- Two directions take more memory here than on `llama-server` with `-np 2`
+  (3.8 GB for E2B), probably because each session has its own context and
+  compute buffers.
+- **The first utterance after a new build took 22 s**, against 4.5 s once
+  the GPU driver had compiled and cached its shaders. A warm-up at load
+  would hide that on the first start of the app (A5).
+- **No layers on the GPU** (`gpu_layers = 0`, the default; Vulkan build):
+  E2B took 7.1 s for the ru clip, 3.75 GB, and heard "ООН" as
+  `llama-server` did. So the one-word difference on the GPU is numeric.
+- **In a session** (`real_ast_in_a_session`: VAD, the `ast` stage, a stub
+  TTS) with E2B on the 12.7 s uk clip:
+  - the VAD made two utterances of it;
+  - the source text grew token by token, as a subtitle;
+  - the first piece of translation went to TTS at 2.5 s, before the whole
+    answer at 2.8 s.
+- **A3's "done when" waits for A4.** It asks for `bench` through the `ast`
+  path, and `bench` learns that path in A4. One clip per model is not that
+  check.
+- Not checked yet: the Mac, a build without Vulkan, clips near 30 s.
+
 ### A4. Config, tools and downloads
 
 A2 already did some of this: `tolmach-gui` has a third session mode (speech
@@ -232,7 +296,8 @@ shows `ast` sessions, `tolmachd engines` lists `ast` kinds, and
   list, so the catalogue lists the languages we have tested. A config can
   add more with `languages = [...]`.
 - `bench` measures the `ast` path: the time to the first piece of
-  translation, to the whole translation, then TTS.
+  translation, to the whole translation, then TTS. Then it gives A3's check:
+  the section 6 numbers again for E2B and E4B.
 - `tolmach-gui` edits `ast` engines and sessions.
 - `config/models.example.toml` uses the `ast` path.
 - `download-models.sh` gets presets `ast-gemma-4-e2b` and `ast-gemma-4-e4b`,

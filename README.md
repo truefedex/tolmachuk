@@ -234,7 +234,7 @@ llama context, its own recognizer state).
 |-------|------|
 | `crates/tolmach-core` | No audio-backend or model code. Engine traits (`AsrEngine`, `Translator`, `AstEngine`, `TtsEngine`, `S2sEngine`), audio I/O traits, resampler, energy VAD, session pipeline, config, events, control protocol, engine registry, stub engines, test signals. |
 | `crates/tolmach-audio` | Audio endpoints: PipeWire virtual mic/speaker (Linux), physical devices via cpal (all OSes), WAV files, null. Real-time callbacks talk to the pipeline through lock-free ring buffers. |
-| `crates/tolmach-llama` | `kind = "llama"` translator on llama.cpp through the `llama-cpp-2` crate. |
+| `crates/tolmach-llama` | On llama.cpp through the `llama-cpp-2` crate: `kind = "llama_ast"`, speech straight to translated text (Gemma 4), and the `kind = "llama"` translator. |
 | `crates/tolmach-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
 | `crates/tolmach-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
 | `crates/tolmach-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
@@ -337,6 +337,7 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 | Config, validation, control socket, CLI | working |
 | Settings GUI | working: sessions, engines, endpoints, VAD, start/stop daemon, live subtitles |
 | llama.cpp translator | implemented (chat template or raw prompt, KV prefix reuse, history); builds and unit tests pass; not yet run on a real GGUF model |
+| Speech to translated text (`llama_ast`: Gemma 4 E2B/E4B on llama.cpp) | implemented; run on real weights (Windows, Vulkan on Iris Xe), also in a session with early speech: E4B gives the same text as `llama-server`, lazy loading, both directions on one model; see docs/ast-plan.md |
 | Streaming ASR (`sherpa_online`: Nemotron 3.5 ASR Streaming, Zipformer, ...) | implemented on sherpa-onnx; run on real weights (Nemotron 3.5, ru and en, macOS): real-time factor 0.07 on an M4 Pro; see docs/models.md |
 | Utterance ASR (`sherpa_offline`: Parakeet TDT v3, Whisper, SenseVoice, ...) | implemented; same state |
 | TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; Kokoro (en) and Piper irina (ru) run on real weights (macOS) |
@@ -349,7 +350,10 @@ To test engines with real models (after `scripts/download-models.sh`):
 
 ```sh
 M=~/.local/share/tolmach/models
-TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama -- --ignored
+TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama translate_with_real_model -- --ignored
+TOLMACH_TEST_AST_MODEL=gemma-4-E2B_q4_0-it.gguf TOLMACH_TEST_AST_MMPROJ=gemma-4-E2B-it-mmproj.gguf \
+  TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru TOLMACH_TEST_GPU_LAYERS=99 \
+  cargo test -p tolmach-llama real_ast_hears -- --ignored --nocapture
 TOLMACH_TEST_CT2=$M/quickmt-en-ru cargo test -p tolmach-ct2 -- --ignored --nocapture
 TOLMACH_TEST_ONLINE_ASR=$M/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 \
   TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru cargo test -p tolmach-sherpa online -- --ignored --nocapture

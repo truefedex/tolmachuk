@@ -29,6 +29,7 @@ use crate::vad::{VadConfig, VadEvent, VadSegmenter};
 use anyhow::anyhow;
 use crossbeam_channel::{bounded, Receiver, Sender};
 use parking_lot::Mutex;
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -253,7 +254,10 @@ impl SessionHandle {
     pub fn name(&self) -> &str {
         &self.name
     }
-    /// Ask the session to stop; queued speech is still flushed to the output.
+    /// Ask the session to stop. Speech already handed to TTS is still
+    /// spoken and flushed to the output. The cascade also translates what it
+    /// has heard; the `ast` path drops the utterance it is translating (and
+    /// any behind it) rather than wait for the model to finish.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
     }
@@ -545,13 +549,16 @@ fn ast_stage(
         let mut source_shown = false;
         let mut pieces: Option<Pieces> = None;
         let result = session.translate(&audio, &mut |p| {
+            if ctx.stop.load(Ordering::SeqCst) {
+                return ControlFlow::Break(()); // stopping: don't wait for the rest
+            }
             if p.translation.is_empty() {
                 // the source text as it grows
                 if !source_shown && !p.source.trim().is_empty() && p.source != heard {
                     heard.clone_from(&p.source);
                     ctx.emit(EventKind::Transcript { text: p.source.clone(), is_final: false });
                 }
-                return;
+                return ControlFlow::Continue(());
             }
             if pieces.is_none() {
                 // the translation has begun, so the source text is complete
@@ -570,8 +577,15 @@ fn ast_stage(
             });
             if let Some(pieces) = pieces.as_mut() {
                 pieces.partial(&p.translation);
+                if pieces.stopped {
+                    return ControlFlow::Break(()); // nobody to speak it
+                }
             }
+            ControlFlow::Continue(())
         })?;
+        if ctx.stop.load(Ordering::SeqCst) {
+            return Ok(()); // what was already sent to TTS is still spoken
+        }
         audio.clear();
         ctx.latency("ast", at);
         let AstResult { source, translation } = result;
@@ -1116,7 +1130,11 @@ mod tests {
             fn start_session(&self, _: &StreamParams) -> crate::Result<Box<dyn AstSession>> {
                 struct S;
                 impl AstSession for S {
-                    fn translate(&mut self, _: &[f32], _: &mut dyn FnMut(&AstResult)) -> crate::Result<AstResult> {
+                    fn translate(
+                        &mut self,
+                        _: &[f32],
+                        _: &mut dyn FnMut(&AstResult) -> ControlFlow<()>,
+                    ) -> crate::Result<AstResult> {
                         Ok(AstResult::default())
                     }
                 }
@@ -1155,6 +1173,65 @@ mod tests {
         h.stop();
         h.join().unwrap();
         assert!(t0.elapsed() < Duration::from_secs(2));
+    }
+
+    /// A stop does not wait for an AST call to finish: the engine is told
+    /// to stop at its next partial result.
+    #[test]
+    fn stop_cuts_a_long_ast_call_short() {
+        struct Slow;
+        impl AstEngine for Slow {
+            fn name(&self) -> &str {
+                "slow"
+            }
+            fn sample_rate(&self) -> u32 {
+                16_000
+            }
+            fn start_session(&self, _: &StreamParams) -> crate::Result<Box<dyn AstSession>> {
+                struct S;
+                impl AstSession for S {
+                    fn translate(
+                        &mut self,
+                        _: &[f32],
+                        on_partial: &mut dyn FnMut(&AstResult) -> ControlFlow<()>,
+                    ) -> crate::Result<AstResult> {
+                        // 30 s of "generation" unless told to stop
+                        let mut r = AstResult { source: "slow".into(), translation: String::new() };
+                        for i in 0..3000 {
+                            r.translation = format!("word{i}");
+                            if on_partial(&r).is_break() {
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(10));
+                        }
+                        Ok(r)
+                    }
+                }
+                Ok(Box::new(S))
+            }
+        }
+        let spec = SessionSpec {
+            params: StreamParams::new("s", "uk", "en"),
+            speed: 1.0,
+            vad: Default::default(),
+            catch_up: Default::default(),
+            early_speech: Default::default(),
+            processor: Processor::Ast { ast: Arc::new(Slow), tts: Arc::new(crate::stub::StubTts::new(16_000)) },
+        };
+        let input = MemoryInput::new(16_000, speech_like_signal(16_000, 2), false, "synthetic");
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let h = spawn_session(spec, Box::new(input), Box::new(MemoryOutput::new(16_000)), tx).unwrap();
+        // wait until the engine is busy with the first utterance
+        let busy = rx.iter().any(|e| matches!(e.kind, EventKind::Translation { is_final: false, .. }));
+        assert!(busy);
+        let t0 = Instant::now();
+        h.stop();
+        h.join().unwrap();
+        assert!(t0.elapsed() < Duration::from_secs(2), "stop took {:?}", t0.elapsed());
+        // a stop, not a failure
+        let rest: Vec<Event> = rx.try_iter().collect();
+        assert_eq!(count(&rest, |k| matches!(k, EventKind::Error { .. })), 0, "{rest:?}");
+        assert!(rest.iter().any(|e| matches!(&e.kind, EventKind::SessionStopped { reason } if reason == "stopped")));
     }
 
     #[test]

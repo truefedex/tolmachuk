@@ -18,7 +18,7 @@ fn known_kinds(role: EngineRole) -> &'static [&'static str] {
     match role {
         EngineRole::Asr => &["stub", "cloud"],
         EngineRole::Mt => &["stub", "llama", "cloud"],
-        EngineRole::Ast => &["stub"],
+        EngineRole::Ast => &["stub", "llama_ast"],
         EngineRole::Tts => &["stub", "cloud"],
         EngineRole::S2s => &["stub", "cloud"],
     }

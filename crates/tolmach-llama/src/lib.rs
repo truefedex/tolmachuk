@@ -1,6 +1,8 @@
 //! # tolmach-llama
 //!
-//! `kind = "llama"` machine-translation engine backed by llama.cpp through the
+//! Two engines on llama.cpp: `kind = "llama_ast"`, speech straight to
+//! translated text with an audio LLM (Gemma 4, see [`ast`]), and the
+//! `kind = "llama"` machine-translation engine below, backed by llama.cpp through the
 //! [`llama-cpp-2`](https://crates.io/crates/llama-cpp-2) bindings (llama.cpp is
 //! compiled from source by `llama-cpp-sys-2`; needs cmake + a C++ compiler +
 //! libclang).
@@ -53,6 +55,8 @@ use tolmach_core::engine::{StreamParams, Translator, TranslatorSession};
 use tolmach_core::lang::Lang;
 use tolmach_core::registry::{Params, Registry};
 
+pub mod ast;
+
 pub const DEFAULT_SYSTEM_PROMPT: &str = "You are a professional simultaneous interpreter. \
 Translate the user's message from {source} to {target}. Keep the meaning, tone and names. \
 Output only the translation, without quotes or comments.";
@@ -60,12 +64,13 @@ Output only the translation, without quotes or comments.";
 pub const DEFAULT_RAW_PROMPT: &str =
     "Translate the following {source} text into {target}.\n\n{source}: {text}\n{target}:";
 
-/// Register `kind = "llama"` for the MT role.
+/// Register `kind = "llama"` for the MT role and `kind = "llama_ast"` for AST.
 pub fn register(r: &mut Registry) {
     r.register_mt("llama", |id, cfg| Ok(Arc::new(LlamaTranslator::from_config(id, cfg)?)));
+    r.register_ast("llama_ast", |id, cfg| Ok(Arc::new(ast::LlamaAst::from_config(id, cfg)?)));
 }
 
-fn backend() -> tolmach_core::Result<&'static LlamaBackend> {
+pub(crate) fn backend() -> tolmach_core::Result<&'static LlamaBackend> {
     static BACKEND: OnceLock<Result<LlamaBackend, String>> = OnceLock::new();
     BACKEND
         .get_or_init(|| {
@@ -341,7 +346,7 @@ fn common_prefix(a: &[LlamaToken], b: &[LlamaToken]) -> usize {
 }
 
 /// Longest valid UTF-8 prefix (a multi-byte character may be split across tokens).
-fn valid_utf8_prefix(bytes: &[u8]) -> &str {
+pub(crate) fn valid_utf8_prefix(bytes: &[u8]) -> &str {
     match std::str::from_utf8(bytes) {
         Ok(s) => s,
         Err(e) => std::str::from_utf8(&bytes[..e.valid_up_to()]).unwrap_or(""),
