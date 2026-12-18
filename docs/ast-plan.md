@@ -463,6 +463,278 @@ The same check, same settings:
 - Not checked: the Mac (Metal) and Linux builds on this commit.
 - **Back to crates.io** once a release bundles a llama.cpp this new.
 
+### A5. Live calls
+
+**Status (2026-12-18): the machine side is done on the Windows laptop; the
+calls are not.** The "done when" asks for real calls on the Mac and on
+Windows, judged by ear, and a comparison with the cascade. That is still to
+do, so A5 stays open. The runbook is at the end of this section.
+
+What changed in the code:
+
+- **Warm-up** (`warm_up = true`, the default): each session hears 3 s of
+  silence as soon as it starts.
+  - The first phrase (E2B, the ru clip, 3 runs each) took 3.63 / 3.63 /
+    3.91 s with it and 3.88 / 3.89 / 3.90 s without. Two runs gained about
+    0.25 s, one nothing. Later phrases, memory and load time are the same.
+  - Not checked: the 22–26 s first phrase after a new build or driver (A3,
+    A4). That is the driver compiling shaders, and repeating it means
+    clearing the driver's shader cache. The warm-up runs the same kernels,
+    so that wait should move to it.
+  - A first version warmed up once at load, on a context of its own: no
+    gain, and 1.2 s more load. A session's own warm-up also puts the
+    instruction in that session's cache.
+  - It also tells the engine what this session says to silence (see
+    "Noise").
+- **The no-speech guard** (see "Noise").
+- **`bench --vad`** cuts each input with the session's VAD, as live, and
+  translates the pieces one by one. The text is all pieces joined; the
+  times are the last piece's.
+- **`wav_file` outputs with `realtime = true`** stand in for a speaker. The
+  session times playback as for a device (the backlog, catch-up), and the
+  file is written on the clock, with silence between phrases. With realtime
+  inputs too, a call can be replayed from two files with no sound card.
+- **The example config** gets the v1 splits below for its `ast` sessions.
+  The default `VadConfig` stays the cascade's until A6.
+
+**VAD splits.** Gemma hears each phrase on its own, so where the VAD cuts
+matters more than for the cascade. E2B, `bench --vad`, section 6's 24
+FLEURS sentences per direction, levels normalized (see "Quiet input"). All
+variants end a phrase after a 450 ms pause (`hangover_ms`):
+
+| | ru → en | uk → en | en → ru | en → uk |
+|---|---|---|---|---|
+| chrF, whole sentences (no VAD) | 60.4 | 57.7 | 52.8 | 54.1 |
+| v0, the cascade's: split after 4 s at a 200 ms pause, cut at 8 s | 57.5 | 53.1 | 49.2 | 51.2 |
+| v1: split after 8 s at a 300 ms pause, cut at 15 s | 59.0 | 55.5 | 51.8 | 53.0 |
+| v2: no early split, cut at 25 s | 59.0 | 55.4 | 51.7 | 53.0 |
+| Until the whole translation, after the speaker stops (median): whole / v0 / v1 / v2 | 3.82 / 2.20 / 3.33 / 3.35 s | 4.09 / 2.22 / 3.00 / 3.45 s | 3.70 / 2.78 / 3.06 / 3.06 s | 4.15 / 2.91 / 3.35 / 3.29 s |
+
+- **v1 is chosen.** It costs 1.0–2.2 chrF points against whole sentences,
+  v0 2.9–4.6. It is as good as v2 and still cuts a speaker who never pauses.
+- **Pieces per sentence**, mean: v0 1.8–1.9 (up to 4), v1 and v2 1.3–1.4.
+  More pieces leave less to translate once the speaker stops, so v0 is the
+  fastest, at the cost of the context.
+- **ru → en had 4 sentences with a noise piece** before the speech, which
+  Gemma answered "Когда" / "When" (see "Noise"). These runs were before the
+  guard; the ru → en numbers are without those pieces, as the guard now
+  drops them. With them, chrF was at most 0.1 lower.
+- **The loss left is mostly the 450 ms pause.** A short sentence with
+  pauses still falls apart: in the soak, "It is Martelly's fifth CEP in
+  four years" became three pieces, each misheard ("И из Мартелис", "Chef",
+  "see eep in four years"). A longer `hangover_ms` was not tried; it is a
+  knob for the calls.
+- **The whole real-time factor**: whole sentences 0.37–0.45, v0 0.42–0.55,
+  v1 0.41–0.47.
+
+**Quiet input: a risk for the calls.** Many FLEURS clips are quiet at their
+original levels: their loud frames (95th percentile) are at −48 to
+−56 dBFS, under the VAD's `min_level_dbfs` of −45.
+- The VAD found no speech at all in 13 of 24 en clips, 7 uk and 2 ru.
+  Gemma hears them fine when fed whole.
+- A quiet far end on `them-to-me`, or a quiet mic, would vanish the same
+  way. Check the levels first in a call; `min_level_dbfs = -55` is the
+  knob.
+- So the table above uses copies normalized to −20 dBFS (95th percentile).
+  The runs at the original levels measure the VAD's threshold, not the
+  splits.
+
+**Soak: both directions with real TTS for 30 minutes**, on the i5 (Vulkan,
+Iris Xe). `tolmachd run` ran the example config, each session reading a WAV
+in real time and writing one.
+- **The input**: a made-up conversation of the FLEURS sentences
+  (normalized), ru on one side and en on the other, taking turns with 1–2 s
+  gaps.
+  - Every 6th turn is a short reply ("Да", "OK", "Thanks!", "Two
+    thirty.").
+  - Every 8th round the two speakers overlap by 2 s. In 3 of the 30-minute
+    run's 11 such rounds the phrase before was a reply shorter than 2 s, so
+    those 3 did not have both talking at once.
+  - Every 10th round has 3.5 s of clicks and hiss alone on each side.
+- **Two 30-minute E2B runs** on that input. The first found the noise
+  problem below. Its daemon had been built before timed outputs were added:
+  its output files came out 495 and 690 s long, and no wait behind earlier
+  speech was logged. The final run has the guard and outputs timed as
+  speakers. The numbers are the final run's.
+- **Latency** from the end of speech to the first translated sound, median /
+  p90 / max:
+  - ru → en (Kokoro): 3.08 / 4.49 / 9.03 s;
+  - en → ru (Piper): 2.67 / 4.56 / 9.35 s.
+  - That includes waiting behind the session's own earlier speech: none at
+    the median, 1.3 s and 2.4 s at p90, 3.4 s and 7.2 s at most. Without
+    it, the medians are 2.95 and 2.26 s.
+  - Each 10 minutes had about the same medians: 3.05 / 3.16 / 3.05 s and
+    2.50 / 2.95 / 2.50 s. Nothing drifted.
+  - The translation began 1.68 s (ru) and 1.54 s (en) after the end of
+    speech (median). TTS's first audio: Kokoro 0.90 s, Piper 0.26 s.
+  - The first run, with no waits counted, had 2.85 / 4.02 / 6.05 s and
+    2.28 / 3.47 / 5.19 s.
+- **Nothing lost or skipped**: no `input lost`, no skips with catch-up on,
+  no errors. The output files are as long as the run (1783 and 1794 s).
+  The CPU was at 9% of 12 threads on average.
+- **Memory** (peak working set / private): 5.50 / 6.15 GB, the same in both
+  runs.
+  - E2B with both voices is within 6 GB by working set, the measure used so
+    far in this plan, and just over it by private memory.
+  - Private memory grew in two steps, 5.72 → 5.85 → 6.13 GB, at 145 s and
+    640 s in both runs. Each came when both sides were heard at once for
+    the first and second time (the overlaps at 140 s and 633 s). Then it
+    stayed flat for 19 minutes, through six more overlaps. Buffers growing
+    to their largest use, not a leak.
+- **E4B, 10 minutes**, the same kind of input, outputs timed as speakers:
+  - first translated sound, median / p90 / max: ru → en 5.06 / 6.43 /
+    7.87 s, en → ru 4.40 / 7.42 / 10.45 s;
+  - waits behind earlier speech: p90 0.12 s (ru → en) and 2.69 s (en → ru),
+    longest 1.9 s and 5.6 s. No skips. The output files are as long as the
+    run, so the timing worked;
+  - memory 6.94 / 7.52 GB: **over 6 GB with TTS.** On the i5, E2B is the
+    model for both directions.
+
+**Noise: Gemma recites its instruction.** The soak found it.
+- **All 16 stretches of clicks and hiss were translated and spoken.**
+  - The English session answered with its instruction, "When formatting
+    the answer, first output the transcription in English, …". Piper then
+    read it out in Russian.
+  - The Russian session said "Когда", the instruction's first word, and
+    Kokoro said "When" to the other side. A Ukrainian session says "Коли".
+  - It happened 16 more times, on short noises at the start of four of the
+    ru recordings that the VAD cut as phrases of their own.
+- **It is not the made-up noise.** The warm-up's 3 s of zeros gets the same
+  answer, so any false start of the VAD does it: a breath, a cough, a
+  keyboard. E4B does the same.
+- **The guard** sits in the engine, so `bench` measures it too. It drops
+  an answer before any of its translation is passed on, and stops
+  generating it, when:
+  - the source text repeats at least three three-word runs of the
+    instruction, most of its words the instruction's. This is checked as
+    the text grows, so it stops after a few words; or
+  - the complete source text is word for word what this session said to
+    its warm-up silence. That also drops a real phrase that is only that
+    word ("Когда?" alone). Without the warm-up, only the first rule
+    applies.
+  - It catches only the recited instruction. Another answer to noise gets
+    through: in a real test, a noise at the end of a clip made louder by
+    normalizing became "Легко." → "Easy.".
+  - In the soaks, every `heard:` line that shares no word with what was
+    said around it is either the recited instruction or real speech
+    misheard or cut short ("Chef", "Scoliosis", "Супергигант", "Доброе
+    утро"). None is another answer to noise.
+  - A dropped phrase leaves nothing on screen: `tolmach-gui` and
+    `tolmachd run` show only the final source text.
+- **Checked first on the saved answers**, with no GPU: it catches all 16
+  noise answers and the 16 other "Когда", and drops none of the real
+  phrases (the answers to the 96 FLEURS sentences, the soak's 244). The
+  instruction rule, checked on every prefix of those real phrases, never
+  trips early either.
+- **The final 30-minute run, with the guard**: nothing was said for any of
+  the 16 noise stretches. The guard dropped 32 answers: the 16 noise ones
+  and 16 "Когда" on noises at the start of recordings. No real phrase was
+  dropped, short replies included.
+  - The warm-ups took 1.1 s (en) and 1.3 s (ru), in the background. A
+    phrase in that time waits for them. Before the warm-up stopped at the
+    first recited words, the English one took 3.3 s.
+- **The real tests pass with the guard** (E2B, the ru and en clips at their
+  original levels and normalized). Both directions on one engine, one by
+  one / at the same time: 8.2 / 6.6 s (A4: 7.2 / 6.6 s). The test speaks
+  right after the sessions start, so its first phrase waits for a warm-up.
+
+**Short replies** (E2B, the soak):
+- en → ru were all right: Yes → Да, OK → Хорошо, Thanks! → Спасибо, Bye! →
+  Пока, Sure → Конечно, Hello? → Здравствуйте, Sounds good → Звучит хорошо,
+  No → Нет, Really? → Правда?, Got it → Понял, See you tomorrow → До
+  завтра. "Two thirty." became "2:30", which Piper has to read.
+- ru → en: Да → Yes, Хорошо → Okay, Спасибо → Thank you, Пока → Bye,
+  Конечно → Of course, Здравствуйте → Hello, Звучит хорошо → Sounds good,
+  Понял → Understood.
+  - Wrong: "До завтра" was heard as "Доброе утро" (Good morning), and
+    "Действительно" as "Это действительно" (It is really).
+  - Two Russian replies were bad input, not misheard. They were made by
+    translating Kokoro's English through Gemma, so "Half past two" became
+    "Час два", and "No", heard as "Now", became "Теперь".
+- The replies are synthetic and clean: Piper's voice in Russian, Windows'
+  Zira in English. Real people's short replies are for the calls.
+
+**Outages.** The power and the internet went off at 09:32–09:35 (on battery
+09:32:49–09:35:14, the laptop in Modern Standby 09:32:51–09:34:21).
+- That hit two runs at the original levels, v1 en → uk and v2 ru → en.
+  They were run again on mains. Nothing above comes from the first runs.
+- During the soaks, on mains, the laptop was in Modern Standby (the screen
+  asleep) at 10:21:59–10:27:47 and 10:42:50–11:31:37. The runs went on
+  without a gap, and their 10-minute medians do not change across it.
+
+**Runbook for the calls.**
+
+- **A call:**
+  - two people, one speaking ru or uk, the other en, for 30 minutes or
+    more;
+  - an ordinary conversation, with short replies, numbers and names,
+    sometimes talking at once, and some noise (typing, a cough).
+- **On the Mac (Metal):**
+  1. `git pull`, then `cargo build --release -p tolmachd -p tolmach-gui`.
+     The first build at the new `llama-cpp-2` pin fetches llama.cpp's
+     history, about 450 MB. Metal is on by default. This pin has not been
+     built on the Mac yet.
+  2. Models: `scripts/download-models.sh`, then `scripts/download-models.sh
+     ast-gemma-4-e4b tts-piper-uk`. Piper needs `brew install espeak-ng`.
+  3. The real tests first (commands in `CLAUDE.md`): `real_ast` with E2B,
+     then E4B, `TOLMACH_TEST_GPU_LAYERS=99`. Note their times.
+  4. The audio plug-in, `drivers/macos/tolmach-audio` (`build.sh --test`,
+     `install.sh`). `virtual_mic` and `virtual_speaker` in the config are
+     its "Tolmach Mic" and "Tolmach Speaker". In the call app, the mic is
+     "Tolmach Mic" and the speaker "Tolmach Speaker".
+- **On Windows (Vulkan):**
+  1. `scripts/build-vulkan.ps1` (Vulkan SDK, VS 2022 and LLVM).
+  2. The audio driver, `drivers/windows/tolmach-vad` (`build.ps1`). It is
+     installed on the team's laptop. In the call app, the mic is "Tolmach
+     Virtual Microphone" and the speaker "Tolmach Virtual Speaker".
+- **On both:**
+  - **The config.** `tolmachd` and `tolmach-gui` read the default path
+    unless given `-c`: `~/Library/Application Support/tolmach/config.toml`
+    on macOS, `%APPDATA%\tolmach\config.toml` on Windows. A config from
+    before A4 there is a cascade; with no file, `tolmach-gui` shows the
+    stub example, also a cascade. Keep the old file for the comparison
+    and copy `config/models.example.toml` in its place, or load it in
+    `tolmach-gui` (the path, then Load, then Save). `tolmachd check` shows
+    `ast=…` for each session.
+  - **For en ↔ uk**, in both sessions write `uk` for `ru`, and in
+    `them-to-me` `tts = "tts_uk"`.
+  - You hear the other side's translation on the default output.
+  - Run `tolmachd -c <config> --log info,tolmachd=debug,tolmach_llama=debug
+    run > call.log 2> call.err` in a terminal. `tolmach-gui` shows the
+    subtitles of that daemon too; a daemon it starts itself keeps no
+    log.
+  - Before the call, `tolmachd -c <config> bench --say "…"` once per
+    session checks the models and voices.
+  - Note memory every 30 s. On the Mac:
+    `while sleep 30; do date +%T; ps -o rss= -p $(pgrep -x tolmachd); done > call.mem`
+    (kB). On Windows, the working set and private bytes of `tolmachd`.
+  - Speak first and check that every phrase gets a `heard:` line. If
+    phrases are missing, lower `min_level_dbfs` to −55.
+  - Read the `warmed up … silence="…"` lines in `call.err`: what each
+    session says to silence. Here that was "Когда" and the start of the
+    instruction. If it is a real reply ("Да", "Спасибо"), that reply will
+    be dropped whenever it is said alone: write it down.
+  - E2B first. E4B on the Mac; on the i5 it is over the memory budget.
+- **The cascade, to compare.** Use the same people and topic, and the old
+  config if there is one. Otherwise `git show
+  078430d:config/models.example.toml > cascade.toml` is the last example
+  with the cascade (Nemotron 3.5 and TranslateGemma). It needs
+  `scripts/download-models.sh asr-nemotron mt-translategemma`. It still
+  passes `check`. For uk, change the languages and the voice.
+- **Write down for each call** the platform, model, pair and minutes, then:
+  - **by ear**: is each side understood; what went wrong (meaning, names,
+    numbers, short replies); how the delay feels; anything spoken that
+    nobody said;
+  - **from the log**: the `heard:` lines, `skipped`, `WARNING: input lost`,
+    the "(of which … waiting)" lines, the end-to-end latencies, the "heard
+    no speech" lines in `call.err` (the guard), and the memory peak;
+  - **which is better**, `ast` or the cascade, per pair.
+- **Knobs to try** if needed:
+  - `hangover_ms` above 450: fewer phrases split mid-sentence, a slower
+    start;
+  - `min_level_dbfs` for quiet input;
+  - `catch_up` if a side falls behind.
+
 ### A6. What goes
 
 - **Core:**
@@ -517,5 +789,6 @@ No streaming ASR stays for live text (decided 2026-12-17), so Nemotron and
 ## Open questions
 
 - **ru ↔ uk.** Only Gemma can do it. A1 measures it.
-- **E2B or E4B on a given computer.** The computer check decides; A5 gives
-  its thresholds on the Mac and the i5.
+- **E2B or E4B on a given computer.** The computer check decides. On the
+  i5, E4B with both directions and TTS takes 6.9 GB (A5), so E2B there. The
+  Mac's threshold comes from its calls.

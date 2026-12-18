@@ -342,12 +342,12 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 | Config, validation, control socket, CLI | working |
 | Settings GUI | working: sessions, engines, endpoints, VAD, start/stop daemon, live subtitles |
 | llama.cpp translator | implemented (chat template or raw prompt, KV prefix reuse, history); builds and unit tests pass; not yet run on a real GGUF model |
-| Speech to translated text (`llama_ast`: Gemma 4 E2B/E4B on llama.cpp) | implemented; run on real weights (Windows, Vulkan on Iris Xe), also in a session with early speech; on 96 sentences the same translation as `llama-server` for 85 (E2B) and 94 (E4B), and as fast (with `llama-cpp-2` from git, for a llama.cpp of December 2026); lazy loading, both directions on one model; see docs/ast-plan.md |
+| Speech to translated text (`llama_ast`: Gemma 4 E2B/E4B on llama.cpp) | implemented; run on real weights (Windows, Vulkan on Iris Xe), also in a session with early speech; on 96 sentences the same translation as `llama-server` for 85 (E2B) and 94 (E4B), and as fast (with `llama-cpp-2` from git, for a llama.cpp of December 2026); lazy loading, both directions on one model; 30 minutes of two-way conversation from files with real TTS (E2B, 5.5 GB); answers that recite the prompt (Gemma's answer to noise) are dropped; not yet in a live call; see docs/ast-plan.md |
 | Streaming ASR (`sherpa_online`: Nemotron 3.5 ASR Streaming, Zipformer, ...) | implemented on sherpa-onnx; run on real weights (Nemotron 3.5, ru and en, macOS): real-time factor 0.07 on an M4 Pro; see docs/models.md |
 | Utterance ASR (`sherpa_offline`: Parakeet TDT v3, Whisper, SenseVoice, ...) | implemented; same state |
 | TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; Kokoro (en) and Piper irina (ru) run on real weights (macOS) |
 | Translation (`ct2`: quickmt, Opus-MT on CTranslate2) | implemented, sentence-by-sentence partials; quickmt en↔ru run on real weights (macOS); ru→en invents words on one-word phrases (docs/models.md) |
-| `tolmachd bench` latency measurement | working: cascade and `ast` sessions; the `ast` path run on Gemma 4 E2B/E4B (Windows, Vulkan), see docs/ast-plan.md |
+| `tolmachd bench` latency measurement | working: cascade and `ast` sessions (`--vad` cuts inputs as live); the `ast` path run on Gemma 4 E2B/E4B (Windows, Vulkan), see docs/ast-plan.md |
 | Model downloader with checksums (`scripts/download-models.sh`) | working (checked against a local mirror); the Gemma 4 presets are pinned to a commit and SHA-256, checked against Hugging Face but not downloaded through the script |
 | Cloud | config and protocol only |
 

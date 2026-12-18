@@ -116,7 +116,9 @@ pub enum Endpoint {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         device: Option<String>,
     },
-    /// Read/write a WAV file. `realtime = true` paces reading like a live mic.
+    /// Read/write a WAV file. `realtime = true` paces reading like a live mic;
+    /// on an output it times playback as a speaker's (catch-up) and writes the
+    /// file on the clock, with silence between phrases.
     WavFile {
         path: PathBuf,
         #[serde(default)]

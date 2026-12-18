@@ -101,11 +101,15 @@ tolmachd bench --say "Привет! Как у тебя дела сегодня?"
 tolmachd bench -s them-to-me --say "Hello, how are you today?"
 tolmachd bench --wav my-voice.wav --runs 10 --save-dir /tmp/bench  # your own recording
 tolmachd bench --json ... > results.json
+tolmachd bench --wav long.wav --vad    # speech -> translated text: cut by the VAD, as live
 ```
 
 `--say` speaks the phrase with a TTS engine of the other session (one that
 speaks this session's source language), or with `--say-engine ID`. A real
 recording (`--wav`, one utterance per file, any rate) is a fairer ASR test.
+With `--vad` (speech → translated text sessions), the session's VAD cuts
+each input as it would live and the pieces are translated one by one; the
+times are then the last piece's, what is left once the speaker stops.
 
 The table shows median, p90 and max over the runs. For an ASR → MT → TTS
 session:
@@ -204,6 +208,12 @@ llama.cpp of December 2026, so `tolmach-llama` takes `llama-cpp-2` from git:
 with the 0.1.161 release, two months older, it was 13–23% slower
 (`docs/ast-plan.md`, A4). Quality against the cascade:
 `docs/s2s-evaluation.md`, section 6.
+
+With real voices (Kokoro and Piper) and both directions running for 30
+minutes (`docs/ast-plan.md`, A5), E2B took 5.5 GB (peak working set; 6.2 GB
+private) and kept up: the first translated sound came 2.7–3.1 s after the
+end of speech (median, waits behind earlier speech included), with no drift
+and nothing skipped. E4B took 6.9 GB, more than this laptop's 6 GB budget.
 
 ## GPU
 

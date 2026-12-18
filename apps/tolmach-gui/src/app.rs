@@ -728,7 +728,7 @@ fn role_combo(ui: &mut egui::Ui, id: &str, role: &mut EngineRole) {
 fn param_hint(kind: &str) -> &'static str {
     match kind {
         "llama" => "llama: model = \"path.gguf\", threads, context_size, gpu_layers, max_tokens, prompt_mode = \"chat\"|\"raw\", system_prompt, prompt, history, stop",
-        "llama_ast" => "llama_ast (Gemma 4 E2B/E4B): model = \"path.gguf\", mmproj = \"path-mmproj.gguf\", gpu_layers, lazy = true|false, threads, context_size, batch_size, max_tokens, prompt",
+        "llama_ast" => "llama_ast (Gemma 4 E2B/E4B): model = \"path.gguf\", mmproj = \"path-mmproj.gguf\", gpu_layers, lazy = true|false, warm_up = true|false, threads, context_size, batch_size, max_tokens, prompt",
         "cloud" => "cloud: endpoint = \"wss://…\", api_key_env (name of the environment variable that holds the key)",
         "stub" => "stub: asr script = [\"phrase\", …]; tts sample_rate. No models needed.",
         _ => "parameters are defined by the engine implementation",

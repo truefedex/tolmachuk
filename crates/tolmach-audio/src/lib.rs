@@ -85,7 +85,7 @@ pub fn open_input(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resul
 pub fn open_output(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Result<Box<dyn AudioOutput>> {
     let rate = general.device_sample_rate;
     Ok(match ep {
-        Endpoint::WavFile { path, .. } => Box::new(WavOutput::create(path, rate)?),
+        Endpoint::WavFile { path, realtime } => Box::new(WavOutput::create(path, rate, *realtime)?),
         Endpoint::Null => Box::new(NullOutput::new(rate)),
         Endpoint::Default | Endpoint::Device { .. } => open_device_output(ep, rate)?,
         Endpoint::VirtualMic { name, description, .. } => {

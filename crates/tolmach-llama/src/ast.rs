@@ -17,7 +17,20 @@
 //!   newline, `"{Target}: "`, then the translation. It is parsed as it
 //!   streams, so subtitles and early speech start before it is complete.
 //! * Each utterance is heard on its own: no history, and the KV cache is
-//!   cleared each time.
+//!   cleared each time, except the instruction before the audio.
+//! * `warm_up = true` (the default): each session hears a short silence as
+//!   soon as it starts, before its first phrase. The GPU backend sets itself
+//!   up then, and the instruction is in the cache already.
+//! * When Gemma hears no speech (a breath, a click, hiss the VAD let through,
+//!   silence) it recites its instruction instead: "When formatting the
+//!   answer, first output…" from English, its first word ("Когда", "Коли")
+//!   from Russian or Ukrainian. Such an answer is dropped before any of its
+//!   translation is passed on: one that repeats several three-word runs of
+//!   the instruction as soon as it does, and one whose source text is word
+//!   for word the session's own answer to its warm-up silence once that
+//!   text is complete.
+//!   The second also drops a real phrase that is only that word ("Когда?"
+//!   alone); without the warm-up only the first applies.
 //!
 //! Config keys (all optional except `model` and `mmproj`):
 //!
@@ -27,6 +40,7 @@
 //! | `mmproj` | – | its multimodal projector `.gguf`, with the audio encoder |
 //! | `gpu_layers` | 0 | layers offloaded to the GPU; above 0 the projector runs there too |
 //! | `lazy` | true | llama.cpp's lazy mode (see above) |
+//! | `warm_up` | true | each session hears a short silence first (see above) |
 //! | `threads` | CPU threads | for generation and the projector |
 //! | `context_size` | 4096 | context window per session |
 //! | `batch_size` | 512 | prompt evaluation batch |
@@ -34,6 +48,7 @@
 //! | `prompt` | see [`DEFAULT_AST_PROMPT`] | the instruction; `{source}`/`{target}` are English language names |
 
 use crate::{backend, valid_utf8_prefix};
+use std::collections::HashSet;
 use anyhow::{anyhow, bail, Context};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use llama_cpp_2::context::params::LlamaContextParams;
@@ -65,12 +80,23 @@ the string '{target}: ', then the translation in {target}.";
 /// Gemma 4 hears at most 30 s; longer audio is cut there.
 const MAX_AUDIO_S: usize = 30;
 
+/// The warm-up's silence, and how much of an answer to it is generated at
+/// most: enough for the source text, which is all it is kept for. It stops
+/// earlier, at the translation or once the answer recites the instruction.
+const WARM_UP_AUDIO_MS: usize = 3000;
+const WARM_UP_TOKENS: usize = 64;
+
+/// A source text that repeats this many three-word runs of the instruction,
+/// most of its words the instruction's, is the instruction recited.
+const ECHO_TRIGRAMS: usize = 3;
+
 #[derive(Debug, Clone)]
 pub struct LlamaAstOptions {
     pub model_path: PathBuf,
     pub mmproj_path: PathBuf,
     pub gpu_layers: u32,
     pub lazy: bool,
+    pub warm_up: bool,
     pub threads: i32,
     pub context_size: u32,
     pub batch_size: u32,
@@ -88,6 +114,7 @@ impl LlamaAstOptions {
             mmproj_path: need("mmproj")?,
             gpu_layers: p.int("gpu_layers", 0)?.max(0) as u32,
             lazy: p.bool("lazy", true)?,
+            warm_up: p.bool("warm_up", true)?,
             threads: p.int("threads", default_threads)? as i32,
             context_size: p.int("context_size", 4096)? as u32,
             batch_size: p.int("batch_size", 512)? as u32,
@@ -165,6 +192,21 @@ impl LlamaAst {
     }
 }
 
+/// A session's llama context.
+fn new_context<'a>(loaded: &'a Loaded, opts: &LlamaAstOptions) -> tolmach_core::Result<LlamaContext<'a>> {
+    let params = LlamaContextParams::default()
+        .with_n_ctx(NonZeroU32::new(opts.context_size))
+        .with_n_batch(opts.batch_size)
+        .with_n_threads(opts.threads)
+        .with_n_threads_batch(opts.threads)
+        // Gemma's sliding-window layers keep only their window, as in
+        // llama-server: less memory. Only the instruction is kept between
+        // utterances, and `hear` evaluates it again if the window has
+        // dropped its start.
+        .with_swa_full(false);
+    loaded.model.new_context(backend()?, params).map_err(|e| anyhow!("creating llama context: {e}"))
+}
+
 /// Loads a model the way `LlamaModel::load_from_file` does, but with
 /// llama.cpp's lazy mode, which `LlamaModelParams` cannot set.
 fn load_model(_: &LlamaBackend, path: &Path, gpu_layers: u32, lazy: bool) -> tolmach_core::Result<LlamaModel> {
@@ -215,6 +257,9 @@ struct Job {
     /// Set when the answer is no longer wanted.
     cancel: Arc<AtomicBool>,
     reply: Sender<Reply>,
+    /// The warm-up: only its source text is kept, and nothing about it is
+    /// worth a warning.
+    quiet: bool,
 }
 
 enum Reply {
@@ -238,7 +283,7 @@ impl AstSession for LlamaAstSession {
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = crossbeam_channel::unbounded();
         self.jobs
-            .send(Job { audio: audio.to_vec(), cancel: cancel.clone(), reply: tx })
+            .send(Job { audio: audio.to_vec(), cancel: cancel.clone(), reply: tx, quiet: false })
             .map_err(|_| anyhow!("llama_ast worker stopped"))?;
         for r in rx {
             match r {
@@ -260,24 +305,11 @@ impl AstSession for LlamaAstSession {
 fn worker(
     loaded: Arc<Loaded>,
     opts: Arc<LlamaAstOptions>,
-    prompt: Prompt,
+    mut prompt: Prompt,
     jobs: Receiver<Job>,
     ready: Sender<tolmach_core::Result<()>>,
 ) {
-    let ctx = backend().and_then(|backend| {
-        let params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(opts.context_size))
-            .with_n_batch(opts.batch_size)
-            .with_n_threads(opts.threads)
-            .with_n_threads_batch(opts.threads)
-            // Gemma's sliding-window layers keep only their window, as in
-            // llama-server: less memory. Only the instruction is kept between
-            // utterances, and `hear` evaluates it again if the window has
-            // dropped its start.
-            .with_swa_full(false);
-        loaded.model.new_context(backend, params).map_err(|e| anyhow!("creating llama context: {e}"))
-    });
-    let mut ctx = match ctx {
+    let mut ctx = match new_context(&loaded, &opts) {
         Ok(c) => c,
         Err(e) => {
             let _ = ready.send(Err(e));
@@ -286,10 +318,40 @@ fn worker(
     };
     let _ = ready.send(Ok(()));
     let mut cached = 0;
+    if opts.warm_up {
+        // A phrase that comes meanwhile waits in `jobs`.
+        let t0 = Instant::now();
+        match warm_up(&loaded, &mut ctx, &opts, &prompt, &mut cached) {
+            Ok(silence) => {
+                tracing::debug!(ms = t0.elapsed().as_millis() as u64, silence, "llama_ast session warmed up");
+                prompt.silence = words(&silence);
+            }
+            Err(e) => tracing::warn!("llama_ast warm-up failed: {e:#}"),
+        }
+    }
     for job in jobs {
         let res = hear(&loaded, &mut ctx, &opts, &prompt, &mut cached, &job);
         let _ = job.reply.send(Reply::Done(res));
     }
+}
+
+/// Hears a short silence and returns the source text of the answer, what
+/// this session's model says when there is no speech. The GPU backend sets
+/// up its kernels on first use (after a new build or driver that took the
+/// first phrase 22-26 s on the Iris Xe), and the instruction is then in the
+/// cache for the first phrase.
+fn warm_up(
+    loaded: &Loaded,
+    ctx: &mut LlamaContext<'_>,
+    opts: &LlamaAstOptions,
+    prompt: &Prompt,
+    cached: &mut usize,
+) -> tolmach_core::Result<String> {
+    let opts = LlamaAstOptions { max_tokens: WARM_UP_TOKENS, ..opts.clone() };
+    let (reply, _answer) = crossbeam_channel::unbounded();
+    let audio = vec![0.0; WARM_UP_AUDIO_MS * loaded.sample_rate as usize / 1000];
+    let job = Job { audio, cancel: Arc::new(AtomicBool::new(false)), reply, quiet: true };
+    hear(loaded, ctx, &opts, prompt, cached, &job).map(|r| r.source)
 }
 
 /// One utterance: evaluate the prompt with its audio, then generate the
@@ -375,6 +437,19 @@ fn hear(
         generated += 1;
         bytes.extend(vocab.token_to_piece(tok, false, None));
         let now = prompt.read(valid_utf8_prefix(&bytes), false);
+        // An answer to no speech is dropped before any of it is passed on:
+        // a recited instruction as soon as it shows, the silence answer
+        // once the source text is complete.
+        let complete = shown.translation.is_empty() && !now.translation.is_empty();
+        if (now.translation.is_empty() && prompt.recites(&now.source)) || complete {
+            if job.quiet {
+                break; // the warm-up wants nothing more
+            }
+            if prompt.recites(&now.source) || prompt.is_silence(&now.source) {
+                tracing::debug!(source = now.source, "heard no speech (the model recited its instruction): dropped");
+                return Ok(AstResult::default());
+            }
+        }
         if now != shown {
             if job.reply.send(Reply::Partial(now.clone())).is_err() {
                 break; // nobody is listening any more
@@ -399,7 +474,11 @@ fn hear(
         generate_ms = ms(evaluated, done),
         "heard an utterance"
     );
-    if result.translation.is_empty() && !answer.trim().is_empty() && !job.cancel.load(Ordering::Relaxed) {
+    if job.quiet || job.cancel.load(Ordering::Relaxed) {
+        // nobody reads this answer
+    } else if generated == opts.max_tokens {
+        tracing::warn!(answer, "answer cut at max_tokens ({})", opts.max_tokens);
+    } else if result.translation.is_empty() && !answer.trim().is_empty() {
         tracing::warn!(answer, "no {:?} in the model's answer: taken as the source text only", prompt.marker);
     }
     Ok(result)
@@ -416,6 +495,10 @@ struct Prompt {
     tail: String,
     /// `"{Target}:"`, which starts the translation in the answer.
     marker: String,
+    /// The instruction's words, and this session's source text for silence
+    /// (from the warm-up), to tell an answer to no speech.
+    instruction: Vec<String>,
+    silence: Vec<String>,
 }
 
 impl Prompt {
@@ -426,12 +509,42 @@ impl Prompt {
             head: format!("<|turn>user\n{}", instruction.trim()),
             tail: format!("{}<turn|>\n<|turn>model\n", mtmd_default_marker()),
             marker: format!("{target}:"),
+            instruction: words(&instruction),
+            silence: Vec::new(),
         }
     }
 
     fn read(&self, answer: &str, done: bool) -> AstResult {
         read_answer(answer, &self.marker, done)
     }
+
+    /// Whether a source text, complete or not, is the instruction recited:
+    /// the model's answer to no speech in its instruction's language (see
+    /// the module docs).
+    fn recites(&self, source: &str) -> bool {
+        let heard = words(source);
+        let runs: HashSet<&[String]> = self.instruction.windows(3).collect();
+        let repeated = heard.windows(3).filter(|w| runs.contains(w)).count();
+        let theirs = heard.iter().filter(|w| self.instruction.contains(w)).count();
+        repeated >= ECHO_TRIGRAMS && theirs * 2 >= heard.len()
+    }
+
+    /// Whether a complete source text is word for word this session's
+    /// answer to its warm-up silence.
+    fn is_silence(&self, source: &str) -> bool {
+        let heard = words(source);
+        !heard.is_empty() && heard == self.silence
+    }
+
+    #[cfg(test)]
+    fn is_echo(&self, source: &str) -> bool {
+        self.recites(source) || self.is_silence(source)
+    }
+}
+
+/// Lowercase words, punctuation dropped.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
 }
 
 /// Splits an answer, `"{source text}\n{marker} {translation}"`, into its two
@@ -471,6 +584,36 @@ mod tests {
 
     fn r(source: &str, translation: &str) -> AstResult {
         AstResult { source: source.into(), translation: translation.into() }
+    }
+
+    #[test]
+    fn an_answer_to_no_speech_is_told_from_speech() {
+        let p = Prompt::new(DEFAULT_AST_PROMPT, &Lang::from("en"), &Lang::from("ru"));
+        // what Gemma 4 E2B said to clicks and hiss in an English session
+        assert!(p.is_echo(
+            "When formatting the answer, first output the transcription in English, then one newline, \
+             then output the string 'Russian: ' then the translation in Russian"
+        ));
+        assert!(p.is_echo("When formatting the answer, first output the transcription in English,"));
+        for speech in [
+            "When?",
+            "I read the translation in Russian.",
+            "First, output the results, then format the answer.",
+            "Some patients might have contracted the bug in the hospital.",
+            "",
+        ] {
+            assert!(!p.is_echo(speech), "{speech}");
+        }
+
+        // a Russian session says only the instruction's first word; its
+        // warm-up said the same
+        let mut p = Prompt::new(DEFAULT_AST_PROMPT, &Lang::from("ru"), &Lang::from("en"));
+        assert!(!p.is_echo("Когда"), "nothing to compare with before the warm-up");
+        p.silence = words("Когда");
+        assert!(p.is_echo("Когда"));
+        assert!(p.is_echo("когда."));
+        assert!(!p.is_echo("Когда он придёт?"));
+        assert!(!p.is_echo("Хорошо."));
     }
 
     #[test]
@@ -565,11 +708,12 @@ mod tests {
 
     fn real_engine() -> LlamaAst {
         let cfg: EngineConfig = toml::from_str(&format!(
-            "role='ast'\nkind='llama_ast'\nmodel='{}'\nmmproj='{}'\ngpu_layers={}\nlazy={}",
+            "role='ast'\nkind='llama_ast'\nmodel='{}'\nmmproj='{}'\ngpu_layers={}\nlazy={}\nwarm_up={}",
             env("TOLMACH_TEST_AST_MODEL").replace('\\', "/"),
             env("TOLMACH_TEST_AST_MMPROJ").replace('\\', "/"),
             std::env::var("TOLMACH_TEST_GPU_LAYERS").unwrap_or_else(|_| "0".into()),
             std::env::var("TOLMACH_TEST_AST_LAZY").unwrap_or_else(|_| "true".into()),
+            std::env::var("TOLMACH_TEST_AST_WARM_UP").unwrap_or_else(|_| "true".into()),
         ))
         .unwrap();
         let t0 = Instant::now();
@@ -601,6 +745,9 @@ mod tests {
         let e = real_engine();
         let target = std::env::var("TOLMACH_TEST_TARGET").unwrap_or_else(|_| "en".into());
         let mut s = e.start_session(&StreamParams::new("test", env("TOLMACH_TEST_LANG").as_str(), target.as_str())).unwrap();
+        // As in a call, the session starts before anyone speaks: its warm-up
+        // runs meanwhile.
+        std::thread::sleep(std::time::Duration::from_secs(3));
         let (r, partials, secs) = hear_wav(s.as_mut(), &env("TOLMACH_TEST_WAV"), e.sample_rate());
         eprintln!("{secs:.2} s, {partials} partials\nsource:      {}\ntranslation: {}", r.source, r.translation);
         assert!(!r.source.is_empty() && !r.translation.is_empty());
@@ -675,17 +822,18 @@ mod tests {
         }
         let count = |f: &dyn Fn(&EventKind) -> bool| ev.iter().filter(|e| f(&e.kind)).count();
         assert_eq!(count(&|k| matches!(k, EventKind::Error { .. })), 0);
-        let latency = |stage: &str| -> Vec<u64> {
-            ev.iter()
-                .filter_map(|e| match &e.kind {
-                    EventKind::Latency { stage: s, ms } if s == stage => Some(*ms),
-                    _ => None,
-                })
-                .collect()
-        };
-        let (first, all) = (latency("ast_first"), latency("ast"));
-        assert!(!all.is_empty() && first.len() == all.len(), "ast_first {first:?}, ast {all:?}");
-        assert!(first.iter().zip(&all).all(|(f, a)| f < a), "ast_first {first:?}, ast {all:?}");
+        // (ast_first, ast) per utterance; one heard as no speech has no ast_first
+        let mut times: Vec<(Option<u64>, u64)> = Vec::new();
+        let mut first = None;
+        for e in &ev {
+            match &e.kind {
+                EventKind::Latency { stage, ms } if stage == "ast_first" => first = Some(*ms),
+                EventKind::Latency { stage, ms } if stage == "ast" => times.push((first.take(), *ms)),
+                _ => {}
+            }
+        }
+        assert!(times.iter().any(|t| t.0.is_some()), "nothing translated: {times:?}");
+        assert!(times.iter().all(|&(f, a)| f.is_none_or(|f| f < a)), "{times:?}");
         assert!(count(&|k| matches!(k, EventKind::Transcript { is_final: false, .. })) >= 2, "no growing source text");
         assert!(count(&|k| matches!(k, EventKind::Speaking { .. })) >= 2, "not spoken in pieces");
         assert!(!output.buffer.lock().is_empty());

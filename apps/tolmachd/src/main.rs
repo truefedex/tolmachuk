@@ -102,6 +102,11 @@ enum Cmd {
         /// Print raw measurements as JSON.
         #[arg(long)]
         json: bool,
+        /// Cut each input with the session's VAD, as live, and translate the
+        /// pieces one by one (speech→translated text sessions). The times are
+        /// the last piece's: what is left once the speaker stops.
+        #[arg(long)]
+        vad: bool,
     },
     /// List audio devices and audio backends in this build.
     Devices {
@@ -197,9 +202,9 @@ fn main() -> anyhow::Result<()> {
             println!("{out}");
             eprintln!("({} ms)", t0.elapsed().as_millis());
         }
-        Cmd::Bench { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json } => {
+        Cmd::Bench { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json, vad } => {
             let cfg = load()?;
-            let args = bench::BenchArgs { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json };
+            let args = bench::BenchArgs { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json, vad };
             bench::run(&cfg, &registry(), args)?;
         }
         Cmd::Devices { json: true } => {
