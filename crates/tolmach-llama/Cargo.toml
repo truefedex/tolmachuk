@@ -18,10 +18,14 @@ tolmach-core.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 crossbeam-channel.workspace = true
-# Pinned exactly: `ast.rs` loads models through the sys crate and relies on
-# `LlamaModel`'s layout (see `load_model`). Check that before a bump.
-llama-cpp-2 = { version = "=0.1.161", features = ["mtmd"] }
-llama-cpp-sys-2 = "=0.1.161"
+# A commit of llama-cpp-rs's main branch (2026-12-16), not a release: it
+# bundles llama.cpp of 2026-12-04, where 0.1.161 (the newest release) has
+# 2026-10-05's, which is slower on Vulkan (docs/ast-plan.md, A4). Back to
+# crates.io once a release has it. `ast.rs` loads models through the sys
+# crate and relies on `LlamaModel`'s layout (see `load_model`): check that
+# before a bump.
+llama-cpp-2 = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "e01797fea638ce54d2bea1ea10bcf5c0f0e8fcc1", features = ["mtmd"] }
+llama-cpp-sys-2 = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "e01797fea638ce54d2bea1ea10bcf5c0f0e8fcc1" }
 
 [dev-dependencies]
 toml.workspace = true

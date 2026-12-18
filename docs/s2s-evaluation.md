@@ -246,6 +246,9 @@ Notes for the llama.cpp steps (E5):
   - Checked for Gemma 4: the bundled llama.cpp has its audio encoder and
     lazy mode, and the crate has an `mtmd` feature, but it does not expose
     lazy mode (`ast-plan.md`, engine 1).
+  - Since `ast-plan.md` A4, `tolmach-llama` takes the crate from git
+    (llama.cpp of 2026-12-04): 0.1.161's llama.cpp was 13–23% slower with
+    Gemma 4.
 - **Where the engine plugs in.** Decided: a separate `ast` role
   (`ast-plan.md`, A2). The other option was an `AsrEngine` that returns
   text in the target language, followed by a pass-through translator. With

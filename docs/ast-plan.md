@@ -97,7 +97,8 @@ Costs:
   yet.
 - License: Apache-2.0.
 - **Runtime.** The llama.cpp bundled with `llama-cpp-sys-2` 0.1.161, which
-  we already build, has what Gemma 4 needs:
+  we already built then, has what Gemma 4 needs (A4 later moved to a newer
+  one, for speed):
   - its audio encoder (`gemma4a` in `mtmd`);
   - `llama_lazy_mode` in `llama.h`.
 - **`mtmd`.** `llama-cpp-2` has an `mtmd` feature with audio input
@@ -232,7 +233,8 @@ a stub engine, `tolmachd dry-run --ast`, and a third mode in `tolmach-gui`.
   source text.
 - **Lazy mode.** `llama-cpp-2` cannot set it, so the engine loads the model
   through `llama-cpp-sys-2` and wraps it in `LlamaModel`. Both crates are
-  pinned to `=0.1.161`, because this relies on `LlamaModel`'s layout.
+  pinned exactly (to `=0.1.161`, and since A4 to a llama-cpp-rs commit),
+  because this relies on `LlamaModel`'s layout.
 - **The shared projector.** llama.cpp cannot encode audio on one
   `MtmdContext` from two threads (`llama-cpp-2` takes it `&mut`). So there is
   one projector per engine behind a lock, held while a session evaluates its
@@ -285,7 +287,8 @@ release.
     answer at 2.8 s.
 - **A3's "done when" waits for A4.** It asks for `bench` through the `ast`
   path, and `bench` learns that path in A4. One clip per model is not that
-  check. A4 ran it: the same text, but 13–23% slower (see A4).
+  check. A4 ran it: nearly the same text, 13–23% slower on the bundled
+  llama.cpp, and as fast as section 6 on a newer one (see A4).
 - Not checked yet: the Mac, a build without Vulkan, clips near 30 s.
 
 ### A4. Config, tools and downloads
@@ -345,7 +348,9 @@ shows `ast` sessions, `tolmachd engines` lists `ast` kinds, and
 
 **A3's check**: `bench` on the 24 FLEURS sentences per direction of section
 6, stub TTS, Vulkan on the Iris Xe, `gpu_layers = 99`, lazy mode on.
-Section 6's numbers come from `llama-server` b13413:
+Section 6's numbers come from `llama-server` b13413. This first run used
+`llama-cpp-sys-2` 0.1.161 (llama.cpp `d812350`); the run on a newer
+llama.cpp is below.
 
 | | ru → en | uk → en | en → ru | en → uk |
 |---|---|---|---|---|
@@ -374,12 +379,9 @@ Section 6's numbers come from `llama-server` b13413:
   1096 ms, and each generated token 52 ms against 48. `llama-cpp-sys-2`
   0.1.161, the newest release (2026-11-03), bundles llama.cpp `d812350` of
   2026-10-05: 1,984 commits before b13413, many of them Vulkan speed-ups.
-  The gap is most likely that version; not confirmed. A `llama-server`
-  built from `d812350`, or the upgrade itself, would show it.
-- **To close it**: a newer llama.cpp under `llama-cpp-2`, from a newer
-  release or from the git repository with its `llama.cpp` submodule moved
-  on. The lazy-mode code relies on `LlamaModel`'s layout and must be
-  checked then.
+  The gap was most likely that version. The upgrade below confirmed it.
+- **To close it**: a newer llama.cpp under `llama-cpp-2`. Done the same
+  day, below.
 - **Early speech helps.** The first piece of E2B's translation is ready
   3.3–4.2 s after the end of speech, about 1 s before the whole of it, and
   TTS starts on it then.
@@ -394,6 +396,72 @@ Section 6's numbers come from `llama-server` b13413:
     0.38 s).
   - Kokoro still skips English words missing from its lexicon
     ("countries", "reflects"): the known problem under "Later".
+
+**A newer llama.cpp (2026-12-17).** No crates.io release has a newer
+llama.cpp than 0.1.161's. So `llama-cpp-2` and `llama-cpp-sys-2` now come
+from the llama-cpp-rs git repository, pinned to commit `e01797f` of
+2026-12-16 (0.1.162). It bundles llama.cpp `1579b02` of 2026-12-04 (v1.1.1),
+436 commits after b13413.
+
+- **What changed in our code:** one renamed method
+  (`get_audio_sample_rate` → `audio_sample_rate`).
+- **The lazy-mode load still holds.** `LlamaModel` and its `Ptr` are still
+  `#[repr(transparent)]` over `NonNull<llama_model>`, and `llama.h` still
+  has `LLAMA_LAZY_MODE_ON`.
+- **The first build fetches llama.cpp's whole git history** as the
+  submodule: about 450 MB, 45 minutes on this connection. Then it is
+  cached.
+
+The same check, same settings:
+
+| | ru → en | uk → en | en → ru | en → uk |
+|---|---|---|---|---|
+| E2B, median until the whole translation: `bench` / section 6 | 3.81 / 4.04 s | 4.15 / 4.20 s | 3.59 / 3.58 s | 3.85 / 3.86 s |
+| E2B, real-time factor | 0.37 / 0.38 | 0.42 / 0.43 | 0.41 / 0.42 | 0.45 / 0.44 |
+| E2B, the same translation / source text as section 6 | 23 / 24 of 24 | 20 / 20 | 20 / 23 | 22 / 22 |
+| E2B, first piece for TTS / source text begins | 2.83 / 0.70 s | 3.26 / 0.69 s | 2.56 / 0.72 s | 2.73 / 0.73 s |
+| E4B, median until the whole translation | 7.24 / 7.35 s | 7.21 / 7.35 s | 6.61 / 6.71 s | 7.07 / 7.31 s |
+| E4B, real-time factor | 0.68 / 0.69 | 0.76 / 0.77 | 0.76 / 0.76 | 0.80 / 0.82 |
+| E4B, the same translation / source text | 23 / 23 of 24 | 23 / 22 | 24 / 23 | 24 / 24 |
+| E4B, first piece for TTS / source text begins | 5.35 / 1.57 s | 5.73 / 1.60 s | 4.74 / 1.55 s | 5.10 / 1.52 s |
+
+- **Speed.** The gap is gone: both models are now as fast as section 6,
+  within run-to-run noise (E2B from 0.3% slower to 6% faster, E4B 1–3%
+  faster). So the gap was the
+  llama.cpp version; the bindings commit changed with it.
+  - The source text now begins 0.7 s after the end of speech on E2B (was
+    1.45 s), and 1.55 s on E4B (was 2.45 s).
+  - The first piece for TTS is ready 0.75–0.9 s earlier on E2B, and
+    0.9–1.15 s earlier on E4B.
+- **Text.**
+  - E4B: 94 of 96 translations and 92 of 96 source texts are identical to
+    section 6's.
+  - E2B: 85 of 96 translations and 89 of 96 source texts. None is cut
+    short; the rest differ by a word, a name or a spelling. A few are worse:
+    - en → ru 1521: "sad light" for "sunlight", so "Грустное свет";
+    - en → uk 1618: "Mount Hercules", which was not said;
+    - en → ru 1532: still "Сто восемьдесят".
+  - This llama.cpp is not the b13413 of section 6 either, so word-for-word
+    identity is no longer expected.
+- **Memory** (peak working set / private):
+  - E2B, one direction: 3.60 / 3.86 GB;
+  - E2B, both directions: 4.23 / 4.58 GB;
+  - E4B, both directions: 5.96 / 6.36 GB.
+- **Both directions on one engine** (`real_ast_two_sessions_at_once`), one
+  by one / at the same time:
+  - E2B: 7.2 / 6.6 s (was 8.6 / 7.9 s);
+  - E4B: 12.3 / 11.5 s (A3: 15.9 / 14.5 s).
+- **The first utterance after the new build took 25.8 s.** The GPU driver
+  compiled the new shaders, as in A3.
+- **In a session** (`real_ast_in_a_session`, E2B, the uk clip), the first
+  piece of translation went to TTS at 2.06 s (A3: 2.5 s).
+- **The example config with real voices** (the same inputs as above): the first
+  translated sound came after 3.5 s for ru → en (was 4.1 s) and 3.0 s for
+  en → ru (was 3.5 s), medians.
+- All tests pass: the workspace tests, the ignored real tests for E2B and
+  E4B, and TranslateGemma's `translate_with_real_model`.
+- Not checked: the Mac (Metal) and Linux builds on this commit.
+- **Back to crates.io** once a release bundles a llama.cpp this new.
 
 ### A6. What goes
 
@@ -431,7 +499,9 @@ No streaming ASR stays for live text (decided 2026-12-17), so Nemotron and
 - **Feeding the audio as it comes.** llama.cpp has streaming audio input for
   Gemma 4 since b12237. With it, the audio would be encoded while the
   person still speaks, and only the text would be left after they stop.
-  Check whether the bundled llama.cpp has it, then measure.
+  The llama.cpp bundled since A4 has it, and `llama-cpp-sys-2` declares it
+  (`mtmd_audio_stream_*`). `llama-cpp-2` does not wrap it yet. Measure it
+  first.
 - **Kokoro's missing words.** Kokoro skips English words that are missing
   from its lexicon (`s2s-evaluation.md`, section 6). That matters for every
   path. The fix is planned on its own.

@@ -494,8 +494,6 @@ dependencies = [
  "cexpr",
  "clang-sys",
  "itertools 0.13.0",
- "log",
- "prettyplease",
  "proc-macro2",
  "quote",
  "regex",
@@ -2285,9 +2283,8 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
 name = "llama-cpp-2"
-version = "0.1.161"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e5249e590eab4a5015ba35cf078a4548b941e841ef8024310c3a10b2edb7179"
+version = "0.1.162"
+source = "git+https://github.com/utilityai/llama-cpp-rs?rev=e01797fea638ce54d2bea1ea10bcf5c0f0e8fcc1#e01797fea638ce54d2bea1ea10bcf5c0f0e8fcc1"
 dependencies = [
  "enumflags2",
  "llama-cpp-sys-2",
@@ -2298,16 +2295,13 @@ dependencies = [
 
 [[package]]
 name = "llama-cpp-sys-2"
-version = "0.1.161"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e9bea77fde41bbc15a278891cd5edd2ba07c5260d162614b41080ba1f100b39b"
+version = "0.1.162"
+source = "git+https://github.com/utilityai/llama-cpp-rs?rev=e01797fea638ce54d2bea1ea10bcf5c0f0e8fcc1#e01797fea638ce54d2bea1ea10bcf5c0f0e8fcc1"
 dependencies = [
- "bindgen",
  "cc",
  "cmake",
  "find_cuda_helper",
  "glob",
- "walkdir",
 ]
 
 [[package]]
@@ -3213,16 +3207,6 @@ name = "ppmd-rust"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4edb17caef3dff99bf51ec861740f49c9f101414b977badc7799eaa8e3f5784c"
-
-[[package]]
-name = "prettyplease"
-version = "0.2.37"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
-dependencies = [
- "proc-macro2",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "proc-macro-crate"

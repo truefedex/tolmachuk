@@ -46,11 +46,15 @@ works: the real microphone in, the speakers or headphones out.
 2. Build and check:
 
    ```sh
-   cargo build --release -p tolmachd -p tolmach-gui   # first build: a few minutes
+   cargo build --release -p tolmachd -p tolmach-gui   # first build: a few minutes, plus a one-time fetch (below)
    cargo test --workspace
    ./target/release/tolmachd dry-run                  # stubs only: writes dry-run-output.wav
    ./target/release/tolmachd devices                  # Core Audio devices through cpal
    ```
+
+   The first build fetches the llama.cpp bindings from git, with llama.cpp's
+   whole history as a submodule: about 450 MB, once (no crates.io release
+   has a llama.cpp new enough for Gemma 4's speed; `docs/ast-plan.md`, A4).
 
    The build puts `libsherpa-onnx-c-api.dylib` and `libonnxruntime.dylib` next
    to `tolmachd`, which finds them there (`@loader_path` rpath). llama.cpp is
@@ -106,7 +110,7 @@ works: the real microphone in, the speakers or headphones out.
 sudo apt install build-essential cmake clang libclang-dev pkg-config \
     libpipewire-0.3-dev libspa-0.2-dev libasound2-dev
 
-cargo build --release
+cargo build --release      # the first build also fetches llama.cpp's git history (~450 MB)
 
 # 1. Self-contained check: synthetic speech -> stub ASR/MT/TTS -> WAV file
 ./target/release/tolmachd dry-run            # writes dry-run-output.wav
@@ -158,7 +162,8 @@ Commands below are for PowerShell, from the repository root.
 
 2. Build. `.cargo/config.toml` links the static MSVC runtime, which
    CTranslate2, llama.cpp and the prebuilt sherpa-onnx libraries need; the
-   first build takes a while.
+   first build takes a while, and fetches llama.cpp's git history once
+   (about 450 MB).
 
    ```powershell
    cargo build --release -p tolmachd -p tolmach-gui
@@ -337,7 +342,7 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 | Config, validation, control socket, CLI | working |
 | Settings GUI | working: sessions, engines, endpoints, VAD, start/stop daemon, live subtitles |
 | llama.cpp translator | implemented (chat template or raw prompt, KV prefix reuse, history); builds and unit tests pass; not yet run on a real GGUF model |
-| Speech to translated text (`llama_ast`: Gemma 4 E2B/E4B on llama.cpp) | implemented; run on real weights (Windows, Vulkan on Iris Xe), also in a session with early speech; on 96 sentences the same translation as `llama-server` for 86 (E2B) and 94 (E4B), 13–23% slower (likely the older bundled llama.cpp); lazy loading, both directions on one model; see docs/ast-plan.md |
+| Speech to translated text (`llama_ast`: Gemma 4 E2B/E4B on llama.cpp) | implemented; run on real weights (Windows, Vulkan on Iris Xe), also in a session with early speech; on 96 sentences the same translation as `llama-server` for 85 (E2B) and 94 (E4B), and as fast (with `llama-cpp-2` from git, for a llama.cpp of December 2026); lazy loading, both directions on one model; see docs/ast-plan.md |
 | Streaming ASR (`sherpa_online`: Nemotron 3.5 ASR Streaming, Zipformer, ...) | implemented on sherpa-onnx; run on real weights (Nemotron 3.5, ru and en, macOS): real-time factor 0.07 on an M4 Pro; see docs/models.md |
 | Utterance ASR (`sherpa_offline`: Parakeet TDT v3, Whisper, SenseVoice, ...) | implemented; same state |
 | TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; Kokoro (en) and Piper irina (ru) run on real weights (macOS) |

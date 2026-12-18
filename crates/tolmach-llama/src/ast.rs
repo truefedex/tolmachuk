@@ -147,7 +147,7 @@ impl LlamaAst {
         if !mtmd.support_audio() {
             bail!("engine {id:?}: {} has no audio encoder", opts.mmproj_path.display());
         }
-        let sample_rate = mtmd.get_audio_sample_rate().ok_or_else(|| anyhow!("engine {id:?}: no audio sample rate"))?;
+        let sample_rate = mtmd.audio_sample_rate().ok_or_else(|| anyhow!("engine {id:?}: no audio sample rate"))?;
         let end_of_turn = match model.vocab().tokenize(b"<turn|>", false, true).as_slice() {
             [t] => Some(*t),
             _ => None,
@@ -178,7 +178,7 @@ fn load_model(_: &LlamaBackend, path: &Path, gpu_layers: u32, lazy: bool) -> tol
     // SAFETY: a valid C string and params built from llama.cpp's defaults.
     let raw = unsafe { llama_cpp_sys_2::llama_model_load_from_file(path_c.as_ptr(), params) };
     let model = NonNull::new(raw).ok_or_else(|| anyhow!("llama.cpp could not load {}", path.display()))?;
-    // SAFETY: in llama-cpp-2 =0.1.161 (pinned in Cargo.toml) `LlamaModel` is
+    // SAFETY: in llama-cpp-2 as pinned in Cargo.toml (rev e01797f) `LlamaModel` is
     // `#[repr(transparent)]` over `Ptr<llama_model>`, itself
     // `#[repr(transparent)]` over `NonNull<llama_model>`, and owns the model:
     // it frees it with `llama_model_free` on drop. This pointer is ours alone.

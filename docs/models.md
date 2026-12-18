@@ -186,22 +186,24 @@ en → ru, en → uk:
 
 | | E2B | E4B |
 |---|---|---|
-| Source text begins | 1.4–1.5 s | 2.4–2.5 s |
-| First piece of translation for TTS | 3.3–4.2 s | 5.6–6.9 s |
-| Whole translation | 4.4–5.0 s | 7.6–8.4 s |
-| Real-time factor | 0.46–0.54 | 0.80–0.94 |
-| Peak working set, both directions on one engine | 4.2 GB | 6.2 GB (measured with the larger sliding-window cache, A3) |
+| Source text begins | 0.7 s | 1.5–1.6 s |
+| First piece of translation for TTS | 2.6–3.3 s | 4.7–5.7 s |
+| Whole translation | 3.6–4.2 s | 6.6–7.2 s |
+| Real-time factor | 0.37–0.45 | 0.68–0.80 |
+| Peak working set, both directions on one engine | 4.2 GB | 6.0 GB |
 
 With `config/models.example.toml` and real voices (E2B, two sentences and a
-`--say` phrase per direction), the first translated sound came 4.1 s after
-the end of speech for ru → en (Kokoro's first audio: 0.85 s) and 3.5 s for
-en → ru (Piper: 0.38 s), VAD wait included.
+`--say` phrase per direction), the first translated sound came 3.5 s after
+the end of speech for ru → en (Kokoro's first audio: 0.94 s) and 3.0 s for
+en → ru (Piper: 0.22 s), VAD wait included.
 
-`llama-server` b13413 was 13–23% faster on the same sentences, and gave the
-same translation for 86 of 96 (E2B) and 94 of 96 (E4B); the rest differ by a
-word or a clause. The llama.cpp inside `llama-cpp-2` is two and a half
-months older, the likely cause (`docs/ast-plan.md`, A4). Quality against the cascade: `docs/s2s-evaluation.md`,
-section 6.
+That is as fast as `llama-server` b13413 on the same sentences. The
+translation is the same as the server's for 85 of 96 (E2B) and 94 of 96
+(E4B); the rest differ by a word, a name or a clause. This needs the
+llama.cpp of December 2026, so `tolmach-llama` takes `llama-cpp-2` from git:
+with the 0.1.161 release, two months older, it was 13–23% slower
+(`docs/ast-plan.md`, A4). Quality against the cascade:
+`docs/s2s-evaluation.md`, section 6.
 
 ## GPU
 
