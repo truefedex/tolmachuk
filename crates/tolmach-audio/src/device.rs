@@ -245,7 +245,7 @@ fn open_output_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Bo
         stream.play()?;
         Ok((stream, (prod, rate, format!("output '{}' @{rate} Hz", device_label(&dev)))))
     })?;
-    Ok(Box::new(RingOutput { prod, rate, label: desc, guard }))
+    Ok(Box::new(RingOutput { prod, rate, label: desc, guard, abort: Default::default() }))
 }
 
 #[cfg(all(test, any(windows, target_os = "macos")))]

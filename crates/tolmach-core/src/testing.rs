@@ -137,3 +137,51 @@ impl AudioOutput for MemoryOutput {
         self.realtime
     }
 }
+
+/// A real-time device nobody plays: takes `room` samples, then `write`
+/// waits (like a full virtual-mic buffer no call app reads), and `finish`
+/// waits for it to drain, until the session is aborted.
+pub struct StuckOutput {
+    rate: u32,
+    room: usize,
+    abort: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl StuckOutput {
+    pub fn new(rate: u32, room: usize) -> Self {
+        Self { rate, room, abort: Arc::default() }
+    }
+    fn wait(&self) {
+        while !self.abort.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+impl AudioOutput for StuckOutput {
+    fn sample_rate(&self) -> u32 {
+        self.rate
+    }
+    fn write(&mut self, samples: &[f32]) -> crate::Result<()> {
+        if samples.len() <= self.room {
+            self.room -= samples.len();
+        } else {
+            self.room = 0;
+            self.wait();
+        }
+        Ok(())
+    }
+    fn finish(&mut self) -> crate::Result<()> {
+        self.wait();
+        Ok(())
+    }
+    fn set_abort(&mut self, abort: Arc<std::sync::atomic::AtomicBool>) {
+        self.abort = abort;
+    }
+    fn describe(&self) -> String {
+        "stuck".into()
+    }
+    fn is_realtime(&self) -> bool {
+        true
+    }
+}

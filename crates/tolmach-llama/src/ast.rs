@@ -495,14 +495,18 @@ fn hear(
     if job.quiet || job.cancel.load(Ordering::Relaxed) {
         // nobody reads this answer
     } else if generated == opts.max_tokens {
-        tracing::warn!(answer, "answer cut at max_tokens ({})", opts.max_tokens);
+        // what was said goes to debug only: the log file must not hold it
+        tracing::warn!("answer cut at max_tokens ({})", opts.max_tokens);
+        tracing::debug!(answer, "the answer cut at max_tokens");
     } else if result.translation.is_empty() && !answer.trim().is_empty() {
-        tracing::warn!(answer, "no {:?} in the model's answer: taken as the source text only", prompt.marker);
+        tracing::warn!("no {:?} in the model's answer: taken as the source text only", prompt.marker);
+        tracing::debug!(answer, "the answer without a translation");
     }
     let read = result.translation.clone();
     let result = prompt.uncopy(result, true);
     if result.translation != read && !job.quiet {
-        tracing::warn!(answer, translation = result.translation, "the model copied the source text into the translation: cut off");
+        tracing::warn!("the model copied the source text into the translation: cut off");
+        tracing::debug!(answer, translation = result.translation, "the answer with a copied source text");
     }
     Ok(result)
 }

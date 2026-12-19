@@ -1,7 +1,7 @@
 # Simple app: work plan
 
 Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
-on 2026-12-19. Phases 1, 2 and 3 are built (2026-12-19); the rest is not.
+on 2026-12-19. Phases 1–4 are built (2026-12-19); the rest is not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -667,68 +667,109 @@ Tests (no models), in `setup.rs`:
 
 ### Phase 4. Daemon and protocol for a friendly client, M
 
-All changes are additions with `serde(default)`, so existing clients keep
-working.
+**Done on 2026-12-19,** except input levels (item 5), which wait for
+Phase 9. What follows describes what was built. All protocol changes are
+additions with `serde(default)`: older clients keep working, and newer
+clients read older daemons (tests parse the old JSON shapes).
 
-1. **Visible startup, quick stop.**
-   - The control socket starts first, then the engines load, then the devices
-     open.
-   - `Status.phase` is one of:
-     - `starting { step }`, e.g. "Loading the translation model (Gemma 4
-       E2B)";
-     - `running`;
-     - `stopping`;
-     - `failed { error, hint }`.
-   - After a fatal startup error the daemon keeps answering `failed` for a
-     short time (e.g. 30 s), then exits.
-   - Common failures get a `hint` the app can show as it is:
-     - model files missing (go to Models);
-     - `espeak-ng` not found;
-     - microphone permission denied (macOS: System Settings › Privacy &
-       Security › Microphone);
-     - Tolmach audio device missing (the macOS plug-in or the Windows
-       driver);
-     - device not found or busy;
-     - out of memory.
-   - `tolmachd run --log-file PATH`, rotated by size. The app always passes
-     it, so nothing is lost when stderr goes nowhere.
-   - The log file never contains what was said. `print_event` (heard and
-     translated text) keeps writing to stdout only, and text-bearing
-     `tracing` lines, such as the pipeline's "behind, skipping" and
-     "translation changed", stay at debug level.
-     The app runs the daemon at info level.
-   - **Stop is immediate.** Today stopping waits up to 30 s for buffered
-     virtual-mic audio to play out when nothing reads it (README, Known
-     limitations), and that is the normal case after a call ends. A stop
-     the user asks for drops queued output; draining stays for file inputs
-     and `dry-run`. Stop, *Apply* and *Stop translation and close* rely on
-     this.
+1. **Visible startup, quick stop** (`apps/tolmachd/src/daemon.rs`).
+   - The control socket starts first. A second daemon on the same socket
+     now fails at once ("another tolmachd running?") instead of loading the
+     models again.
+   - Then the engines load one by one, then the devices open.
+     `Status.phase` (`tolmach_core::control::Phase`, tagged by `state`):
+     - `starting { step, stage, package }`: `step` to show as it is ("Loading
+       the translation model (Gemma 4 E2B)", "Loading the voice (Kokoro
+       82M)", "Opening the audio devices"); `stage` (`loading_translator`,
+       `loading_voice`, `loading_engine`, `opening_devices`) and the package
+       id for a client that words it itself;
+     - `running`; `stopping`;
+     - `failed { error, hint }`, answered for 30 s (`RunOptions::fail_linger`)
+       or until a client sends `shutdown`, then the daemon exits with the
+       error. Also when a session fails while running (a device unplugged).
+   - A shutdown during loading takes effect after the engine being loaded.
+   - **Hints** (`apps/tolmachd/src/hints.rs`): `{ kind, text }`, `kind` one of
+     `models_missing`, `espeak_missing`, `mic_permission`,
+     `audio_driver_missing`, `device_unavailable`, `out_of_memory`.
+     - Model files are checked before an engine loads: `model`, `mmproj`
+       and `model_dir` when absolute, and the files named inside an existing
+       `model_dir`. The hint names the package (`tolmachd models download
+       <id>`). A native library is never asked to open a missing file, so it
+       cannot abort the process before `failed` is served.
+     - The others are recognized in the error chain (texts of
+       `tolmach-audio`, `espeak.rs`, allocation failures). Unit tests cover
+       synthetic chains; only `models_missing` was seen in a real run. The
+       macOS microphone-permission text is a guess until tried on the Mac.
+   - `tolmachd run --log-file PATH`: the log goes to stderr and to the
+     file, rotated at 5 MB with one old file (`PATH.1`), no colour codes.
+   - The log never holds what was said: subtitles go to stdout only, and the
+     three `llama_ast` warnings that carried the model's answer now log it
+     at debug level (the warning stays at warn). The pipeline's "behind,
+     skipping" and "translation changed" were already debug.
+   - **For Phase 6:** the app must pass `--log-file` and send the daemon's
+     stdout to null. `tolmach-gui` (the advanced GUI) still writes stdout
+     and stderr to `tolmachd.log` beside the config, subtitles included, as
+     a debugging aid.
+   - **Stop is immediate.** `SessionHandle::abort()` (the daemon's stop):
+     every stage drops what is queued, and the output gets an abort flag
+     (`AudioOutput::set_abort`) that `RingOutput::write` and `finish` check,
+     so a virtual mic nobody reads no longer holds the stop for 30 s. A WAV
+     output is still completed. A stage that fails only because its
+     neighbour quit (TTS sending to a playback stage that is gone) is not an
+     error after an abort, so a stop ends as "stopped" and exit code 0. An input that ends (a file,
+     `dry-run`) still has everything said. If sessions have not ended 3 s
+     after a stop, the daemon exits anyway.
 2. **Conversation data.**
-   - `Event.time_ms` (wall clock) next to `at_ms`.
+   - `Event.time_ms` (wall clock, ms since the Unix epoch) next to `at_ms`.
    - `utterance: u64` on `Transcript`, `Translation`, `Speaking` and
-     `Skipped`. Partials, the final line and its translation are tied by
-     this id, not by order.
-   - In the S2S path, `Translation.source` gets the final transcript of the
-     same utterance, as the `ast` stage already does (`ast-plan.md`, A2).
-   - The daemon keeps a store of final lines, separate from the 2000-event
-     ring, capped at about 20 000 lines. Each line is `Line { seq, session,
-     direction, utterance, time_ms, source_lang, target_lang, source,
-     translation, spoken }`, served by `Request::Transcript { since }`. An
-     app that is reopened gets the whole conversation.
-3. **Session details.** `SessionStatus` gains `direction`, `source_lang` and
-   `target_lang`.
-4. **Resource use.** `Status.resources` reports the daemon's memory (RSS) and
-   CPU through `sysinfo`. The close question and a small indicator use it.
-5. **Input levels.** The recent peak per session (dBFS) in `SessionStatus`,
-   for "we hear you" meters. This can wait until Phase 9.
+     `Skipped`. The cascade's id comes from the ASR stage (each final text
+     ends one, even several in one VAD segment); `ast` counts every phrase
+     it hears, also one with nothing to say; S2S counts VAD segments.
+   - S2S `Translation.source` is the final source text of the same
+     utterance.
+   - `tolmach_core::event::LineStore`, 20 000 lines, fed by the daemon's
+     event thread: a line per utterance once its final source text or
+     translation arrives. `Line { seq, session, direction, utterance,
+     time_ms, source_lang, target_lang, source, translation, spoken }`;
+     `time_ms` is when it was first heard and does not change.
+     **A line changes after it appears** (its translation, then `spoken`),
+     and every change gives it a new `seq`: `Request::Transcript { since }`
+     returns the lines changed since, and a client replaces the line of the
+     same session and utterance. `Status.last_line_seq` says when to ask.
+3. **Session details.** `SessionStatus` gains `direction` (the session's,
+   else guessed from its input: `SessionConfig::direction_or_guess`, which
+   `tolmach-gui` uses too), `source_lang` and `target_lang`.
+4. **Resource use.** `Status.resources { rss_bytes, cpu_percent }`, sampled
+   once a second with `sysinfo` (process features only); `cpu_percent` is
+   of one thread (400 = four busy). RSS may not count GPU memory (Metal,
+   Vulkan's shared memory on Iris Xe): compare with Activity Monitor or Task
+   Manager on the first real run.
+5. **Input levels**: not built; Phase 9.
 
-Tests (stub engines):
+`tolmach-gui` shows the phase in its status line (starting with its step,
+failed with the hint).
 
-- A control-server test goes through every phase, including `failed`
-  (caused by a bogus engine kind).
-- Events in the old JSON shape still parse.
-- The line store fills correctly in a dry run.
-- S2S lines have a source.
+Tried by hand on Windows (2026-12-19), with the scratch config of Phase 3
+and its own pipe: `status` answered `failed` with the `models_missing` hint
+naming `ast-gemma-4-e2b` (Gemma was not in the models folder), RSS 15 MB; a
+second `run` on the same pipe failed at once; `stop` ended it; the log file
+had the steps and the error. No session has yet run on real models with
+this daemon.
+
+Tests:
+
+- `daemon.rs`, a control-server test through `starting` (translator, then
+  devices), `running` and `stopping`, with a stop under 2 s; a bogus engine
+  kind → `failed` with the error, no hint, exit on `shutdown`; a missing
+  model file → `models_missing` naming the package, and the step naming
+  Gemma 4 E2B.
+- the line store fills in a dry run of each chain: three lines with source,
+  translation, languages and ids 0–2 (so S2S lines have a source);
+- `pipeline.rs`: every chain ties transcript, translation and speech by
+  `utterance`; an abort ends a session stuck on an output nobody plays in
+  under a second, as "stopped";
+- events and a status in the old JSON shape still parse; the phase JSON;
+- `LineStore` updates, early `Speaking`, the cap; hints; log rotation.
 
 ### Phase 5. Shared client crate, S/M
 

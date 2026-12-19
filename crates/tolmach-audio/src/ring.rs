@@ -103,6 +103,8 @@ pub struct RingOutput {
     pub rate: u32,
     pub label: String,
     pub guard: DeviceGuard,
+    /// Set when the session is aborted (see `AudioOutput::set_abort`).
+    pub abort: Arc<AtomicBool>,
 }
 
 impl AudioOutput for RingOutput {
@@ -120,6 +122,9 @@ impl AudioOutput for RingOutput {
                 if !self.guard.alive.load(Ordering::SeqCst) {
                     anyhow::bail!("{}: device stopped", self.label);
                 }
+                if self.abort.load(Ordering::SeqCst) {
+                    return Ok(()); // nobody waits for it any more
+                }
                 std::thread::sleep(POLL);
             }
         }
@@ -130,11 +135,15 @@ impl AudioOutput for RingOutput {
         let deadline = Instant::now() + Duration::from_secs(30);
         while self.prod.occupied_len() > 0
             && self.guard.alive.load(Ordering::SeqCst)
+            && !self.abort.load(Ordering::SeqCst)
             && Instant::now() < deadline
         {
             std::thread::sleep(Duration::from_millis(20));
         }
         Ok(())
+    }
+    fn set_abort(&mut self, abort: Arc<AtomicBool>) {
+        self.abort = abort;
     }
     fn describe(&self) -> String {
         self.label.clone()

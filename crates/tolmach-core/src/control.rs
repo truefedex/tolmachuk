@@ -8,7 +8,9 @@
 //! That split keeps the GUI toolkit swappable and lets the daemon run headless
 //! (autostart, tray app, or a systemd user service).
 
-use crate::event::Event;
+use crate::config::Direction;
+use crate::event::{Event, Line};
+use crate::lang::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -18,6 +20,9 @@ pub enum Request {
     Status,
     /// Events with sequence number greater than `since`.
     Events { since: u64 },
+    /// Conversation lines changed after `since` (`Response.lines`); 0 for
+    /// the whole conversation.
+    Transcript { since: u64 },
     /// Stop all sessions and exit.
     Shutdown,
 }
@@ -31,6 +36,8 @@ pub struct Response {
     pub status: Option<Status>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<Event>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<Line>,
 }
 
 impl Response {
@@ -47,8 +54,86 @@ pub struct Status {
     pub version: String,
     pub pid: u32,
     pub config_path: Option<PathBuf>,
+    /// What the daemon is doing (older daemons answer only once running).
+    #[serde(default)]
+    pub phase: Phase,
     pub sessions: Vec<SessionStatus>,
     pub last_event_seq: u64,
+    /// Of the conversation lines (`Request::Transcript`).
+    #[serde(default)]
+    pub last_line_seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resources: Option<Resources>,
+}
+
+/// The daemon's life: the control socket answers from the start, so a
+/// client can show what is loading and why it failed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Phase {
+    /// `step` is for showing as it is, e.g. "Loading the translation model
+    /// (Gemma 4 E2B)"; `stage` and `package` say the same for a client that
+    /// words it itself.
+    Starting {
+        step: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stage: Option<StartStage>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        package: Option<String>,
+    },
+    #[default]
+    Running,
+    Stopping,
+    /// Starting failed, or a session failed while running; the daemon
+    /// answers this for a while, then exits.
+    Failed {
+        error: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hint: Option<Hint>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartStage {
+    LoadingTranslator,
+    LoadingVoice,
+    LoadingEngine,
+    OpeningDevices,
+}
+
+/// What the user can do about a failure: `kind` for a client that offers a
+/// button ("Go to Models") or its own words, `text` to show as it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Hint {
+    pub kind: HintKind,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HintKind {
+    /// Model files are missing: download the packages.
+    ModelsMissing,
+    /// `espeak-ng` (needed by the Piper voices) is not installed.
+    EspeakMissing,
+    /// The system did not let Tolmach use the microphone (macOS privacy).
+    MicPermission,
+    /// Tolmach's own audio device (the macOS plug-in, the Windows driver)
+    /// is not installed.
+    AudioDriverMissing,
+    /// A device in the settings is not there, or another program holds it.
+    DeviceUnavailable,
+    OutOfMemory,
+}
+
+/// The daemon process's use of the computer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Resources {
+    /// Resident memory. GPU memory (Metal, Vulkan) may not be counted.
+    pub rss_bytes: u64,
+    /// Of one CPU thread: 400 = four threads busy.
+    pub cpu_percent: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,6 +143,12 @@ pub struct SessionStatus {
     pub input: String,
     pub output: String,
     pub engines: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_lang: Option<Lang>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_lang: Option<Lang>,
 }
 
 /// One physical audio device, as `tolmachd devices --json` lists it (the GUI's
@@ -165,5 +256,37 @@ mod tests {
         );
         let r: Response = serde_json::from_str(r#"{"ok":false,"error":"x"}"#).unwrap();
         assert_eq!(r, Response::err("x"));
+        assert_eq!(
+            serde_json::from_str::<Request>(r#"{"cmd":"transcript","since":0}"#).unwrap(),
+            Request::Transcript { since: 0 }
+        );
+    }
+
+    #[test]
+    fn phases_on_the_wire() {
+        let p = Phase::Failed {
+            error: "no file".into(),
+            hint: Some(Hint { kind: HintKind::ModelsMissing, text: "Download".into() }),
+        };
+        let j = serde_json::to_string(&p).unwrap();
+        assert_eq!(j, r#"{"state":"failed","error":"no file","hint":{"kind":"models_missing","text":"Download"}}"#);
+        assert_eq!(serde_json::from_str::<Phase>(&j).unwrap(), p);
+        let j = serde_json::to_string(&Phase::Starting {
+            step: "Loading".into(),
+            stage: Some(StartStage::LoadingVoice),
+            package: None,
+        })
+        .unwrap();
+        assert_eq!(j, r#"{"state":"starting","step":"Loading","stage":"loading_voice"}"#);
+    }
+
+    #[test]
+    fn status_of_an_older_daemon_parses() {
+        let old = r#"{"ok":true,"status":{"version":"0.1.0","pid":4,"config_path":null,"sessions":[
+            {"name":"a","running":true,"input":"mic","output":"vmic","engines":"x"}],"last_event_seq":9}}"#;
+        let r: Response = serde_json::from_str(old).unwrap();
+        let s = r.status.unwrap();
+        assert_eq!((s.phase, s.last_line_seq, s.resources), (Phase::Running, 0, None));
+        assert_eq!(s.sessions[0].direction, None);
     }
 }

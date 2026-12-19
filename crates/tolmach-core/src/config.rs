@@ -303,6 +303,16 @@ impl SessionConfig {
         }
     }
 
+    /// Its `direction`, else a guess from what it listens to: a microphone
+    /// (default or named) is me speaking, the virtual speaker is them.
+    pub fn direction_or_guess(&self) -> Option<Direction> {
+        self.direction.or(match self.input {
+            Endpoint::Default | Endpoint::Device { .. } => Some(Direction::Outgoing),
+            Endpoint::VirtualSpeaker { .. } => Some(Direction::Incoming),
+            _ => None,
+        })
+    }
+
     /// Every engine id the session refers to.
     pub fn engine_ids(&self) -> impl Iterator<Item = &String> {
         [&self.asr, &self.mt, &self.ast, &self.tts, &self.s2s].into_iter().flatten()

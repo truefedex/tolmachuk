@@ -34,7 +34,7 @@ pub fn open_virtual_mic(
     let (prod, cons) = ring(rate as usize * 60);
     let desc = description.unwrap_or("Tolmach virtual microphone").to_string();
     let guard = spawn(Kind::Mic, name, &desc, rate, 1, Data::Mic(cons))?;
-    Ok(Box::new(RingOutput { prod, rate, label: format!("virtual mic '{name}' ({desc})"), guard }))
+    Ok(Box::new(RingOutput { prod, rate, label: format!("virtual mic '{name}' ({desc})"), guard, abort: Default::default() }))
 }
 
 pub fn open_virtual_speaker(

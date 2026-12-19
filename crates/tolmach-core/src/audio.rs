@@ -67,10 +67,14 @@ pub trait AudioOutput: Send {
     /// Queue samples for playback. Must not block for long; real-time devices
     /// buffer internally and play silence on underrun.
     fn write(&mut self, samples: &[f32]) -> crate::Result<()>;
-    /// Called once when the session ends (flush files, drain buffers).
+    /// Called once when the session ends (flush files, drain buffers). Not
+    /// called when the session is aborted.
     fn finish(&mut self) -> crate::Result<()> {
         Ok(())
     }
+    /// A flag set when the session is aborted: `write` and `finish` must
+    /// not wait for room in, or the end of, a device buffer once it is set.
+    fn set_abort(&mut self, _abort: std::sync::Arc<std::sync::atomic::AtomicBool>) {}
     fn describe(&self) -> String;
     /// True if written audio is played at its sample rate (devices, virtual
     /// mic), so the pipeline can tell how long queued speech waits to be

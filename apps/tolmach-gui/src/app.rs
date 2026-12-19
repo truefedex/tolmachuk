@@ -160,17 +160,38 @@ impl TolmachApp {
             }
         });
         ui.horizontal(|ui| {
-            let (running, label) = {
+            let (running, label, color) = {
                 let v = self.daemon.view();
                 match &v.status {
                     Some(s) => {
+                        use tolmach_core::control::Phase;
                         let active = s.sessions.iter().filter(|x| x.running).count();
-                        (true, format!("Daemon running (pid {}, v{}), {active} of {} sessions active", s.pid, s.version, s.sessions.len()))
+                        let amber = Color32::from_rgb(220, 160, 40);
+                        let (label, color) = match &s.phase {
+                            Phase::Starting { step, .. } => (format!("Daemon starting (pid {}): {step}…", s.pid), amber),
+                            Phase::Stopping => (format!("Daemon stopping (pid {})", s.pid), amber),
+                            Phase::Failed { error, hint } => (
+                                format!(
+                                    "Daemon failed: {error}{}",
+                                    hint.as_ref().map(|h| format!(" — {}", h.text)).unwrap_or_default()
+                                ),
+                                Color32::from_rgb(210, 70, 60),
+                            ),
+                            Phase::Running => (
+                                format!(
+                                    "Daemon running (pid {}, v{}), {active} of {} sessions active",
+                                    s.pid,
+                                    s.version,
+                                    s.sessions.len()
+                                ),
+                                Color32::from_rgb(60, 170, 90),
+                            ),
+                        };
+                        (true, label, color)
                     }
-                    None => (false, "Daemon not running".to_string()),
+                    None => (false, "Daemon not running".to_string(), Color32::GRAY),
                 }
             };
-            let color = if running { Color32::from_rgb(60, 170, 90) } else { Color32::GRAY };
             let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
             ui.painter().circle_filled(rect.center(), 5.0, color);
             ui.label(label);
@@ -386,10 +407,10 @@ impl TolmachApp {
             for ev in &v.events {
                 let t = format!("{:>7.2}s [{}]", ev.at_ms as f64 / 1000.0, ev.session);
                 let (text, color) = match &ev.kind {
-                    EventKind::Transcript { text, is_final: true } => (format!("heard: {text}"), None),
+                    EventKind::Transcript { text, is_final: true, .. } => (format!("heard: {text}"), None),
                     EventKind::Translation { text, is_final: true, .. } => (format!("said:  {text}"), Some(Color32::from_rgb(90, 150, 230))),
                     EventKind::Latency { stage, ms } if stage == "end_to_end" => (format!("latency {ms} ms"), Some(Color32::GRAY)),
-                    EventKind::Skipped { text, backlog_ms } => (
+                    EventKind::Skipped { text, backlog_ms, .. } => (
                         format!("not spoken, {:.1} s behind: {text}", *backlog_ms as f64 / 1000.0),
                         Some(Color32::from_rgb(200, 160, 60)),
                     ),

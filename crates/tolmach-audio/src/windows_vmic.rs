@@ -191,6 +191,7 @@ pub fn open_virtual_mic(name: &str) -> tolmach_core::Result<Box<dyn AudioOutput>
             stop: Box::new(move || stop.store(true, Ordering::SeqCst)),
             thread: Some(thread),
         },
+        abort: Default::default(),
     }))
 }
 

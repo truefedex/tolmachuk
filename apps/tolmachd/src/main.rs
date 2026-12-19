@@ -14,6 +14,8 @@
 mod bench;
 mod control_server;
 mod daemon;
+mod hints;
+mod logfile;
 mod models_cmd;
 mod setup_cmd;
 
@@ -44,7 +46,12 @@ enum Cmd {
         force: bool,
     },
     /// Run all enabled sessions until Ctrl+C or `tolmachd stop`.
-    Run,
+    Run {
+        /// Also write the log here (rotated at 5 MB, one old file kept as
+        /// PATH.1). What was said is not logged above debug level.
+        #[arg(long)]
+        log_file: Option<PathBuf>,
+    },
     /// Self-contained pipeline test: synthetic (or WAV) input, stub engines, WAV output.
     DryRun {
         /// Read speech from this WAV instead of the synthetic signal.
@@ -165,15 +172,32 @@ fn main() -> anyhow::Result<()> {
     let log_level = match (&cli.log, &cli.cmd) {
         (Some(l), _) => l.clone(),
         (None, Cmd::Bench { .. }) => "warn".into(),
-        (None, Cmd::Run | Cmd::Check) => load().map(|c| c.general.log_level).unwrap_or_else(|_| "info".into()),
+        (None, Cmd::Run { .. } | Cmd::Check) => load().map(|c| c.general.log_level).unwrap_or_else(|_| "info".into()),
         _ => "info".into(),
     };
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_new(&log_level).unwrap_or_else(|_| "info".into()))
-        .with_writer(std::io::stderr)
-        // no colour codes in a log file
-        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
-        .init();
+    let filter = tracing_subscriber::EnvFilter::try_new(&log_level).unwrap_or_else(|_| "info".into());
+    let log_file = match &cli.cmd {
+        Cmd::Run { log_file: Some(p) } => {
+            Some(logfile::LogFile::open(p, logfile::MAX_BYTES).with_context(|| format!("opening {}", p.display()))?)
+        }
+        _ => None,
+    };
+    match log_file {
+        Some(file) => {
+            use tracing_subscriber::fmt::writer::MakeWriterExt;
+            tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_writer(std::io::stderr.and(move || file.clone()))
+                .with_ansi(false)
+                .init();
+        }
+        None => tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(std::io::stderr)
+            // no colour codes in a log file
+            .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
+            .init(),
+    }
 
     match cli.cmd {
         Cmd::Init { force } => {
@@ -186,9 +210,9 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&config_path, tolmach_core::config::EXAMPLE_TOML)?;
             println!("wrote {}", config_path.display());
         }
-        Cmd::Run => {
+        Cmd::Run { .. } => {
             let cfg = load()?;
-            daemon::run(cfg, Some(config_path), true)?;
+            daemon::run(cfg, Some(config_path), &daemon::RunOptions::daemon())?;
         }
         Cmd::DryRun { input, output, utterances, s2s, ast, realtime } => {
             let chain = match (s2s, ast) {

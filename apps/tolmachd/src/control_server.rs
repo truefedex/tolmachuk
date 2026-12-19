@@ -5,24 +5,75 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tolmach_core::config::Config;
-use tolmach_core::control::{default_socket_path, SessionStatus};
-use tolmach_core::event::EventLog;
+use tolmach_core::control::{default_socket_path, Phase, Resources, SessionStatus};
+use tolmach_core::event::{EventLog, LineSession, LineStore};
+
+/// Lines of the conversation kept for a client that is reopened.
+pub const LINES_KEPT: usize = 20_000;
 
 pub struct DaemonState {
     pub config_path: Option<PathBuf>,
+    pub phase: Mutex<Phase>,
     pub sessions: Mutex<Vec<SessionStatus>>,
     pub events: EventLog,
+    pub lines: LineStore,
+    pub resources: Mutex<Option<Resources>>,
     pub shutdown: AtomicBool,
+    /// Every phase set, for tests (stubs load too fast to see `starting`).
+    #[cfg(test)]
+    pub phases: Mutex<Vec<Phase>>,
 }
 
 impl DaemonState {
+    #[cfg(test)]
     pub fn new(config_path: Option<PathBuf>) -> Self {
+        Self::with_sessions(config_path, Vec::new())
+    }
+
+    /// For running `cfg`: the line store knows its sessions' directions and
+    /// languages.
+    pub fn for_config(config_path: Option<PathBuf>, cfg: &Config) -> Self {
+        let sessions = cfg
+            .sessions
+            .iter()
+            .filter(|s| s.enabled)
+            .map(|s| LineSession {
+                name: s.name.clone(),
+                direction: s.direction_or_guess(),
+                source_lang: s.source_lang.clone(),
+                target_lang: s.target_lang.clone(),
+            })
+            .collect();
+        Self::with_sessions(config_path, sessions)
+    }
+
+    fn with_sessions(config_path: Option<PathBuf>, sessions: Vec<LineSession>) -> Self {
         Self {
             config_path,
+            phase: Mutex::new(Phase::Starting { step: "Starting".into(), stage: None, package: None }),
             sessions: Mutex::new(Vec::new()),
             events: EventLog::new(2000),
+            lines: LineStore::new(sessions, LINES_KEPT),
+            resources: Mutex::new(None),
             shutdown: AtomicBool::new(false),
+            #[cfg(test)]
+            phases: Mutex::new(Vec::new()),
         }
+    }
+
+    pub fn set_phase(&self, p: Phase) {
+        match &p {
+            Phase::Failed { error, .. } => tracing::error!("{error}"),
+            Phase::Starting { step, .. } => tracing::info!("{step}"),
+            other => tracing::info!(phase = ?other, "phase"),
+        }
+        #[cfg(test)]
+        self.phases.lock().push(p.clone());
+        *self.phase.lock() = p;
+    }
+
+    pub fn shutdown_requested(&self) -> bool {
+        self.shutdown.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -58,12 +109,16 @@ fn serve_connection(reader: impl std::io::Read, mut writer: impl std::io::Write,
                     version: env!("CARGO_PKG_VERSION").into(),
                     pid: std::process::id(),
                     config_path: state.config_path.clone(),
+                    phase: state.phase.lock().clone(),
                     sessions: state.sessions.lock().clone(),
                     last_event_seq: state.events.last_seq(),
+                    last_line_seq: state.lines.last_seq(),
+                    resources: state.resources.lock().clone(),
                 }),
                 ..Response::ok()
             },
             Ok(Request::Events { since }) => Response { events: state.events.since(since), ..Response::ok() },
+            Ok(Request::Transcript { since }) => Response { lines: state.lines.since(since), ..Response::ok() },
             Ok(Request::Shutdown) => {
                 state.shutdown.store(true, Ordering::SeqCst);
                 Response::ok()

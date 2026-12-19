@@ -41,6 +41,7 @@ tracing-subscriber.workspace = true
 crossbeam-channel.workspace = true
 parking_lot.workspace = true
 ctrlc = "3"
+sysinfo = { version = "0.36.1", default-features = false, features = ["system"] }
 
 [dev-dependencies]
 toml.workspace = true

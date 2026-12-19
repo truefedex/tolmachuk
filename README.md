@@ -417,8 +417,9 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
 
 ## Known limitations
 
-* When nothing reads the virtual mic, stopping a session waits up to 30 s for
-  the buffered audio to play out.
+* A session whose input ends by itself (a WAV file) still waits up to 30 s for
+  audio buffered in a virtual mic nobody reads to play out. A stop
+  (`tolmachd stop`, Ctrl+C, the GUI) drops it and is immediate.
 
 ## Licensing
 

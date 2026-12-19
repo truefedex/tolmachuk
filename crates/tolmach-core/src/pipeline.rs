@@ -122,6 +122,8 @@ enum Seg {
 
 struct Committed {
     text: String,
+    /// Its id in events.
+    utterance: u64,
     /// When the speaker stopped (or the ASR committed mid-utterance).
     origin: Instant,
     /// How long the speaker took to say it.
@@ -200,6 +202,8 @@ struct Ctx {
     started: Instant,
     events: EventSender,
     stop: Arc<AtomicBool>,
+    /// Stop without speaking what is queued (see [`SessionHandle::abort`]).
+    abort: Arc<AtomicBool>,
     error: Arc<Mutex<Option<anyhow::Error>>>,
 }
 
@@ -209,8 +213,12 @@ impl Ctx {
             seq: 0,
             session: self.name.clone(),
             at_ms: self.started.elapsed().as_millis() as u64,
+            time_ms: crate::event::now_ms(),
             kind,
         });
+    }
+    fn aborted(&self) -> bool {
+        self.abort.load(Ordering::SeqCst)
     }
     fn latency(&self, stage: &str, since: Instant) {
         self.latency_ms(stage, since.elapsed());
@@ -219,6 +227,11 @@ impl Ctx {
         self.emit(EventKind::Latency { stage: stage.into(), ms: d.as_millis() as u64 });
     }
     fn fail(&self, stage: &str, err: anyhow::Error) {
+        if self.aborted() {
+            // a stage whose neighbour already quit: teardown, not a failure
+            tracing::debug!(session = %self.name, stage, "after abort: {err:#}");
+            return;
+        }
         tracing::error!(session = %self.name, stage, "{err:#}");
         self.emit(EventKind::Error { message: format!("{stage}: {err:#}") });
         let mut slot = self.error.lock();
@@ -245,6 +258,7 @@ impl Ctx {
 pub struct SessionHandle {
     name: String,
     stop: Arc<AtomicBool>,
+    abort: Arc<AtomicBool>,
     finished: Arc<AtomicBool>,
     supervisor: Option<JoinHandle<()>>,
     error: Arc<Mutex<Option<anyhow::Error>>>,
@@ -260,6 +274,14 @@ impl SessionHandle {
     /// any behind it) rather than wait for the model to finish.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
+    }
+    /// Stop now: what is queued is dropped instead of spoken, and the output
+    /// does not wait for its buffer to play out (a virtual mic nobody reads
+    /// would never drain). For a stop the user asks for; an input that ends
+    /// still has everything said.
+    pub fn abort(&self) {
+        self.abort.store(true, Ordering::SeqCst);
+        self.stop();
     }
     pub fn is_finished(&self) -> bool {
         self.finished.load(Ordering::SeqCst)
@@ -295,8 +317,10 @@ pub fn spawn_session(
         started: Instant::now(),
         events,
         stop: Arc::new(AtomicBool::new(false)),
+        abort: Arc::new(AtomicBool::new(false)),
         error: Arc::new(Mutex::new(None)),
     };
+    output.set_abort(ctx.abort.clone());
     ctx.emit(EventKind::SessionStarted {
         input: input.describe(),
         output: output.describe(),
@@ -398,6 +422,9 @@ pub fn spawn_session(
 
     threads.push(ctx.spawn("playback", move |ctx| {
         for msg in play_rx {
+            if ctx.aborted() {
+                break;
+            }
             match msg {
                 Play::Start { origin } => {
                     // Everything before this block plays first.
@@ -413,6 +440,7 @@ pub fn spawn_session(
                 }
             }
         }
+        // aborted: a device's finish no longer waits; a file is still completed
         output.finish()
     })?);
 
@@ -437,6 +465,7 @@ pub fn spawn_session(
     Ok(SessionHandle {
         name: ctx.name.clone(),
         stop: ctx.stop,
+        abort: ctx.abort,
         finished,
         supervisor: Some(supervisor),
         error: ctx.error,
@@ -456,18 +485,25 @@ fn asr_stage(
     // When the speech not committed yet began (audio arrives in real time
     // from live inputs, so arrival time is speaking time).
     let mut since: Option<Instant> = None;
-    let forward = |ts: Vec<Transcript>, origin: Instant, since: &mut Option<Instant>| -> crate::Result<()> {
+    // the id of the text being heard: a final ends it
+    let mut utterance = 0u64;
+    let mut forward = |ts: Vec<Transcript>, origin: Instant, since: &mut Option<Instant>| -> crate::Result<()> {
         for t in ts {
-            ctx.emit(EventKind::Transcript { text: t.text.clone(), is_final: t.is_final });
+            ctx.emit(EventKind::Transcript { text: t.text.clone(), is_final: t.is_final, utterance });
             if t.is_final && !t.text.trim().is_empty() {
                 let spoken_for = origin.saturating_duration_since(since.unwrap_or(origin));
                 *since = Some(origin);
-                tx.send(Committed { text: t.text, origin, spoken_for }).map_err(|_| anyhow!("mt stage stopped"))?;
+                tx.send(Committed { text: t.text, utterance, origin, spoken_for })
+                    .map_err(|_| anyhow!("mt stage stopped"))?;
+                utterance += 1;
             }
         }
         Ok(())
     };
     for msg in rx {
+        if ctx.aborted() {
+            break;
+        }
         match msg {
             Seg::Audio(a) => {
                 let now = Instant::now();
@@ -495,7 +531,11 @@ fn mt_stage(
 ) -> crate::Result<()> {
     let mut session = mt.start_session(&params)?;
     let mut ratio = LengthRatio::new();
-    for (utterance, c) in (0u64..).zip(rx) {
+    for c in rx {
+        if ctx.aborted() {
+            break;
+        }
+        let utterance = c.utterance;
         let t0 = Instant::now();
         let expected = ratio.expected(count_chars(&c.text));
         let mut pieces = Pieces::new(&tx, early, utterance, c.origin, c.spoken_for, expected);
@@ -504,11 +544,12 @@ fn mt_stage(
                 source: c.text.clone(),
                 text: partial.to_string(),
                 is_final: false,
+                utterance,
             });
             pieces.partial(partial);
         })?;
         ctx.latency("mt", t0);
-        ctx.emit(EventKind::Translation { source: c.text.clone(), text: translated.clone(), is_final: true });
+        ctx.emit(EventKind::Translation { source: c.text.clone(), text: translated.clone(), is_final: true, utterance });
         pieces.finish(&translated, &ctx.name)?;
         ratio.learn(&c.text, &translated);
     }
@@ -543,6 +584,9 @@ fn ast_stage(
         if audio.is_empty() {
             continue;
         }
+        let this = utterance;
+        utterance += 1;
+        let utterance = this;
         // from the samples, not arrival times, so file inputs get it right too
         let spoken_for = samples_to_duration(audio.len(), rate);
         let mut heard = String::new();
@@ -556,14 +600,14 @@ fn ast_stage(
                 // the source text as it grows
                 if !source_shown && !p.source.trim().is_empty() && p.source != heard {
                     heard.clone_from(&p.source);
-                    ctx.emit(EventKind::Transcript { text: p.source.clone(), is_final: false });
+                    ctx.emit(EventKind::Transcript { text: p.source.clone(), is_final: false, utterance });
                 }
                 return ControlFlow::Continue(());
             }
             if pieces.is_none() {
                 // the translation has begun, so the source text is complete
                 if !p.source.trim().is_empty() {
-                    ctx.emit(EventKind::Transcript { text: p.source.clone(), is_final: true });
+                    ctx.emit(EventKind::Transcript { text: p.source.clone(), is_final: true, utterance });
                     source_shown = true;
                 }
                 ctx.latency("ast_first", at);
@@ -574,6 +618,7 @@ fn ast_stage(
                 source: p.source.clone(),
                 text: p.translation.clone(),
                 is_final: false,
+                utterance,
             });
             if let Some(pieces) = pieces.as_mut() {
                 pieces.partial(&p.translation);
@@ -590,19 +635,18 @@ fn ast_stage(
         ctx.latency("ast", at);
         let AstResult { source, translation } = result;
         if !source_shown && !source.trim().is_empty() {
-            ctx.emit(EventKind::Transcript { text: source.clone(), is_final: true });
+            ctx.emit(EventKind::Transcript { text: source.clone(), is_final: true, utterance });
         }
         if translation.trim().is_empty() && pieces.is_none() {
             continue; // nothing to say: silence or noise
         }
-        ctx.emit(EventKind::Translation { source: source.clone(), text: translation.clone(), is_final: true });
+        ctx.emit(EventKind::Translation { source: source.clone(), text: translation.clone(), is_final: true, utterance });
         let pieces = pieces.unwrap_or_else(|| {
             let expected = ratio.expected(source_chars(&source, spoken_for));
             Pieces::new(&tx, early, utterance, at, spoken_for, expected)
         });
         pieces.finish(&translation, &ctx.name)?;
         ratio.learn(&source, &translation);
-        utterance += 1;
     }
     Ok(())
 }
@@ -778,6 +822,9 @@ fn tts_stage(
     // the current one earlier would only leave a gap.
     let mut processing = ProcessingTime::default();
     loop {
+        if ctx.aborted() {
+            return Ok(()); // drop what is queued
+        }
         if pending.is_empty() {
             match rx.recv() {
                 Ok(item) => pending.push_back(item),
@@ -795,16 +842,19 @@ fn tts_stage(
             let late_ms = (item.origin.elapsed() + clock.backlog()).as_millis() as u64;
             if catch_up.should_skip(late_ms) {
                 tracing::debug!(session = %ctx.name, late_ms, text = %item.text, "behind, skipping");
-                ctx.emit(EventKind::Skipped { text: item.text, backlog_ms: late_ms });
+                ctx.emit(EventKind::Skipped { text: item.text, backlog_ms: late_ms, utterance: item.utterance });
                 continue;
             }
         }
-        ctx.emit(EventKind::Speaking { text: item.text.clone() });
+        ctx.emit(EventKind::Speaking { text: item.text.clone(), utterance: item.utterance });
         let sentences = crate::text::split_sentences(&item.text, 0);
         let t0 = Instant::now();
         let mut first = item.first;
         let mut buf = Vec::new();
         for (k, sentence) in sentences.iter().enumerate() {
+            if ctx.aborted() {
+                return Ok(());
+            }
             if clock.realtime {
                 // Re-decide the speed before every sentence: plan it over all
                 // that is queued, the rest of each translation still being
@@ -958,14 +1008,23 @@ fn s2s_stage(
     let mut rs: Option<LinearResampler> = None;
     let mut origin = Instant::now();
     let mut first_audio = true;
-    let mut handle = |outs: Vec<S2sOutput>, origin: Instant, first_audio: &mut bool| -> crate::Result<()> {
+    // the utterance being heard, and its final source text so far
+    let mut utterance = 0u64;
+    let mut source = String::new();
+    let mut handle = |outs: Vec<S2sOutput>, origin: Instant, first_audio: &mut bool, utterance: u64, source: &mut String| -> crate::Result<()> {
         for o in outs {
             match o {
                 S2sOutput::SourceTranscript(t) => {
-                    ctx.emit(EventKind::Transcript { text: t.text, is_final: t.is_final })
+                    if t.is_final && !t.text.trim().is_empty() {
+                        if !source.is_empty() {
+                            source.push(' ');
+                        }
+                        source.push_str(t.text.trim());
+                    }
+                    ctx.emit(EventKind::Transcript { text: t.text, is_final: t.is_final, utterance })
                 }
                 S2sOutput::Translation { text, is_final } => {
-                    ctx.emit(EventKind::Translation { source: String::new(), text, is_final })
+                    ctx.emit(EventKind::Translation { source: source.clone(), text, is_final, utterance })
                 }
                 S2sOutput::Audio(chunk) => {
                     if *first_audio {
@@ -986,12 +1045,17 @@ fn s2s_stage(
         Ok(())
     };
     for msg in rx {
+        if ctx.aborted() {
+            break;
+        }
         match msg {
-            Seg::Audio(a) => handle(stream.push_audio(&a)?, origin, &mut first_audio)?,
+            Seg::Audio(a) => handle(stream.push_audio(&a)?, origin, &mut first_audio, utterance, &mut source)?,
             Seg::End { at } => {
                 origin = at;
                 first_audio = true;
-                handle(stream.end_utterance()?, origin, &mut first_audio)?;
+                handle(stream.end_utterance()?, origin, &mut first_audio, utterance, &mut source)?;
+                utterance += 1;
+                source.clear();
             }
         }
     }
@@ -1067,6 +1131,109 @@ mod tests {
         assert!(out.buffer.lock().len() > 48_000, "output too short");
     }
 
+    /// (utterance, text) of the final transcripts, final translations and
+    /// spoken pieces.
+    type ByUtterance = (Vec<(u64, String)>, Vec<(u64, String, String)>, Vec<u64>);
+    fn by_utterance(ev: &[Event]) -> ByUtterance {
+        let mut heard = Vec::new();
+        let mut translated = Vec::new();
+        let mut spoken = Vec::new();
+        for e in ev {
+            match &e.kind {
+                EventKind::Transcript { text, is_final: true, utterance } => heard.push((*utterance, text.clone())),
+                EventKind::Translation { source, text, is_final: true, utterance } => {
+                    translated.push((*utterance, source.clone(), text.clone()))
+                }
+                EventKind::Speaking { utterance, .. } => spoken.push(*utterance),
+                _ => {}
+            }
+        }
+        (heard, translated, spoken)
+    }
+
+    #[test]
+    fn every_path_ties_events_to_their_utterance() {
+        for (name, engines) in [("cascade", "asr='asr'\nmt='mt'\ntts='tts'"), ("ast", "ast='ast'\ntts='tts'"), ("s2s", "s2s='direct'")] {
+            let toml = format!(
+                "{ENGINES}\n[[sessions]]\nname='t'\nsource_lang='uk'\ntarget_lang='en'\n\
+                 input={{kind='null'}}\noutput={{kind='null'}}\n{engines}\n"
+            );
+            let (ev, _) = run(&toml);
+            let (heard, translated, spoken) = by_utterance(&ev);
+            assert_eq!(translated.iter().map(|t| t.0).collect::<Vec<_>>(), [0, 1, 2], "{name}");
+            for (u, source, _) in &translated {
+                let h = heard.iter().find(|h| h.0 == *u).unwrap_or_else(|| panic!("{name}: no source for {u}"));
+                assert_eq!(source.trim(), h.1.trim(), "{name}: the translation's source is its utterance's");
+            }
+            if name != "s2s" {
+                let mut ids = spoken.clone();
+                ids.dedup();
+                assert_eq!(ids, [0, 1, 2], "{name}");
+            }
+            // and they make three whole lines
+            let store = crate::event::LineStore::new(Vec::new(), 100);
+            ev.iter().for_each(|e| store.observe(e));
+            let lines = store.since(0);
+            assert_eq!(lines.len(), 3, "{name}");
+            assert!(lines.iter().all(|l| !l.source.is_empty() && !l.translation.is_empty()), "{name}: {lines:?}");
+            assert!(lines.iter().all(|l| l.spoken) || name == "s2s", "{name}");
+        }
+    }
+
+    /// A stop the user asks for does not wait for queued speech to play out
+    /// on a device nobody plays (the virtual mic after a call).
+    #[test]
+    fn abort_is_immediate_even_when_nothing_plays_the_output() {
+        let toml = format!(
+            "{ENGINES}\n[[sessions]]\nname='t'\nsource_lang='uk'\ntarget_lang='en'\n\
+             input={{kind='null'}}\noutput={{kind='null'}}\nasr='asr'\nmt='mt'\ntts='tts'\n"
+        );
+        let cfg = Config::from_toml_str(&toml).unwrap();
+        let engines = EngineSet::load(&Registry::with_builtin(), &cfg).unwrap();
+        let spec = SessionSpec::from_config(&cfg.sessions[0], &engines).unwrap();
+        let input = MemoryInput::new(48_000, speech_like_signal(48_000, 3), false, "synthetic");
+        let output = crate::testing::StuckOutput::new(48_000, 4_800);
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let h = spawn_session(spec, Box::new(input), Box::new(output), tx).unwrap();
+        // the input ends in a moment; the session then hangs on the output
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!h.is_finished());
+        let t0 = Instant::now();
+        h.abort();
+        while !h.is_finished() {
+            assert!(t0.elapsed() < Duration::from_secs(1), "abort took too long");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        h.join().unwrap();
+        let ev: Vec<Event> = rx.try_iter().collect();
+        assert!(
+            matches!(&ev.last().unwrap().kind, EventKind::SessionStopped { reason } if reason == "stopped"),
+            "{:?}",
+            ev.last()
+        );
+    }
+
+    /// A stage failing because its neighbour quit on abort (TTS sending
+    /// to a playback stage that is gone) is not an error.
+    #[test]
+    fn errors_after_an_abort_are_not_failures() {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let ctx = Ctx {
+            name: "t".into(),
+            started: Instant::now(),
+            events: tx,
+            stop: Arc::default(),
+            abort: Arc::new(AtomicBool::new(true)),
+            error: Arc::default(),
+        };
+        ctx.fail("tts", anyhow!("playback stopped"));
+        assert!(ctx.error.lock().is_none());
+        assert!(rx.try_iter().next().is_none());
+        ctx.abort.store(false, Ordering::SeqCst);
+        ctx.fail("tts", anyhow!("real"));
+        assert!(ctx.error.lock().is_some());
+    }
+
     #[test]
     fn direct_mode_works_too() {
         let toml = format!(
@@ -1091,7 +1258,7 @@ mod tests {
         let heard: Vec<&str> = ev
             .iter()
             .filter_map(|e| match &e.kind {
-                EventKind::Transcript { text, is_final: true } => Some(text.as_str()),
+                EventKind::Transcript { text, is_final: true, .. } => Some(text.as_str()),
                 _ => None,
             })
             .collect();
@@ -1106,7 +1273,7 @@ mod tests {
             .collect();
         assert_eq!(sources, lines);
         // "Два три." grows word by word before it is final
-        assert!(ev.iter().any(|e| matches!(&e.kind, EventKind::Transcript { text, is_final: false } if text == "Два")));
+        assert!(ev.iter().any(|e| matches!(&e.kind, EventKind::Transcript { text, is_final: false, .. } if text == "Два")));
         for stage in ["ast_first", "ast", "end_to_end"] {
             let n = count(&ev, |k| matches!(k, EventKind::Latency { stage: s, .. } if s == stage));
             assert_eq!(n, 3, "{stage}");
@@ -1364,7 +1531,7 @@ mod tests {
         let spoken = ev
             .iter()
             .filter_map(|e| match &e.kind {
-                EventKind::Speaking { text } => Some(text.clone()),
+                EventKind::Speaking { text, .. } => Some(text.clone()),
                 _ => None,
             })
             .collect();

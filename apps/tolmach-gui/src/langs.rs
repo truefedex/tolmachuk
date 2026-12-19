@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, Color32, RichText};
 use tolmach_core::catalog::{check_language, engine_fits, Engines, LangProblem, Side};
-use tolmach_core::config::{Endpoint, EngineRole, SessionConfig};
+use tolmach_core::config::{EngineRole, SessionConfig};
 use tolmach_core::lang::{Lang, LangInfo, LANGUAGES};
 
 pub const WARN: Color32 = Color32::from_rgb(220, 150, 50);
@@ -219,15 +219,9 @@ pub enum Direction {
 }
 
 pub fn direction(s: &SessionConfig) -> Option<Direction> {
-    match s.direction {
-        Some(tolmach_core::models::Direction::Outgoing) => return Some(Direction::MeToThem),
-        Some(tolmach_core::models::Direction::Incoming) => return Some(Direction::ThemToMe),
-        None => {}
-    }
-    match s.input {
-        Endpoint::Default | Endpoint::Device { .. } => Some(Direction::MeToThem),
-        Endpoint::VirtualSpeaker { .. } => Some(Direction::ThemToMe),
-        _ => None,
+    match s.direction_or_guess()? {
+        tolmach_core::models::Direction::Outgoing => Some(Direction::MeToThem),
+        tolmach_core::models::Direction::Incoming => Some(Direction::ThemToMe),
     }
 }
 
