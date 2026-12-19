@@ -133,6 +133,10 @@ pub struct Line {
     pub translation: String,
     /// Some of the translation was spoken (false: not yet, or skipped).
     pub spoken: bool,
+    /// Some of the translation was not spoken because playback fell too far
+    /// behind (`EventKind::Skipped`). With `spoken` too: partly spoken.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
 }
 
 /// What [`LineStore`] needs to know about a session.
@@ -157,14 +161,21 @@ struct Lines {
     seq: u64,
     lines: VecDeque<Line>,
     sessions: Vec<LineSession>,
-    /// Utterances spoken before their line existed.
+    /// Utterances spoken (or skipped) before their line existed.
     spoken_early: HashSet<(String, u64)>,
+    skipped_early: HashSet<(String, u64)>,
 }
 
 impl LineStore {
     pub fn new(sessions: Vec<LineSession>, capacity: usize) -> Self {
         LineStore {
-            inner: Mutex::new(Lines { seq: 0, lines: VecDeque::new(), sessions, spoken_early: HashSet::new() }),
+            inner: Mutex::new(Lines {
+                seq: 0,
+                lines: VecDeque::new(),
+                sessions,
+                spoken_early: HashSet::new(),
+                skipped_early: HashSet::new(),
+            }),
             capacity,
         }
     }
@@ -202,6 +213,14 @@ impl LineStore {
                 }
                 (*utterance, Box::new(|l: &mut Line| l.spoken = true))
             }
+            EventKind::Skipped { utterance, .. } => {
+                let key = (ev.session.clone(), *utterance);
+                if !g.lines.iter().rev().any(|l| l.session == key.0 && l.utterance == key.1) {
+                    g.skipped_early.insert(key);
+                    return;
+                }
+                (*utterance, Box::new(|l: &mut Line| l.skipped = true))
+            }
             _ => return,
         };
         let at = g.lines.iter().rposition(|l| l.session == ev.session && l.utterance == utterance);
@@ -221,6 +240,7 @@ impl LineStore {
                     source: String::new(),
                     translation: String::new(),
                     spoken: g.spoken_early.remove(&(ev.session.clone(), utterance)),
+                    skipped: g.skipped_early.remove(&(ev.session.clone(), utterance)),
                 }
             }
         };
@@ -321,6 +341,26 @@ mod tests {
         // an unknown session still gets lines
         store.observe(&at("x", tr("y", true, 0)));
         assert_eq!(store.since(0).last().unwrap().source_lang.as_str(), "und");
+    }
+
+    #[test]
+    fn skipped_phrases_are_marked() {
+        let store = LineStore::new(Vec::new(), 10);
+        let tr = |text: &str, utterance| EventKind::Transcript { text: text.into(), is_final: true, utterance };
+        let skip = |utterance| EventKind::Skipped { text: "x".into(), backlog_ms: 9_000, utterance };
+        store.observe(&at("out", skip(0)));
+        store.observe(&at("out", tr("раз", 0)));
+        store.observe(&at("out", tr("два", 1)));
+        store.observe(&at("out", EventKind::Speaking { text: "two".into(), utterance: 1 }));
+        store.observe(&at("out", skip(1)));
+        store.observe(&at("out", tr("три", 2)));
+        let l = store.since(0);
+        let flags: Vec<(u64, bool, bool)> = l.iter().map(|l| (l.utterance, l.spoken, l.skipped)).collect();
+        assert_eq!(flags, [(0, false, true), (1, true, true), (2, false, false)]);
+        // older clients and daemons: the field is optional and left out when false
+        let j = serde_json::to_string(&l[2]).unwrap();
+        assert!(!j.contains("skipped"), "{j}");
+        assert!(!serde_json::from_str::<Line>(&j).unwrap().skipped);
     }
 
     #[test]

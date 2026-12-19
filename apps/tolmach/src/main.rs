@@ -15,8 +15,10 @@ slint::include_modules!();
 
 mod flow;
 mod strings;
+mod transcript;
 
 use flow::{Close, Slot, Step};
+use transcript::{Mark, Show};
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -24,6 +26,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 use strings as s;
+use tolmach_client::conversation::ConvLine;
 use tolmach_client::daemon::{sibling_executable, DaemonLink, LaunchOptions};
 use tolmach_client::devices::{DeviceCatalog, DevicesView};
 use tolmach_client::runner::{Models, ModelsRunner, Outcome};
@@ -75,6 +78,10 @@ struct App {
     tx: mpsc::Sender<Msg>,
     rx: mpsc::Receiver<Msg>,
     conversation_rev: u64,
+    /// The conversation's rows, one model for the app's life: rows are
+    /// changed in place, so a line on screen (and a selection in it) is
+    /// not rebuilt when another one changes.
+    lines: Rc<VecModel<LineItem>>,
     /// Setup ends by starting translation.
     setup_from_scratch: bool,
     /// Shown under the state line until the next start (a start that failed
@@ -128,6 +135,59 @@ fn strings(v: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
     model(v.into_iter().map(SharedString::from).collect())
 }
 
+/// Makes `m` hold `new`, touching only the rows that changed: lines the
+/// cap dropped go from the front, changed rows are replaced, new ones
+/// are added at the end.
+fn sync_rows<T: Clone + PartialEq + 'static>(m: &VecModel<T>, new: Vec<T>) {
+    use slint::Model;
+    if let Some(first) = new.first() {
+        let n = m.row_count();
+        if n > 0 && m.row_data(0).as_ref() != Some(first) {
+            if let Some(k) = (1..n.min(256)).find(|&k| m.row_data(k).as_ref() == Some(first)) {
+                for _ in 0..k {
+                    m.remove(0);
+                }
+            }
+        }
+    }
+    let n = m.row_count();
+    for (i, item) in new.iter().enumerate().take(n) {
+        if m.row_data(i).as_ref() != Some(item) {
+            m.set_row_data(i, item.clone());
+        }
+    }
+    for item in new.iter().skip(n) {
+        m.push(item.clone());
+    }
+    while m.row_count() > new.len() {
+        m.remove(m.row_count() - 1);
+    }
+}
+
+/// The conversation's rows for the view, in local time.
+fn line_items(lines: &[&ConvLine], show: Show) -> Vec<LineItem> {
+    lines
+        .iter()
+        .map(|l| {
+            let r = transcript::row(l, show, &chrono::Local);
+            let style = tolmach_client::text::style(&r.lang);
+            LineItem {
+                me: r.me,
+                time: r.time.into(),
+                text: r.text.into(),
+                grey: r.grey,
+                mark: match r.mark {
+                    Mark::None => 0,
+                    Mark::NotSpoken => 1,
+                    Mark::PartlySpoken => 2,
+                },
+                font: style.fonts.first().copied().unwrap_or("").into(),
+                rtl: style.direction == tolmach_client::text::Direction::RightToLeft,
+            }
+        })
+        .collect()
+}
+
 impl App {
     fn new(ui: &AppWindow, config: PathBuf) -> App {
         let (tx, rx) = mpsc::channel();
@@ -141,7 +201,10 @@ impl App {
             let _ = w.upgrade_in_event_loop(|_| ());
         });
         let cat = Catalogue::builtin();
+        let lines = Rc::new(VecModel::default());
+        ui.set_lines(ModelRc::from(lines.clone()));
         App {
+            lines,
             ui: ui.as_weak(),
             cat,
             app_path: AppFile::path_beside(&config),
@@ -636,18 +699,43 @@ impl App {
         let c = &v.conversation;
         if c.revision() != self.conversation_rev {
             self.conversation_rev = c.revision();
-            let lines: Vec<LineItem> = c
-                .lines()
-                .iter()
-                .map(|l| {
-                    let me = l.direction.map_or(l.session == "me-to-them", |d| d == Direction::Outgoing);
-                    // in my language: what I said, and the translation of theirs
-                    let text = if me || l.translation.is_empty() { &l.source } else { &l.translation };
-                    LineItem { me, time: SharedString::new(), text: text.trim().into(), partial: !l.is_settled(), spoken: l.spoken }
-                })
-                .collect();
-            ui.set_lines(model(lines));
+            sync_rows(&self.lines, line_items(&c.lines(), self.show()));
         }
+    }
+
+    // ----------------------------------------------------- conversation --
+
+    fn show(&self) -> Show {
+        if self.ui().get_show_theirs() { Show::Theirs } else { Show::Mine }
+    }
+
+    /// The conversation as text, for Copy all and Save….
+    fn conversation_text(&self) -> String {
+        let both = self.ui().get_save_both();
+        transcript::to_text(self.link.view().conversation.lines(), self.show(), both, &chrono::Local)
+    }
+
+    fn copy_all(&self) {
+        let text = self.conversation_text();
+        let note = match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
+            Ok(()) => s::COPIED.to_string(),
+            Err(e) => s::copy_failed(&e.to_string()),
+        };
+        self.ui().set_conversation_note(note.into());
+    }
+
+    fn write_conversation(&self, path: &std::path::Path) {
+        let note = match std::fs::write(path, self.conversation_text()) {
+            Ok(()) => s::saved(&path.display().to_string()),
+            Err(e) => s::not_saved(&e.to_string()),
+        };
+        self.ui().set_conversation_note(note.into());
+    }
+
+    fn clear_conversation(&mut self) {
+        self.link.view().conversation.clear();
+        self.ui().set_conversation_note(SharedString::new());
+        self.ui().set_follow(true);
     }
 
     // ------------------------------------------------------------ close --
@@ -759,11 +847,57 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             a.do_apply(c == 0);
         }
     });
+    on!(on_show_changed, |a| a.conversation_rev = u64::MAX);
+    on!(on_copy_all, |a| a.copy_all());
+    {
+        // The save dialog runs its own event loop: the app is not borrowed
+        // while it is open, so the timer can still run.
+        let app = app.clone();
+        ui.on_save_conversation(move || {
+            let Some(path) = rfd::FileDialog::new()
+                .set_file_name(transcript::file_name(&chrono::Local::now()))
+                .add_filter(s::SAVE_FILTER, &["txt"])
+                .save_file()
+            else {
+                return;
+            };
+            app.borrow().write_conversation(&path);
+        });
+    }
+    on!(on_clear_conversation, |a| a.clear_conversation());
     ui.on_open_url(|url| {
         let _ = open::that(url.as_str());
     });
     let app = app.clone();
     ui.window().on_close_requested(move || app.borrow_mut().close_requested());
+}
+
+/// Made-up lines for the snapshots: both directions, one waiting for its
+/// translation, one not spoken.
+fn sample_lines() -> Vec<ConvLine> {
+    let now = tolmach_core::event::now_ms();
+    let mk = |i: u64, me: bool, source: &str, translation: &str| {
+        let mut l = ConvLine::new(if me { "me-to-them" } else { "them-to-me" });
+        l.direction = Some(if me { Direction::Outgoing } else { Direction::Incoming });
+        l.utterance = i;
+        l.time_ms = now - 60_000 + i * 7_000;
+        (l.source_lang, l.target_lang) = if me { (Lang::new("ru"), Lang::new("en")) } else { (Lang::new("en"), Lang::new("ru")) };
+        l.source = source.into();
+        l.translation = translation.into();
+        l.source_final = true;
+        l.translation_final = !translation.is_empty();
+        l.spoken = !translation.is_empty();
+        l
+    };
+    let mut skipped = mk(3, false, "And the second thing is the delivery date.", "И второе — это дата доставки.");
+    (skipped.spoken, skipped.skipped) = (false, true);
+    vec![
+        mk(0, true, "Добрый день! Вы меня слышите?", "Good afternoon! Can you hear me?"),
+        mk(1, false, "Yes, perfectly. Shall we start with the contract?", "Да, отлично. Начнём с договора?"),
+        mk(2, true, "Да, давайте. У меня есть два вопроса по оплате.", "Yes, let's. I have two questions about the payment."),
+        skipped,
+        mk(4, true, "Хорошо, дата нас устраивает.", ""),
+    ]
 }
 
 /// `TOLMACH_SHOT=<dir>`: a PNG of each setup step and of the main window,
@@ -802,24 +936,41 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
             10 => {
                 app.borrow_mut().frozen = true;
                 ui.set_tab(0);
+                ui.set_translating(true);
+                ui.set_state_kind(2);
+                ui.set_state_text("Translating · Russian ⇄ English".into());
+                let lines = sample_lines();
+                sync_rows(&app.borrow().lines, line_items(&lines.iter().collect::<Vec<_>>(), Show::Mine));
             }
-            11 => {
+            11 => snap("conversation-mine.png"),
+            12 => {
+                let lines = sample_lines();
+                ui.set_show_theirs(true);
+                ui.set_follow(false);
+                sync_rows(&app.borrow().lines, line_items(&lines.iter().collect::<Vec<_>>(), Show::Theirs));
+            }
+            13 => snap("conversation-theirs.png"),
+            14 => ui.set_ask_clear(true),
+            15 => snap("conversation-clear.png"),
+            16 => {
+                ui.set_ask_clear(false);
+                ui.set_translating(false);
                 // a failure with its hint, shown as the daemon would report it
                 ui.set_state_kind(3);
                 ui.set_state_text("Failed: model files missing: C:/…/gemma-4-E2B_q4_0-it.gguf".into());
                 ui.set_hint_text("Download the models: tolmachd models download ast-gemma-4-e2b".into());
             }
-            12 => snap("main-failed.png"),
-            13 => {
+            17 => snap("main-failed.png"),
+            18 => {
                 ui.set_ask_close_download(false);
                 ui.set_ask_close(true);
             }
-            14 => snap("close-guard.png"),
-            15 => {
+            19 => snap("close-guard.png"),
+            20 => {
                 ui.set_ask_close(false);
                 ui.set_screen(2);
             }
-            16 => snap("hand-config.png"),
+            21 => snap("hand-config.png"),
             _ => {
                 let _ = slint::quit_event_loop();
             }
@@ -836,5 +987,27 @@ fn save_png(path: &std::path::Path, width: u32, height: u32, rgba: &[u8]) {
     enc.set_depth(png::BitDepth::Eight);
     if let Ok(mut w) = enc.write_header() {
         let _ = w.write_image_data(rgba);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+
+    #[test]
+    fn rows_change_in_place() {
+        let m = VecModel::from(vec![1, 2, 3]);
+        let rows = |m: &VecModel<i32>| m.iter().collect::<Vec<_>>();
+        sync_rows(&m, vec![1, 2, 3, 4, 5]);
+        assert_eq!(rows(&m), [1, 2, 3, 4, 5]);
+        // the cap dropped the first two, the last changed, one more came
+        sync_rows(&m, vec![3, 4, 50, 6]);
+        assert_eq!(rows(&m), [3, 4, 50, 6]);
+        // a line in the middle went (a partial that came to nothing)
+        sync_rows(&m, vec![3, 50, 6]);
+        assert_eq!(rows(&m), [3, 50, 6]);
+        sync_rows(&m, Vec::new());
+        assert_eq!(m.row_count(), 0);
     }
 }

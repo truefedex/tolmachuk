@@ -1,8 +1,8 @@
 # Simple app: work plan
 
 Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
-on 2026-12-19. Phases 1–6 are built (2026-12-19; Phase 6 tried on
-Windows only); the rest is not.
+on 2026-12-19. Phases 1–7 are built (2026-12-19; Phases 6 and 7 tried
+on Windows only); the rest is not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -919,8 +919,7 @@ daemon.
 Main window: Start/Stop with a coloured dot, the phase text and its hint
 (errors in red with their hint). Three tabs:
 
-- *Conversation*: a plain list of the daemon's lines (Phase 7 makes it
-  the real view).
+- *Conversation*: see Phase 7.
 - *Settings*: the setup pages in one page. *Apply* is active only when
   something changed and every model it needs is installed (a config
   naming missing models would only fail to start). The Models block, with
@@ -982,7 +981,6 @@ Still to do:
   portal dialog) comes before Linux packages.
 - The static check (Phase 8a) before the download. Today the Models step
   shows only the free disk space.
-- Times in the conversation, and its view (Phase 7).
 
 Tests: `flow.rs` (launch, steps, partners, *Apply*, the close guard,
 device choices, the state line), `strings.rs` (sizes, labels),
@@ -992,61 +990,112 @@ and the normal parser refuses `file://`).
 
 ### Phase 7. Conversation view, M
 
-Lines and display:
+**Built on 2026-12-19 and tried on Windows only.** What follows describes
+what was built.
 
-- Lines come from `tolmach-client::Conversation`. Each has a label and color
-  for its direction, the time, and the text in the chosen language.
-- The *My language* / *Their language* switch.
-- The line being spoken is greyed.
-- Phrases that were not spoken are marked.
-- While one of my lines waits for its translation, "their language" view
-  shows the original, greyed.
+The rules are in `apps/tolmach/src/transcript.rs`, plain Rust with tests.
+`row(line, show, tz)` gives what the view shows for one
+`tolmach-client::ConvLine`:
 
-Scrolling: a `ListView`, which creates only the rows on screen. In the spike,
-5,000 lines cost about 1% of one core while translating. It sticks to the
-bottom while the user is at the bottom (`changed content-height` in the
-spike), and there is a *Jump to latest* button.
+- **Who and when.** *Me* (blue) for an outgoing session, *Them* (green)
+  for an incoming one. A line without a direction (an older daemon, a
+  hand-written session) counts as mine only in the session named
+  `me-to-them`. The time is local, `14:03:12` (`chrono`).
+- **The language switch**, *Show in: My language | Their language*. In my
+  language, my lines show what I said and theirs their translation. In
+  theirs, it is the other way round.
+- **Greyed text.** Text the daemon has not finalized yet is greyed. While
+  a phrase waits for its translation, the view that wants the translation
+  shows the original, greyed. S2S gives no source text, so its
+  translation stands in for it.
+- **Unspoken phrases.** The daemon now marks a line `skipped` when
+  translation fell too far behind and a part was not spoken
+  (`EventKind::Skipped`; a new `Line` field with `serde(default)`, left
+  out of the JSON when false; `LineStore` and `Conversation` keep it).
+  The view adds "Not spoken: the translation fell too far behind", or
+  "Partly spoken" when another part was spoken.
+- **Font and direction** come from the text's language through
+  `tolmach-client::text::style`: the first font family for Chinese,
+  Japanese and Korean, and right alignment for right-to-left languages.
+  This was tried in the spike, not with real lines in the app: the
+  catalogue has no such language yet.
 
-Copy and save:
+The view (`ui/app.slint`):
 
-- Each line is a read-only `TextInput`: part of a line can be selected and
-  copied. A selection cannot span lines in Slint; for that there is *Copy
-  all* and *Save…*. A control that selects across lines is not planned.
-- *Copy all* through the clipboard (`arboard`, as in the spike).
-- *Save…* through `rfd`: the native save panel on macOS and dialog on
-  Windows, the portal or GTK on Linux. The file is UTF-8, its default name
-  is `Tolmach 2026-12-16 14-03.txt`, and both languages are optional.
-- *Clear*, after a confirmation.
+- A `ListView`, one rounded row per phrase. The text is a read-only
+  `TextInput`, so part of a line can be selected and copied. A selection
+  across lines is not possible: that is what *Copy all* is for.
+- One `VecModel` for the app's life, changed in place (`sync_rows`). A
+  new revision of the conversation replaces only the rows that changed,
+  adds new ones at the end and drops those the cap removed from the
+  front. A line on screen, and a selection in it, is not rebuilt when
+  another line changes (partial translations change the last line
+  several times a second).
+- It sticks to the bottom while the user is there. Once they scroll up,
+  *Jump to latest* appears.
+- *Copy all* (`arboard`) and *Save…* (`rfd`, the system's save dialog;
+  the file is UTF-8, its default name `Tolmach 2026-12-16 14-03.txt`)
+  write `to_text`:
+  `[14:03:12] Me: …`, one line per finished phrase, in the language the
+  switch shows, marked `[not spoken]` or `[partly spoken]`. A phrase with
+  no translation, asked for in the translation's language, is written as
+  said and marked `[not translated]`. With *Both
+  languages* ticked, the other language follows in brackets on the next
+  line. Phrases still being heard are left out.
+- *Clear* asks first. It empties the view only. Lines cleared stay away
+  even when the daemon changes them afterwards (their final translation,
+  `spoken`) or a late partial arrives: `Conversation` remembers, per
+  session and daemon run, the last utterance cleared. The daemon keeps
+  its lines, so the next launch of the app (attaching to a running
+  daemon) shows them again.
+- *Save…* opens the dialog without holding the app's state: the dialog
+  runs its own event loop, and the app's timer keeps running in it.
+- The tab opens on Start. Lines stay after Stop and across restarts
+  within one run of the app.
 
-The view opens on Start.
+Tried on Windows with a hand-written scratch config (synthetic speech in
+real time, stub `ast`, no output), which also tried *Keep my settings* on
+launch:
 
-Fonts and direction. Slint 1.19 lays out text with parley and finds system
-fonts with fontique. In the spike this covered Cyrillic, Greek, Georgian,
-Korean, Japanese, Hindi and Thai with nothing added. Two things need the
-line's language (`source_lang` / `target_lang`, through `tolmach-client::text`):
+- lines arrive live;
+- the switch flips them;
+- the list follows the newest line;
+- Clear asks, empties the view, and new lines keep coming;
+- Clear during a run leaves only phrases heard after it;
+- the lines stay after Stop.
 
-- **Han characters.** With the default fallback, two characters of a Chinese
-  sentence were missing (们, 见): the fallback font had no simplified forms.
-  Setting `font-family` by language fixed it. Fonts by platform:
-  - macOS: "PingFang SC" for Chinese, "Hiragino Sans" for Japanese, "Apple
-    SD Gothic Neo" for Korean. Tried in the spike's snapshots. On macOS the
-    default fallback already had every Chinese character; the font is still
-    chosen by language so that Han text in Japanese gets a Japanese face.
-  - Windows: "Microsoft YaHei UI", "Yu Gothic UI" and "Malgun Gothic". Tried.
-  - Linux: Noto CJK through fontconfig, later.
-- **Right-to-left lines.** Arabic, Hebrew and Persian were shaped and
-  ordered correctly, but left-aligned. `horizontal-alignment: start` did not
-  help in 1.19: it does not follow the text's own direction. The app sets
-  `right` for right-to-left languages, which worked.
+Not tried by hand: *Copy all*, *Save…* (they would have used the user's
+clipboard and opened a dialog over their work; `to_text` and the file
+name are tested) and selecting text in a line while new lines arrive
+(the computer-use tools cannot drag in a background window). `TOLMACH_SHOT` adds snapshots of both views (with
+made-up lines: a phrase waiting for its translation, one not spoken) and
+of the Clear question.
 
-Each language goes into the simple app only after the spike's Text test page
-shows it correctly on macOS and Windows (and on Linux before Linux packages).
+Still to do:
+
+- On a Mac: the save panel (`rfd`), the clipboard, and the CJK fonts with
+  real lines.
+- On Linux, before Linux packages: Noto CJK through fontconfig, and the
+  portal or GTK dialog.
+- Each new language goes into the app only after the spike's Text test
+  page shows it correctly on macOS and Windows.
 
 Tests:
 
-- Line formatting and the saved file format.
-- The language switch: my line shows source or translation, their line shows
-  translation or source.
+- `transcript.rs`:
+  - the switch, for both kinds of line;
+  - greyed text: waiting, partial, S2S;
+  - who said it when a line has no direction;
+  - the marks;
+  - times in two time zones, and the file name;
+  - the text file, with and without *Both languages*.
+- `event.rs`: `skipped` from a `Skipped` event, before or after its
+  line, and the JSON without it.
+- `conversation.rs`: `skipped` from the line or the event, and a later
+  line does not clear it; cleared lines stay away after later changes
+  and partials, while new phrases and a new daemon's lines show.
+- `main.rs`: `sync_rows` keeps rows in place (growth, the cap, a line
+  gone from the middle, clearing).
 
 ### Phase 8. Computer check, M
 

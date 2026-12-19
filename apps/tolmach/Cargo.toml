@@ -12,6 +12,10 @@ tolmach-client.workspace = true
 anyhow.workspace = true
 slint = "1.19"
 open = "5"
+# Conversation: local times, Copy all, Save….
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+arboard = { version = "3", default-features = false }
+rfd = "0.18"
 # TOLMACH_SHOT: snapshots of the screens.
 png = "0.18"
 

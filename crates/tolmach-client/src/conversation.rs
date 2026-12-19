@@ -40,6 +40,8 @@ pub struct ConvLine {
     pub source: String,
     pub translation: String,
     pub spoken: bool,
+    /// Some of it was not spoken: playback fell too far behind.
+    pub skipped: bool,
     /// The daemon has the final source text (else it may still change).
     pub source_final: bool,
     /// The daemon has the final translation.
@@ -49,6 +51,27 @@ pub struct ConvLine {
 }
 
 impl ConvLine {
+    /// An empty line of `session` (for a view's tests; the conversation
+    /// makes its own).
+    pub fn new(session: &str) -> Self {
+        ConvLine {
+            epoch: 0,
+            session: session.to_string(),
+            direction: None,
+            utterance: 0,
+            time_ms: 0,
+            source_lang: Lang::new("und"),
+            target_lang: Lang::new("und"),
+            source: String::new(),
+            translation: String::new(),
+            spoken: false,
+            skipped: false,
+            source_final: false,
+            translation_final: false,
+            heard_final: false,
+        }
+    }
+
     /// The daemon has listed this line (it is not only partial text).
     pub fn is_settled(&self) -> bool {
         self.source_final || self.translation_final
@@ -74,6 +97,10 @@ pub struct Conversation {
     sessions: HashMap<String, SessionInfo>,
     lines: BTreeMap<Key, ConvLine>,
     revision: u64,
+    /// After a clear: per (epoch, session), the last utterance cleared.
+    /// Later news about those (a final translation, `spoken`) must not
+    /// bring them back.
+    cleared: HashMap<(u32, String), u64>,
 }
 
 impl Conversation {
@@ -105,9 +132,19 @@ impl Conversation {
     }
 
     /// Forget every line (a "clear" button). Keeps the daemon it follows.
+    /// Lines cleared stay away, even when the daemon changes them later.
     pub fn clear(&mut self) {
+        for k in self.lines.keys() {
+            let floor = self.cleared.entry((k.0, k.1.clone())).or_insert(k.2);
+            *floor = (*floor).max(k.2);
+        }
         self.lines.clear();
         self.revision += 1;
+    }
+
+    /// The utterance was cleared (in the current epoch).
+    fn is_cleared(&self, session: &str, utterance: u64) -> bool {
+        self.cleared.get(&(self.epoch, session.to_string())).is_some_and(|&last| utterance <= last)
     }
 
     /// A status from the daemon: notes a new daemon by its pid, and the
@@ -138,6 +175,9 @@ impl Conversation {
     pub fn observe_lines(&mut self, lines: &[Line]) {
         for l in lines {
             self.line_seq = self.line_seq.max(l.seq);
+            if self.is_cleared(&l.session, l.utterance) {
+                continue;
+            }
             let line = self.entry(&l.session, l.utterance, l.time_ms);
             line.direction = l.direction.or(line.direction);
             line.source_lang = l.source_lang.clone();
@@ -154,6 +194,7 @@ impl Conversation {
                 line.translation_final = true;
             }
             line.spoken |= l.spoken;
+            line.skipped |= l.skipped;
         }
         if !lines.is_empty() {
             self.revision += 1;
@@ -176,6 +217,16 @@ impl Conversation {
 
     fn observe_event(&mut self, ev: &Event) -> bool {
         let time = if ev.time_ms > 0 { ev.time_ms } else { now_ms() };
+        let utterance = match &ev.kind {
+            EventKind::Transcript { utterance, .. }
+            | EventKind::Translation { utterance, .. }
+            | EventKind::Speaking { utterance, .. }
+            | EventKind::Skipped { utterance, .. } => Some(*utterance),
+            _ => None,
+        };
+        if utterance.is_some_and(|u| self.is_cleared(&ev.session, u)) {
+            return false;
+        }
         match &ev.kind {
             EventKind::Transcript { text, is_final, utterance } => {
                 if text.trim().is_empty() {
@@ -209,6 +260,16 @@ impl Conversation {
                 match self.lines.get_mut(&key) {
                     Some(l) if !l.spoken => {
                         l.spoken = true;
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            EventKind::Skipped { utterance, .. } => {
+                let key = (self.epoch, ev.session.clone(), *utterance);
+                match self.lines.get_mut(&key) {
+                    Some(l) if !l.skipped => {
+                        l.skipped = true;
                         true
                     }
                     _ => false,
@@ -253,6 +314,7 @@ impl Conversation {
             source: String::new(),
             translation: String::new(),
             spoken: false,
+            skipped: false,
             source_final: false,
             translation_final: false,
             heard_final: false,
@@ -478,6 +540,7 @@ mod tests {
                 source: format!("{u}"),
                 translation: String::new(),
                 spoken: false,
+                skipped: false,
             })
             .collect();
         let t0 = std::time::Instant::now();
@@ -487,6 +550,83 @@ mod tests {
         assert_eq!(kept.len(), MAX_LINES);
         assert_eq!(kept[0].utterance, 15_000);
         assert_eq!(kept.last().unwrap().utterance, n - 1);
+    }
+
+    /// A skipped phrase is marked whether the daemon's line or the event
+    /// says so first.
+    #[test]
+    fn skipped_phrases_are_marked() {
+        let mut c = Conversation::new();
+        c.observe_status(&status(1, 0));
+        let daemon_line = |utterance, skipped| Line {
+            seq: utterance + 1,
+            session: "me-to-them".into(),
+            direction: Some(Direction::Outgoing),
+            utterance,
+            time_ms: 5 + utterance,
+            source_lang: Lang::new("uk"),
+            target_lang: Lang::new("en"),
+            source: "Раз.".into(),
+            translation: "One.".into(),
+            spoken: false,
+            skipped,
+        };
+        c.observe_lines(&[daemon_line(0, true), daemon_line(1, false)]);
+        let rev = c.revision();
+        let skip = Event {
+            seq: 1,
+            at_ms: 0,
+            time_ms: 9,
+            session: "me-to-them".into(),
+            kind: EventKind::Skipped { text: "One.".into(), backlog_ms: 9_000, utterance: 1 },
+        };
+        c.observe_events(&[skip]);
+        assert!(c.revision() > rev);
+        assert_eq!(c.lines().iter().map(|l| l.skipped).collect::<Vec<_>>(), [true, true]);
+        // a later line without the flag does not clear it
+        c.observe_lines(&[Line { seq: 3, ..daemon_line(1, false) }]);
+        assert!(c.lines()[1].skipped);
+    }
+
+    /// A phrase still being translated or spoken when the user clears
+    /// does not come back; the next one does.
+    #[test]
+    fn cleared_lines_stay_away() {
+        let mut c = Conversation::new();
+        c.observe_status(&status(1, 0));
+        let line = |seq, utterance, translation: &str, spoken| Line {
+            seq,
+            session: "me-to-them".into(),
+            direction: Some(Direction::Outgoing),
+            utterance,
+            time_ms: 5 + utterance,
+            source_lang: Lang::new("uk"),
+            target_lang: Lang::new("en"),
+            source: "Раз.".into(),
+            translation: translation.into(),
+            spoken,
+            skipped: false,
+        };
+        let ev = |seq, kind| Event { seq, at_ms: 0, time_ms: 9, session: "me-to-them".into(), kind };
+        c.observe_lines(&[line(1, 0, "One.", true), line(2, 1, "", false)]);
+        c.clear();
+        assert!(c.is_empty());
+        // the daemon changes line 1 (its translation, then spoken), a late
+        // partial and its speech arrive
+        c.observe_lines(&[line(3, 1, "One.", false), line(4, 1, "One.", true)]);
+        c.observe_events(&[
+            ev(1, EventKind::Translation { source: "Раз.".into(), text: "On".into(), is_final: false, utterance: 1 }),
+            ev(2, EventKind::Speaking { text: "One.".into(), utterance: 1 }),
+        ]);
+        assert!(c.is_empty(), "{:?}", c.lines());
+        // a new phrase is shown
+        c.observe_events(&[ev(3, EventKind::Transcript { text: "Два.".into(), is_final: true, utterance: 2 })]);
+        c.observe_lines(&[line(5, 2, "Two.", false)]);
+        assert_eq!(c.lines().iter().map(|l| l.utterance).collect::<Vec<_>>(), [2]);
+        // a new daemon counts from zero again: its lines are not cleared ones
+        c.observe_status(&status(2, 0));
+        c.observe_lines(&[line(1, 0, "One.", false)]);
+        assert_eq!(c.lines().len(), 2);
     }
 
     /// `ast` can give a line with a source and no translation.
@@ -505,6 +645,7 @@ mod tests {
             source: "Гм.".into(),
             translation: String::new(),
             spoken: false,
+            skipped: false,
         };
         c.observe_lines(&[line]);
         let l = c.lines();

@@ -21,6 +21,13 @@ pub const CALL_MIC: &str = "The call (Tolmach virtual microphone)";
 pub const CALL_SPEAKER: &str = "The call (Tolmach virtual speaker)";
 
 pub const MODELS_INSTALLED: &str = "All models are installed.";
+pub const ME: &str = "Me";
+pub const THEM: &str = "Them";
+pub const NOT_SPOKEN: &str = "not spoken";
+pub const PARTLY_SPOKEN: &str = "partly spoken";
+pub const NOT_TRANSLATED: &str = "not translated";
+pub const COPIED: &str = "Copied.";
+pub const SAVE_FILTER: &str = "Text";
 pub const DOWNLOAD_FIRST: &str = "Download the models first, then apply.";
 pub const DOWNLOAD_CANCELLED: &str = "Download stopped. It resumes where it stopped next time.";
 pub const DOWNLOAD_DONE: &str = "Downloaded.";
@@ -62,6 +69,18 @@ pub fn models_needed(total: &str) -> String {
 }
 
 pub const MODELS_USED: &str = "Tolmach uses these models. They stay on this computer.";
+
+pub fn copy_failed(e: &str) -> String {
+    format!("Not copied: {e}")
+}
+
+pub fn saved(path: &str) -> String {
+    format!("Saved to {path}")
+}
+
+pub fn not_saved(e: &str) -> String {
+    format!("Not saved: {e}")
+}
 
 pub fn free_space(free: &str) -> String {
     format!("Free disk space: {free}")
