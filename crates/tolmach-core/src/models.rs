@@ -200,6 +200,11 @@ impl Package {
     pub fn is_pinned(&self) -> bool {
         !self.files.is_empty() && self.files.iter().all(PackageFile::is_pinned)
     }
+    /// Bytes of disk the install needs at its peak: the downloads, plus
+    /// what archives unpack to before they are deleted.
+    pub fn space_to_install(&self) -> u64 {
+        self.download_size() + self.files.iter().filter_map(|f| f.contents.as_ref()).map(|c| c.size).sum::<u64>()
+    }
     /// Memory with `sessions` sessions on the engine.
     pub fn ram_for(&self, sessions: u32) -> u32 {
         self.ram_mb + self.ram_mb_per_extra_session * sessions.saturating_sub(1)

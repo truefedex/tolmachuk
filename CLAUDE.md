@@ -17,7 +17,7 @@ cargo run -p tolmachd -- dry-run --ast       # same through speech -> translated
 cargo run -p tolmachd -- check -c <config>   # validate a config and show what would run
 ```
 
-Other `tolmachd` subcommands: `init`, `run`, `stop`, `status`, `devices`, `engines`, `translate`, `bench` (per-stage latency on this machine), `setup --mine ru --theirs en` (writes the config from the catalogue, `tolmach_core::setup`; keeps tuning on a rerun).
+Other `tolmachd` subcommands: `init`, `run`, `stop`, `status`, `devices`, `engines`, `translate`, `bench` (per-stage latency on this machine), `setup --mine ru --theirs en` (writes the config from the catalogue, `tolmach_core::setup`; keeps tuning on a rerun), `sysinfo` and `selftest` (the computer check: memory, GPU, disk, programs; then every enabled session measured alone and all at once, with a verdict from `tolmach_core::check`).
 
 `tolmachd models list | languages | recommend | download | verify | remove | import | pin` manages the model catalogue (`config/model-catalog.toml`). Packages install into the system's own folder (`~/Library/Application Support/tolmach/models` on macOS, `%LOCALAPPDATA%\tolmach\models` on Windows, `~/.local/share/tolmach/models` on Linux; `TOLMACH_MODELS` overrides it); the script's `~/.local/share/tolmach/models` is searched too.
 

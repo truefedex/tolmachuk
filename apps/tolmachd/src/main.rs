@@ -6,6 +6,7 @@
 //! tolmachd dry-run              synthetic speech -> stub engines -> WAV, no devices or models needed
 //! tolmachd translate -e ID TXT  try an MT engine from the config on a piece of text
 //! tolmachd bench --wav F.wav    measure ASR/MT/TTS latency of a session on this computer
+//! tolmachd sysinfo | selftest   the computer check: memory, GPU, disk; then speed on test speech
 //! tolmachd devices | engines    list audio devices / engine kinds compiled into this build
 //! tolmachd models …             the model catalogue, recommended packages, pinning
 //! tolmachd status               ask a running daemon over the control socket
@@ -17,6 +18,7 @@ mod daemon;
 mod hints;
 mod logfile;
 mod models_cmd;
+mod selftest;
 mod setup_cmd;
 
 use anyhow::{bail, Context};
@@ -118,6 +120,29 @@ enum Cmd {
         #[arg(long)]
         vad: bool,
     },
+    /// This computer: memory, processor, the GPU this build can use, free
+    /// space for models, and the programs packages need.
+    Sysinfo {
+        /// Print JSON (`tolmach_core::check::SysInfo`).
+        #[arg(long)]
+        json: bool,
+    },
+    /// The computer check: load the config's engines as `run` does and
+    /// measure every enabled session on test speech, alone and all at once
+    /// (no audio devices). Ends with a verdict: fast enough, borderline or
+    /// too slow.
+    Selftest {
+        /// Print progress and the report as JSON lines
+        /// (`tolmach_core::check::SelftestEvent`).
+        #[arg(long)]
+        json: bool,
+        /// Measured passes per session and phase.
+        #[arg(long, default_value_t = 2)]
+        runs: usize,
+        /// Unmeasured passes first.
+        #[arg(long, default_value_t = 1)]
+        warmup: usize,
+    },
     /// List audio devices and audio backends in this build.
     Devices {
         /// Print JSON (`tolmach_core::control::DeviceList`), for the GUI.
@@ -171,7 +196,7 @@ fn main() -> anyhow::Result<()> {
 
     let log_level = match (&cli.log, &cli.cmd) {
         (Some(l), _) => l.clone(),
-        (None, Cmd::Bench { .. }) => "warn".into(),
+        (None, Cmd::Bench { .. } | Cmd::Selftest { .. } | Cmd::Sysinfo { .. }) => "warn".into(),
         (None, Cmd::Run { .. } | Cmd::Check) => load().map(|c| c.general.log_level).unwrap_or_else(|_| "info".into()),
         _ => "info".into(),
     };
@@ -247,6 +272,18 @@ fn main() -> anyhow::Result<()> {
             let cfg = load()?;
             let args = bench::BenchArgs { session, wav, say, say_engine, runs, warmup, chunk_ms, save_dir, json, vad };
             bench::run(&cfg, &registry(), args)?;
+        }
+        Cmd::Sysinfo { json } => {
+            let info = selftest::sysinfo();
+            if json {
+                println!("{}", serde_json::to_string_pretty(&info)?);
+            } else {
+                selftest::print_sysinfo(&info);
+            }
+        }
+        Cmd::Selftest { json, runs, warmup } => {
+            let cfg = load()?;
+            selftest::run(&cfg, &registry(), selftest::SelftestArgs { json, runs, warmup })?;
         }
         Cmd::Devices { json: true } => {
             let mut list = tolmach_core::control::DeviceList {

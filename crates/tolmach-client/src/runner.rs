@@ -1,5 +1,5 @@
-//! `tolmachd … --json` run in the background: model downloads and imports
-//! now, the computer check (`tolmachd selftest --json`, Phase 8) later.
+//! `tolmachd … --json` run in the background: model downloads and imports,
+//! and the computer check (`tolmachd selftest --json`).
 //!
 //! [`JsonRunner`] spawns the command, parses each stdout line as an event,
 //! keeps the tail of stderr (drained on its own thread, so the child never
@@ -17,6 +17,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::Arc;
+use tolmach_core::check::{SelftestEvent, SysInfo};
 use tolmach_core::models::{ModelList, ModelsEvent, Verified};
 
 /// An event type a command prints, one JSON object a line.
@@ -31,6 +32,15 @@ impl JsonEvent for ModelsEvent {
     fn error_message(&self) -> Option<&str> {
         match self {
             ModelsEvent::Error { message, .. } => Some(message),
+            _ => None,
+        }
+    }
+}
+
+impl JsonEvent for SelftestEvent {
+    fn error_message(&self) -> Option<&str> {
+        match self {
+            SelftestEvent::Error { message } => Some(message),
             _ => None,
         }
     }
@@ -203,6 +213,7 @@ impl Default for Models {
 }
 
 pub type ModelsRunner = JsonRunner<ModelsEvent>;
+pub type SelftestRunner = JsonRunner<SelftestEvent>;
 
 impl Models {
     /// The catalogue and what is installed (`models list --json`). Blocks
@@ -240,6 +251,21 @@ impl Models {
 
     pub fn import(&self, path: &Path, notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<ModelsRunner> {
         let args = vec!["models".to_string(), "import".into(), "--json".into(), path.display().to_string()];
+        JsonRunner::spawn(&self.exe, &args, notify)
+    }
+
+    /// This computer: memory, GPU, free space, programs (`sysinfo --json`).
+    /// Blocks for a moment (llama.cpp lists its GPUs): call it off the UI
+    /// thread.
+    pub fn sysinfo(&self) -> anyhow::Result<SysInfo> {
+        let out = self.output(&["sysinfo", "--json"])?;
+        serde_json::from_slice(&out).context("unexpected output of tolmachd sysinfo")
+    }
+
+    /// The computer check on the engines of `config` (`selftest --json`).
+    /// It loads the models: run it only while translation is stopped.
+    pub fn selftest(&self, config: &Path, notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<SelftestRunner> {
+        let args = vec!["-c".to_string(), config.display().to_string(), "selftest".into(), "--json".into()];
         JsonRunner::spawn(&self.exe, &args, notify)
     }
 
@@ -297,6 +323,23 @@ mod tests {
         assert_eq!(bad, ["not json"]);
         assert_eq!(ok[1].error_message(), Some("unknown package x"));
         assert!(matches!(&ok[0], ModelsEvent::Start { packages, .. } if packages.is_empty()));
+    }
+
+    #[test]
+    fn selftest_lines_parse() {
+        // as `tolmachd selftest --json` prints them (shortened)
+        let text = r#"{"event":"loading","engine":"ast"}
+{"event":"measuring","session":"me-to-them","together":false,"step":1,"steps":3}
+{"event":"report","report":{"results":[{"session":"me-to-them","direction":"outgoing","source_lang":"ru","target_lang":"en","chain":"ast","problem":null,"alone":{"rtf":0.45,"end_to_end_ms":2900.0,"first_piece_ms":2100.0,"tts_first_audio_ms":300.0,"tts_rtf":0.1,"phrases":2},"together":null}],"verdict":{"level":"pass","end_to_end_ms":2900.0,"reasons":[],"suggestions":[]},"speech":"x"}}
+{"event":"error","message":"loading engine \"ast\": out of memory"}
+"#;
+        let mut ev = Vec::new();
+        read_events(text.as_bytes(), |r: Result<SelftestEvent, String>| ev.push(r.unwrap()));
+        assert_eq!(ev.len(), 4);
+        let SelftestEvent::Report { report } = &ev[2] else { panic!("{:?}", ev[2]) };
+        assert_eq!(report.verdict.level, tolmach_core::check::Level::Pass);
+        assert_eq!(report.results[0].alone.as_ref().unwrap().rtf, 0.45);
+        assert_eq!(ev[3].error_message(), Some("loading engine \"ast\": out of memory"));
     }
 
     #[test]

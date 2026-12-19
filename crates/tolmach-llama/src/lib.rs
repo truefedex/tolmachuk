@@ -81,6 +81,23 @@ pub(crate) fn backend() -> tolmach_core::Result<&'static LlamaBackend> {
         .map_err(|e| anyhow!("llama.cpp backend init failed: {e}"))
 }
 
+/// The GPUs llama.cpp in this build can run models on (Vulkan, Metal…), as
+/// (name, backend, memory bytes, integrated). The CPU is not listed.
+pub fn gpu_devices() -> Vec<(String, String, u64, bool)> {
+    use llama_cpp_2::LlamaBackendDeviceType as T;
+    if backend().is_err() {
+        return Vec::new();
+    }
+    llama_cpp_2::list_llama_ggml_backend_devices()
+        .into_iter()
+        .filter(|d| matches!(d.device_type, T::Gpu | T::IntegratedGpu))
+        .map(|d| {
+            let name = if d.description.is_empty() { d.name } else { d.description };
+            (name, d.backend, d.memory_total as u64, d.device_type == T::IntegratedGpu)
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum PromptMode {
     Chat,

@@ -244,9 +244,9 @@ llama context, its own recognizer state).
 | `crates/tolmach-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
 | `crates/tolmach-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
 | `crates/tolmach-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
-| `apps/tolmachd` | Daemon and CLI, including `tolmachd bench` (latency of a session's engines on this computer). |
+| `apps/tolmachd` | Daemon and CLI, including `tolmachd bench` (latency of a session's engines on this computer) and the computer check: `tolmachd sysinfo` (memory, GPU, disk, programs) and `tolmachd selftest` (every enabled session on test speech, alone and all at once, then a verdict). |
 | `crates/tolmach-client` | What the GUIs share, free of any toolkit: the link to the daemon (status, events, conversation lines), launching and restarting `tolmachd`, the device list, `tolmachd models … --json` runners, the simple app's `app.toml`, fonts and writing direction per language. |
-| `apps/tolmach` | The simple app (Slint, work in progress, see `docs/simple-app-plan.md`): setup (languages, directions, sound, models), start and stop, the conversation (in either language, copy, save), settings, a close guard. For a quick try without real models: `TOLMACH_CATALOG=config/dev-catalog/catalog.toml` (stub packages from local files) with a scratch `-c` config, `TOLMACH_MODELS` and `TOLMACH_SOCKET`. |
+| `apps/tolmach` | The simple app (Slint, work in progress, see `docs/simple-app-plan.md`): setup (languages, directions, sound, models, a computer check), start and stop, the conversation (in either language, copy, save), settings, a close guard. For a quick try without real models: `TOLMACH_CATALOG=config/dev-catalog/catalog.toml` (stub packages from local files) with a scratch `-c` config, `TOLMACH_MODELS` and `TOLMACH_SOCKET`. |
 | `apps/tolmach-gui` | Settings window (eframe/egui, works on Linux, Windows, macOS). |
 
 ### Key design decisions
@@ -351,6 +351,7 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 | TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; Kokoro (en) and Piper irina (ru) run on real weights (macOS) |
 | Translation (`ct2`: quickmt, Opus-MT on CTranslate2) | implemented, sentence-by-sentence partials; quickmt en↔ru run on real weights (macOS); ru→en invents words on one-word phrases (docs/models.md) |
 | `tolmachd bench` latency measurement | working: cascade and `ast` sessions (`--vad` cuts inputs as live); the `ast` path run on Gemma 4 E2B/E4B (Windows, Vulkan), see docs/ast-plan.md |
+| Computer check (`tolmachd sysinfo`, `tolmachd selftest`, the app's *Check* step) | working: run on Gemma 4 E2B with Kokoro and Piper on the i5 (Windows, Vulkan): borderline with both directions at once; thresholds provisional, test speech synthesized until recordings exist (docs/simple-app-plan.md, Phase 8) |
 | Model downloader with checksums (`scripts/download-models.sh`) | working (checked against a local mirror); the Gemma 4 presets are pinned to a commit and SHA-256, checked against Hugging Face but not downloaded through the script |
 | Cloud | config and protocol only |
 

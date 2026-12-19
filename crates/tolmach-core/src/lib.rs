@@ -20,6 +20,7 @@
 
 pub mod audio;
 pub mod catalog;
+pub mod check;
 pub mod config;
 pub mod control;
 pub mod engine;

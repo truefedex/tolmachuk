@@ -1,8 +1,8 @@
 # Simple app: work plan
 
 Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
-on 2026-12-19. Phases 1–7 are built (2026-12-19; Phases 6 and 7 tried
-on Windows only); the rest is not.
+on 2026-12-19. Phases 1–8 are built (Phase 8 on 2026-12-20; Phases 6–8 tried on
+Windows only); the rest is not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -159,7 +159,7 @@ All of them stay in the config, with defaults from the model catalogue, and
 | Start and see it working | The GUI starts `tolmachd -c … run` with stdout discarded. The control socket opens only after every engine is loaded and every device opened. A startup error ends the process and its message is lost | Control socket first, a loading/failed state, readable errors, a log file |
 | Conversation feed | The GUI keeps the last 500 events, the daemon 2000, and partial results fill both. `at_ms` counts from session start. In S2S mode `Translation.source` is empty | Utterance ids, wall-clock time, a store of final lines in the daemon with its own request |
 | Me/Them labels | `langs::direction()` guesses from the input endpoint kind | `direction` on sessions and in the daemon status |
-| Hardware check | `tolmachd bench` measures one ASR→MT→TTS or `ast`→TTS session. It needs `--wav`, or `--say` with a TTS that speaks the source language, and there is none when only one direction is set up | `tolmachd selftest --json`: all sessions, bundled inputs, a verdict |
+| Hardware check | Phase 8 (2026-12-20): `tolmachd sysinfo` and `tolmachd selftest` (all sessions, alone and at once, a verdict from `tolmach_core::check`), the app's *Check* step. `bench` stays for developers | Recorded test speech (synthesized until then), thresholds calibrated on the reference computers |
 | Close notice | none | Close guard: Slint's `Window::on_close_requested` can keep the window open (tried in the spike) |
 | macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default set (Gemma 4 E2B on Metal, Kokoro and Piper on the CPU) works in the team's live tests (2026-12-19); its latency and memory there are not measured yet. CoreML works but did not help Kokoro. `virtual_mic` / `virtual_speaker` use any loopback device by name, by default "Tolmach Mic" / "Tolmach Speaker" of our audio plug-in (`drivers/macos/tolmach-audio`; runs in coreaudiod and carries translations both ways between `tolmachd` sessions, not yet tried with a real call app) | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
 | Text in any language | `tolmach-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
@@ -200,7 +200,8 @@ Files. Folders come from the `dirs` crate:
 | `app.toml`: app settings (languages, directions, devices, chosen packages) | config folder (`~/Library/Application Support/tolmach`, `%APPDATA%\tolmach`, `~/.config/tolmach`) | the simple app |
 | `config.toml`: the daemon config | same folder (today's default path) | the generator, which keeps what it does not own: hand edits and `tolmach-gui` changes |
 | models | local data folder (`~/Library/Application Support/tolmach/models`, `%LOCALAPPDATA%\tolmach\models`, `~/.local/share/tolmach/models`); `TOLMACH_MODELS` overrides | `tolmachd models` |
-| `tolmachd.log`, last computer check result, window state | local data folder | the daemon, the app |
+| `tolmachd.log`, window state | local data folder | the daemon, the app |
+| the last computer check, with the packages and processor it ran on | `app.toml` | the app |
 
 ```
 app.toml ── setup::generate(settings, catalogue, previous config) ──► config.toml ──► tolmachd run
@@ -824,8 +825,9 @@ parking_lot and sha2 only: no toolkit, no `tolmach-models`, no audio.
     `remove()`, `download(ids)` and `import(path)` (both `ModelsRunner`).
     `Verified` moved from `tolmach-models` into `tolmach_core::models` for
     this.
-  - `SelftestRunner` is not written: `tolmachd selftest --json` arrives in
-    Phase 8, and the runner is then `JsonRunner` over its event type.
+  - `SelftestRunner` (Phase 8) is `JsonRunner` over
+    `tolmach_core::check::SelftestEvent`; `Models::selftest(config)` starts
+    it and `Models::sysinfo()` reads `tolmachd sysinfo --json`.
 - `settings::AppFile`: `app.toml` beside the config, `{ config_hash,
   settings: AppSettings }`, every field optional, written atomically.
   `config_hash()` (SHA-256 of the config's text) is for Phase 6's hand-edit
@@ -1099,66 +1101,174 @@ Tests:
 
 ### Phase 8. Computer check, M
 
-**a) Static, before download.** `tolmachd sysinfo --json`, or `sysinfo` in
-`tolmach-client`, reports:
+**Built on 2026-12-20 and tried on Windows only.** What follows describes
+what was built.
 
-- RAM, total and free;
-- CPU cores and model;
-- free disk space in the models folder;
-- the GPU:
-  - on macOS, the Apple Silicon chip (Metal), whose memory is shared with the
-    CPU;
-  - on Windows and Linux, whether a GPU with Vulkan is present.
+**a) Static, before the download.** `tolmachd sysinfo [--json]`
+(`tolmach_core::check::SysInfo`, `Models::sysinfo()` in `tolmach-client`)
+reports:
 
-These are compared with the model set's `ram_mb` and size. Too little disk
-space blocks the download; too little RAM gives a warning.
+- memory, total and free, and the processor with its cores (the
+  `sysinfo` crate);
+- the GPUs this build of `tolmachd` can run models on: llama.cpp's own
+  device list (`tolmach_llama::gpu_devices`, through
+  `llama_cpp_2::list_llama_ggml_backend_devices`), with the backend
+  (Vulkan, Metal), memory and whether it shares the computer's memory. A
+  build without llama.cpp says "not known": a Vulkan loader on the system
+  proves nothing about the build;
+- free space in the models folder;
+- every program a package needs, found or not. `check::find_program`
+  looks for it the way the engine runs it (`PATH`, `.exe` on Windows,
+  then Homebrew's folders on macOS, where an app started from Finder has
+  no Homebrew on its `PATH`); `espeak.rs` now uses the same function.
 
-The check also looks for the programs the packages list in `needs`, such as
-`espeak-ng`. A missing one is reported before the download, with how to get
-it. This is the readiness check the prerequisites refer to; Phase 4's
-startup hint covers the same failure at run time.
+`check::static_check(set, space, sys)` compares that with the model set:
+too little disk space for what is still to install (downloads plus what
+archives unpack to, `Package::space_to_install`) blocks *Download*; more
+memory than the computer has, or than is free now, is a warning; a
+missing program is reported with how to get it (`check::how_to_get`). The
+app shows these under the model table, on the Models step and in
+Settings. Phase 4's startup hint covers the same failures at run time.
 
-**b) Measured, after download.** `tolmachd selftest --json`:
+**b) Measured, after the download.** `tolmachd selftest [--json]
+[--runs 2] [--warmup 1]`:
 
-- loads the generated config's engines once, as `run` would, both
-  directions together (they share the CPU at run time);
-- **Speech → translated text:** real-time factor, and the time from the end
-  of speech to the first piece of translation and to the whole of it. It
-  runs on bundled test speech: a few seconds per supported source language,
-  recorded by us so we own the rights. Timing depends little on the
-  language, so any clip can stand in;
-- **TTS:** first audio and real-time factor on built-in sentences in each
-  target language;
-- runs the directions at the same time, for the worst case;
-- prints progress lines, then a report.
+- loads the config's engines once, as `run` does, and opens no audio
+  device and no control socket;
+- measures each enabled session on its own (warm-up passes first), then all
+  of them at the same time on threads, as when both people speak;
+- uses `bench`'s measuring: `engines_of`, `load_engines`, `hearing`,
+  `spoken` and `measure` moved into shared functions (`bench --say`
+  printed the same output before and after, apart from the timings);
+- per session it reports the real-time factor of the hearing stage (the
+  `ast` model, or ASR plus MT), the median delay from the end of speech to
+  the first translated sound (VAD silence wait + first piece + TTS first
+  audio), the TTS numbers, and what it heard and translated;
+- a direct S2S session is reported as not measured, and so is a session
+  whose test speech gave no translation: an empty result would look fast;
+- prints progress lines and a report (`SelftestEvent`: `loading`,
+  `measuring`, `report`, `error`).
 
-The measuring code in `bench.rs` is split into functions that `bench` and
-`selftest` share. `bench` stays for developers.
+Test speech, in order: a recording `<lang>.wav` in `TOLMACH_TEST_SPEECH`
+or in `test-speech` beside the executable; a built-in sentence
+(`check::test_sentence`, every voice language in the catalogue has one, a
+test checks) spoken by a voice of the config that speaks the session's
+language (in a two-way setup, the other direction's voice); else, in a
+one-way setup whose only voice speaks the target language, a stand-in:
+the target language's sentence, which the model translates the other way
+while that voice says the target sentence. The first version told the
+model the stand-in was in the source language; Gemma then repeated it
+and the direction came out as "not measured", which a real one-way run
+showed. **The recordings are still to
+make**: a few seconds per language, recorded by us so we own them. Until
+then the speech is synthesized, which suits the timing but is cleaner
+than a real microphone.
 
-**c) Verdict in `tolmach-core`.** In one place, so the CLI and the app agree:
-pass, borderline or fail.
+**c) Verdict in `tolmach-core`.** `check::verdict(results, lighter)` gives
+pass, borderline, fail, or *not measured* (never a pass), the reasons as
+data, and suggestions:
 
-- It judges the real-time factor of the `ast` model with both directions
-  running (below 0.7, as in `s2s-evaluation.md`) and the estimated
-  end-to-end delay.
-- The same numbers choose between a larger and a smaller model, e.g. Gemma 4
-  E4B or E2B.
-- The thresholds are calibrated and recorded on reference computers: an
-  Apple Silicon Mac first, then the Windows laptop.
+- the speed that counts is the one with every direction running (both
+  people may talk at once); the delay is the one of each direction alone
+  (one person at a time, as in most conversations), so the headline does
+  not promise the worst case;
+- real-time factor 1.0 or more fails (it falls further and further
+  behind); 0.7 or more is borderline (the gate of `s2s-evaluation.md`);
+- a delay over 5 s from the end of speech to the sound is borderline. That
+  threshold is provisional, chosen here: it is to be calibrated on the
+  reference computers (an Apple Silicon Mac, then the i5 laptop);
+- suggestions: one direction only, when a direction alone passes; closing
+  other programs; a lighter model set, when the catalogue has a package
+  of the same role for the same languages that needs less memory
+  (`lighter_available`; there is none today, since E2B is the lightest).
+  A GPU or the cloud come later.
+
+The words are the clients' (`print_report` in `tolmachd`, `strings.rs` in
+the app). Choosing E4B over E2B from these numbers is not built: it needs
+E4B measured the same way first.
 
 **d) In the app.**
 
-- It runs the check only while translation is stopped, and stops
-  translation first after asking.
-- It caches the result per set of packages and CPU.
-- On a fail it suggests:
-  - translating one direction only;
-  - closing other programs;
-  - a lighter model set, when the catalogue has one;
-  - later, a GPU or the cloud.
+- A setup step *Check* between *Models* and *Ready*, with *Check now*;
+  *Next* reads *Skip* until there is a result. In Settings, *Check this
+  computer again*.
+- The check runs on the settings being edited: the app writes them to
+  `computer-check.toml` beside the config (the same generator) and removes
+  it when the check ends. A config written by hand is checked as it is.
+- It runs only with every model installed and no download running. While
+  translation runs it asks first, stops translation, and starts once the
+  daemon is gone. *Start translation* is disabled while it runs.
+- Progress bar and the phase in words; *Cancel* kills it. Closing the
+  window cancels it too: nobody would see the result, and it would keep
+  the processor busy unseen.
+- The result is kept in `app.toml` (`computer_check`) with the packages
+  and processor it ran on (`check_key`); another model set or computer
+  shows "Not checked yet."
+- `TOLMACH_SHOT` adds the check step, made-up pass, borderline and fail
+  results, a check running, and the Models step with warnings.
 
-Tests: `selftest` with stub engines (fast, repeatable), and the verdict
-table.
+**Measured on the i5-1335U** (Windows, Iris Xe through Vulkan, on mains
+power, no power events), the user's ru ↔ en config with Gemma 4 E2B,
+Kokoro (en) and Piper (ru), on the built-in sentences (about 5 s each):
+
+| | real-time factor | sound after speech ends |
+|---|---|---|
+| ru → en alone | 0.51–0.52 | 3.1–3.5 s |
+| en → ru alone | 0.57–0.58 | 2.7–2.8 s |
+| ru → en, both at once | 0.88–0.94 | 6.6–7.2 s |
+| en → ru, both at once | 0.97–1.00 | 6.2–6.7 s |
+| ru → en only (a one-way set, stand-in speech) | 0.59 | 3.8 s |
+
+Both translations were right ("Good afternoon. I would like to discuss
+the delivery time and price of the second order."). Verdict: borderline,
+with "one direction only" offered. en → ru with both at once is right at
+the fail line (0.99–1.00), so on this laptop the verdict can flip between
+borderline and too slow from one run to the next. The one-way set (only
+Kokoro, no Russian voice) passes, so "one direction only" is real advice
+here. Both at once is slower than the 0.37
+and 0.43 of `s2s-evaluation.md`: there the sentences were longer and no
+TTS ran beside the model; here both voices synthesize on the processor
+while the two `ast` sessions share the GPU. Which of these costs most is
+not measured yet. One laptop is a data point, not a calibration.
+
+The whole two-way check took 65–87 s, the one-way one 43 s, not the half minute planned: about 14 s to
+load and to synthesize the test speech, then 4–8 s a pass, mostly the full
+synthesis of the translation. The app says "about a minute".
+
+Tried:
+
+- `tolmachd sysinfo` and `selftest` on the real config above, four times,
+  and once on a one-way copy of it;
+- `selftest` on a config that `tolmachd setup` wrote from the dev
+  catalogue's stub packages (the same generator the app uses);
+- the app's screens through `TOLMACH_SHOT`.
+
+Not tried: pressing *Check now* in the app. The Tolmach window came to the
+front, and background control stops then. The stop-translation question,
+Cancel, the progress bar with a real run and the kept result are untried
+by hand.
+
+Still to do:
+
+- the recorded test speech;
+- calibrating the thresholds on a Mac, then on the i5;
+- measuring E4B the same way, then choosing between E2B and E4B from the
+  numbers;
+- a shorter check: fewer passes, or TTS measured on the first piece only.
+
+Tests:
+
+- `check.rs`: the verdict table; *both at once* counts; *one direction*
+  offered only when one passes alone; what was not measured never passes;
+  the static check; JSON round trips; a test sentence for every voice; a
+  lighter set.
+- `selftest.rs` with stub engines: both directions alone and together, a
+  cascade, a direct S2S session not measured, an empty translation not
+  counted.
+- `runner.rs`: `selftest --json` lines parse. `settings.rs`: a report in
+  `app.toml` survives TOML; the key changes with packages or processor.
+- `flow.rs`: when a check may start; the new step. `strings.rs`: the
+  verdict and warning texts.
 
 ### Phase 9. Audio routing help and checks, M
 

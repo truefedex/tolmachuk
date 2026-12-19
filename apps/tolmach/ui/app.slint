@@ -215,6 +215,9 @@ component ModelsPage inherits VerticalLayout {
     in property <bool> ready;
     in property <float> overall;
     in property <string> status;
+    // what the static check found (memory, disk, programs), one per line
+    in property <string> warning;
+    in property <bool> can-download: true;
     callback download();
     callback cancel();
     callback open-url(string);
@@ -265,6 +268,11 @@ component ModelsPage inherits VerticalLayout {
         }
     }
     Note { text: root.free; }
+    if root.warning != "": Text {
+        text: root.warning;
+        color: #c08a1e;
+        wrap: word-wrap;
+    }
     HorizontalLayout {
         spacing: 10px;
         Note {
@@ -280,11 +288,66 @@ component ModelsPage inherits VerticalLayout {
             text: @tr("Download");
             horizontal-stretch: 0;
             primary: true;
+            enabled: root.can-download;
             clicked => { root.download(); }
         }
         if root.downloading: Button {
             text: @tr("Cancel");
             clicked => { root.cancel(); }
+        }
+    }
+}
+
+// The computer check: its result, and a button to run it.
+component CheckPanel inherits VerticalLayout {
+    in property <bool> checking;
+    in property <float> progress;
+    in property <string> status;
+    // -1 not checked, 0 fast enough, 1 borderline, 2 too slow, 3 not measured
+    in property <int> level: -1;
+    in property <string> headline;
+    in property <[string]> details;
+    in property <bool> can-check;
+    in property <string> button-text;
+    callback check();
+    callback cancel();
+    spacing: 8px;
+    if root.level >= 0 && !root.checking: Text {
+        text: root.headline;
+        font-size: 15px;
+        font-weight: 600;
+        wrap: word-wrap;
+        color: root.level == 0 ? #2e9d63 : root.level == 1 ? #c08a1e : root.level == 2 ? #d0453a : Palette.foreground;
+    }
+    if !root.checking: VerticalLayout {
+        spacing: 4px;
+        for d in root.details: Text {
+            text: "• " + d;
+            wrap: word-wrap;
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        if !root.checking: Button {
+            text: root.button-text;
+            primary: root.level < 0;
+            enabled: root.can-check;
+            clicked => { root.check(); }
+        }
+        if root.checking: ProgressIndicator {
+            width: 200px;
+            progress: root.progress;
+        }
+        if root.checking: Button {
+            text: @tr("Cancel");
+            clicked => { root.cancel(); }
+        }
+        Note {
+            text: root.status;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
         }
     }
 }
@@ -418,6 +481,16 @@ export component AppWindow inherits Window {
     in property <bool> models-ready;
     in property <float> overall;
     in property <string> download-status;
+    in property <string> models-warning;
+    in property <bool> can-download: true;
+    in property <bool> checking;
+    in property <bool> can-check;
+    in property <float> check-progress;
+    in property <string> check-status;
+    in property <int> check-level: -1;
+    in property <string> check-headline;
+    in property <[string]> check-details;
+    in-out property <bool> ask-check-stop;
 
     // main window
     in property <bool> translating;
@@ -466,13 +539,16 @@ export component AppWindow inherits Window {
     callback copy-all();
     callback save-conversation();
     callback clear-conversation();
+    callback check-computer();
+    callback cancel-check();
+    callback check-stop-choice(int);
 
     if root.screen == 0: VerticalLayout {
         padding: 24px;
         spacing: 16px;
         HorizontalLayout {
             spacing: 6px;
-            for name[i] in [@tr("Languages"), @tr("Directions"), @tr("Sound"), @tr("Models"), @tr("Ready")]: Text {
+            for name[i] in [@tr("Languages"), @tr("Directions"), @tr("Sound"), @tr("Models"), @tr("Check"), @tr("Ready")]: Text {
                 text: (i + 1) + ". " + name;
                 color: i == root.step ? Palette.foreground : #999;
                 font-weight: i == root.step ? 700 : 400;
@@ -532,6 +608,8 @@ export component AppWindow inherits Window {
                     ready: root.models-ready;
                     overall: root.overall;
                     status: root.download-status;
+                    warning: root.models-warning;
+                    can-download: root.can-download;
                     download => { root.download(); }
                     cancel => { root.cancel-download(); }
                     open-url(u) => { root.open-url(u); }
@@ -539,6 +617,26 @@ export component AppWindow inherits Window {
             }
         }
         if root.step == 4: VerticalLayout {
+            spacing: 12px;
+            Heading { text: @tr("Computer check"); }
+            Text {
+                text: @tr("Tolmach loads the models and translates test speech, to see whether this computer is fast enough. It takes about a minute, and you can skip it and run it later from Settings.");
+                wrap: word-wrap;
+            }
+            CheckPanel {
+                checking: root.checking;
+                progress: root.check-progress;
+                status: root.check-status;
+                level: root.check-level;
+                headline: root.check-headline;
+                details: root.check-details;
+                can-check: root.can-check;
+                button-text: root.check-level < 0 ? @tr("Check now") : @tr("Check again");
+                check => { root.check-computer(); }
+                cancel => { root.cancel-check(); }
+            }
+        }
+        if root.step == 5: VerticalLayout {
             spacing: 12px;
             Heading { text: @tr("Ready"); }
             Text {
@@ -558,13 +656,13 @@ export component AppWindow inherits Window {
             alignment: end;
             if root.step > 0: Button {
                 text: @tr("Back");
-                enabled: !root.downloading;
+                enabled: !root.downloading && !root.checking;
                 clicked => { root.back(); }
             }
             Button {
-                text: root.step == 4 ? @tr("Start translation") : @tr("Next");
+                text: root.step == 5 ? @tr("Start translation") : root.step == 4 && root.check-level < 0 ? @tr("Skip") : @tr("Next");
                 primary: true;
-                enabled: root.can-next && !root.downloading;
+                enabled: root.can-next && !root.downloading && !root.checking;
                 clicked => { root.next(); }
             }
         }
@@ -603,6 +701,7 @@ export component AppWindow inherits Window {
                 primary: !root.translating;
                 min-width: 180px;
                 horizontal-stretch: 0;
+                enabled: !root.checking;
                 clicked => { root.toggle(); }
             }
             VerticalLayout {
@@ -786,6 +885,8 @@ export component AppWindow inherits Window {
                             ready: root.models-ready;
                             overall: root.overall;
                             status: root.download-status;
+                            warning: root.models-warning;
+                            can-download: root.can-download;
                             download => { root.download(); }
                             cancel => { root.cancel-download(); }
                             open-url(u) => { root.open-url(u); }
@@ -807,6 +908,22 @@ export component AppWindow inherits Window {
                                 text: @tr("Advanced settings…");
                                 clicked => { root.advanced(); }
                             }
+                        }
+                        Text {
+                            text: @tr("Computer check");
+                            font-weight: 600;
+                        }
+                        CheckPanel {
+                            checking: root.checking;
+                            progress: root.check-progress;
+                            status: root.check-status;
+                            level: root.check-level;
+                            headline: root.check-headline;
+                            details: root.check-details;
+                            can-check: root.can-check;
+                            button-text: @tr("Check this computer again");
+                            check => { root.check-computer(); }
+                            cancel => { root.cancel-check(); }
                         }
                         Text {
                             text: @tr("Models and storage");
@@ -895,6 +1012,25 @@ export component AppWindow inherits Window {
             Button {
                 text: @tr("Cancel");
                 clicked => { root.close-choice(2); }
+            }
+        }
+    }
+
+    if root.ask-check-stop: Modal {
+        title: @tr("Stop translation to check this computer?");
+        text: @tr("The check loads the models on its own and measures how fast they translate. Translation running at the same time would make it slower and the result wrong.");
+        box-height: 200px;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button {
+                text: @tr("Stop translation and check");
+                primary: true;
+                clicked => { root.check-stop-choice(0); }
+            }
+            Button {
+                text: @tr("Cancel");
+                clicked => { root.check-stop-choice(1); }
             }
         }
     }

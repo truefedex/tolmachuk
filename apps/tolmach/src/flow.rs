@@ -76,11 +76,14 @@ pub enum Step {
     Directions,
     Devices,
     Models,
+    /// The computer check: can be skipped.
+    Check,
     Ready,
 }
 
 impl Step {
-    pub const ALL: [Step; 5] = [Step::Languages, Step::Directions, Step::Devices, Step::Models, Step::Ready];
+    pub const ALL: [Step; 6] =
+        [Step::Languages, Step::Directions, Step::Devices, Step::Models, Step::Check, Step::Ready];
 
     pub fn index(self) -> usize {
         Step::ALL.iter().position(|s| *s == self).unwrap_or(0)
@@ -100,7 +103,7 @@ impl Step {
         match self {
             Step::Languages | Step::Directions | Step::Devices => settings_ok,
             Step::Models => settings_ok && models_ready,
-            Step::Ready => true,
+            Step::Check | Step::Ready => true,
         }
     }
 }
@@ -187,6 +190,28 @@ pub fn apply_ask(state: ConfigState) -> ApplyAsk {
         ConfigState::Missing | ConfigState::Ours => ApplyAsk::Nothing,
         ConfigState::Edited => ApplyAsk::Edited,
         ConfigState::Foreign => ApplyAsk::ReadOnly,
+    }
+}
+
+// ----------------------------------------------------- computer check ----
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckStart {
+    Run,
+    /// It loads the models itself and measures their speed: translation is
+    /// stopped first, after asking.
+    AskStop,
+    /// Not now: the models are not all there, a download or a check runs.
+    No,
+}
+
+pub fn check_start(translating: bool, models_ready: bool, downloading: bool, checking: bool) -> CheckStart {
+    if !models_ready || downloading || checking {
+        CheckStart::No
+    } else if translating {
+        CheckStart::AskStop
+    } else {
+        CheckStart::Run
     }
 }
 
@@ -436,10 +461,21 @@ mod tests {
     }
 
     #[test]
+    fn the_check_runs_only_when_it_can() {
+        assert_eq!(check_start(false, true, false, false), CheckStart::Run);
+        assert_eq!(check_start(true, true, false, false), CheckStart::AskStop);
+        assert_eq!(check_start(false, false, false, false), CheckStart::No, "models missing");
+        assert_eq!(check_start(false, true, true, false), CheckStart::No, "downloading");
+        assert_eq!(check_start(true, true, false, true), CheckStart::No, "already checking");
+    }
+
+    #[test]
     fn steps_go_forward_and_back() {
         assert_eq!(Step::Languages.back(), None);
         assert_eq!(Step::Languages.next(), Some(Step::Directions));
         assert_eq!(Step::Ready.next(), None);
+        assert_eq!(Step::Models.next(), Some(Step::Check));
+        assert!(Step::Check.can_leave(true, true), "the check can be skipped");
         assert_eq!(Step::Models.back(), Some(Step::Devices));
         assert!(!Step::Models.can_leave(true, false), "models must be installed first");
         assert!(Step::Models.can_leave(true, true));

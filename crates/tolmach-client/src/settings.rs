@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use tolmach_core::config::Config;
 use tolmach_core::models::{Catalogue, ModelList, Package};
+use tolmach_core::check::{SelftestReport, SysInfo};
 use tolmach_core::setup::{self, read_back, AppSettings, Machine};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -27,6 +28,31 @@ pub struct AppFile {
     pub close_while_translating: Option<CloseChoice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<AppSettings>,
+    /// The last computer check, for the packages and processor it ran on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer_check: Option<CheckRecord>,
+}
+
+/// A computer check's report, kept with what it depends on ([`check_key`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckRecord {
+    pub key: String,
+    pub report: SelftestReport,
+}
+
+/// What a computer check's result depends on: the packages (sorted) and
+/// the processor. Another model set or another computer checks again.
+pub fn check_key(packages: &[String], sys: &SysInfo) -> String {
+    let mut p = packages.to_vec();
+    p.sort();
+    format!("{} | {} | {} cores", p.join(" "), sys.cpu, sys.cpu_cores)
+}
+
+impl AppFile {
+    /// The kept check report if it is for `key`.
+    pub fn check_for(&self, key: &str) -> Option<&SelftestReport> {
+        self.computer_check.as_ref().filter(|c| c.key == key).map(|c| &c.report)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,7 +217,12 @@ mod tests {
         let cat = Catalogue::builtin();
         let mut s = settings();
         s.packages = Some(s.chains(cat).unwrap());
-        let file = AppFile { config_hash: Some(config_hash("x")), close_while_translating: Some(CloseChoice::Keep), settings: Some(s) };
+        let file = AppFile {
+            config_hash: Some(config_hash("x")),
+            close_while_translating: Some(CloseChoice::Keep),
+            settings: Some(s),
+            computer_check: Some(CheckRecord { key: "k".into(), report: report() }),
+        };
         let dir = std::env::temp_dir().join(format!("tolmach-app-toml-{}", std::process::id()));
         let path = dir.join("app.toml");
         file.save(&path).unwrap();
@@ -201,6 +232,51 @@ mod tests {
         assert_eq!(AppFile::load(&path).unwrap(), Some(AppFile::default()));
         assert_eq!(AppFile::load(&dir.join("none.toml")).unwrap(), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A report with what TOML has to keep: absent values, tagged reasons.
+    fn report() -> SelftestReport {
+        use tolmach_core::check::{verdict, DirectionResult, Timing};
+        let t = |rtf| Timing { rtf, end_to_end_ms: 3_100.5, first_piece_ms: 2_200.0, phrases: 2, ..Timing::default() };
+        let results = vec![
+            DirectionResult {
+                session: "me-to-them".into(),
+                direction: Some(tolmach_core::config::Direction::Outgoing),
+                source_lang: Lang::new("ru"),
+                target_lang: Lang::new("en"),
+                chain: "ast".into(),
+                problem: None,
+                alone: Some(t(0.4)),
+                together: Some(t(0.75)),
+                heard: String::new(),
+                translated: String::new(),
+            },
+            DirectionResult {
+                session: "them-to-me".into(),
+                direction: None,
+                source_lang: Lang::new("en"),
+                target_lang: Lang::new("ru"),
+                chain: "s2s".into(),
+                problem: Some("not measured yet".into()),
+                alone: None,
+                together: None,
+                heard: String::new(),
+                translated: String::new(),
+            },
+        ];
+        SelftestReport { verdict: verdict(&results, true), results, speech: "x".into() }
+    }
+
+    #[test]
+    fn check_is_kept_per_packages_and_processor() {
+        let sys = SysInfo { cpu: "i5".into(), cpu_cores: 12, ..SysInfo::default() };
+        let key = check_key(&["b".into(), "a".into()], &sys);
+        assert_eq!(key, check_key(&["a".into(), "b".into()], &sys));
+        assert_ne!(key, check_key(&["a".into()], &sys));
+        assert_ne!(key, check_key(&["a".into(), "b".into()], &SysInfo { cpu_cores: 8, ..sys.clone() }));
+        let file = AppFile { computer_check: Some(CheckRecord { key: key.clone(), report: report() }), ..AppFile::default() };
+        assert!(file.check_for(&key).is_some());
+        assert!(file.check_for("other").is_none());
     }
 
     fn list(dir: &Path) -> ModelList {
@@ -260,7 +336,7 @@ mod tests {
         assert!(managed_by_app(Some(&app), &cfg, cat));
         assert!(!managed_by_app(None, &cfg, cat), "no app.toml");
         assert!(!managed_by_app(Some(&AppFile::default()), &cfg, cat));
-        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)) };
+        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)), computer_check: None };
         assert!(!managed_by_app(Some(&other), &cfg, cat), "other languages");
         assert!(!managed_by_app(Some(&app), &Config::example(), cat), "a hand-written config");
     }

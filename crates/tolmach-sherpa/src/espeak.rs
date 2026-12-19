@@ -20,25 +20,12 @@ use anyhow::{bail, Context};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// `espeak-ng` from `PATH`. On macOS an app started from Finder or the Dock
-/// gets a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) without
-/// Homebrew's folders, so where `PATH` has no `espeak-ng` the Homebrew
-/// locations (Apple Silicon, then Intel) are tried too.
+/// `espeak-ng` from `PATH`, or Homebrew's folders on macOS
+/// ([`tolmach_core::check::find_program`], which the computer check uses
+/// too).
 fn default_program() -> String {
     const NAME: &str = "espeak-ng";
-    if cfg!(target_os = "macos") {
-        let on_path = std::env::var_os("PATH")
-            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(NAME).is_file()));
-        if !on_path {
-            for dir in ["/opt/homebrew/bin", "/usr/local/bin"] {
-                let p = std::path::Path::new(dir).join(NAME);
-                if p.is_file() {
-                    return p.to_string_lossy().into_owned();
-                }
-            }
-        }
-    }
-    NAME.to_string()
+    tolmach_core::check::find_program(NAME).map_or_else(|| NAME.to_string(), |p| p.to_string_lossy().into_owned())
 }
 
 #[derive(Debug, Clone)]

@@ -1,8 +1,10 @@
-//! Tolmach, the simple app: setup, start and stop, settings, close guard.
+//! Tolmach, the simple app: setup, start and stop, settings, close guard,
+//! the conversation and the computer check.
 //!
 //! It holds no audio or model code: `tolmachd` translates (started next to
 //! this executable), `tolmachd models … --json` downloads, `tolmachd devices
-//! --json` lists devices, all through `tolmach-client`. The decisions are in
+//! --json` lists devices, `tolmachd sysinfo` and `selftest` check the
+//! computer, all through `tolmach-client`. The decisions are in
 //! `flow.rs`, tested without a window.
 //!
 //! `tolmach [-c CONFIG]`: the daemon config (default: the system's config
@@ -29,8 +31,9 @@ use strings as s;
 use tolmach_client::conversation::ConvLine;
 use tolmach_client::daemon::{sibling_executable, DaemonLink, LaunchOptions};
 use tolmach_client::devices::{DeviceCatalog, DevicesView};
-use tolmach_client::runner::{Models, ModelsRunner, Outcome};
+use tolmach_client::runner::{Models, ModelsRunner, Outcome, SelftestRunner};
 use tolmach_client::settings::{self as cs, AppFile, CloseChoice, ConfigState};
+use tolmach_core::check::{self as ck, Level, SelftestEvent, SelftestReport, SysInfo};
 use tolmach_core::config::{Config, Direction};
 use tolmach_core::control::{self, DeviceList, Request};
 use tolmach_core::lang::Lang;
@@ -44,6 +47,7 @@ enum Msg {
     ModelList(Result<ModelList, String>),
     Restarted(Result<u32, String>),
     Removed(Result<(), String>),
+    SysInfo(Result<SysInfo, String>),
 }
 
 #[derive(Default)]
@@ -89,6 +93,21 @@ struct App {
     error: Option<String>,
     /// TOLMACH_SHOT shows made-up states: the daemon is not shown then.
     frozen: bool,
+    /// This computer (`tolmachd sysinfo`), read once at launch.
+    sysinfo: Option<SysInfo>,
+    /// The computer check while it runs.
+    check: Option<SelftestRunner>,
+    /// What the running check is kept under: read when it starts, since the
+    /// settings may change while it runs.
+    check_running_key: Option<String>,
+    /// The config the check runs on, written from the settings being
+    /// edited; removed when it ends.
+    check_config: PathBuf,
+    /// The check starts once translation has stopped.
+    check_after_stop: bool,
+    /// (session, with the others, step, steps) of each measuring phase.
+    check_steps: Vec<(String, bool, usize, usize)>,
+    check_status: String,
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -188,6 +207,24 @@ fn line_items(lines: &[&ConvLine], show: Show) -> Vec<LineItem> {
         .collect()
 }
 
+/// A check report (or none) into the check widgets.
+fn show_report(ui: &AppWindow, report: Option<&SelftestReport>) {
+    let Some(r) = report else {
+        ui.set_check_level(-1);
+        ui.set_check_headline(SharedString::new());
+        ui.set_check_details(model(Vec::new()));
+        return;
+    };
+    ui.set_check_level(match r.verdict.level {
+        Level::Pass => 0,
+        Level::Borderline => 1,
+        Level::Fail => 2,
+        Level::Unknown => 3,
+    });
+    ui.set_check_headline(s::verdict_headline(&r.verdict).into());
+    ui.set_check_details(strings(s::verdict_details(&r.verdict)));
+}
+
 impl App {
     fn new(ui: &AppWindow, config: PathBuf) -> App {
         let (tx, rx) = mpsc::channel();
@@ -208,6 +245,7 @@ impl App {
             ui: ui.as_weak(),
             cat,
             app_path: AppFile::path_beside(&config),
+            check_config: config.with_file_name("computer-check.toml"),
             link: DaemonLink::start(socket_of(&config), || ()),
             config,
             log,
@@ -229,6 +267,12 @@ impl App {
             setup_from_scratch: false,
             error: None,
             frozen: false,
+            sysinfo: None,
+            check: None,
+            check_running_key: None,
+            check_after_stop: false,
+            check_steps: Vec::new(),
+            check_status: String::new(),
         }
     }
 
@@ -254,6 +298,7 @@ impl App {
             flow::Launch::Main => self.show_main(),
         }
         self.load_model_list();
+        self.load_sysinfo();
         self.devices.refresh();
         ui.set_devices_note(s::DEVICES_LOADING.into());
     }
@@ -416,6 +461,15 @@ impl App {
         }
         ui.set_model_rows(model(rows));
         let ready = missing.as_ref().is_some_and(|m| m.is_empty());
+        // memory, disk space and programs, before the download
+        let space: u64 = missing.iter().flatten().filter_map(|id| self.cat.get(id)).map(|p| p.space_to_install()).sum();
+        let sys = self.sysinfo.clone().unwrap_or_default();
+        let found = ck::static_check(&set, space, &sys);
+        ui.set_can_download(!found.blocks_download());
+        let warnings = if self.sysinfo.is_some() { s::static_warnings(&found) } else { Vec::new() };
+        if !self.frozen {
+            ui.set_models_warning(warnings.join("\n").into());
+        }
         ui.set_models_total(if ready { s::MODELS_USED.into() } else { s::models_needed(&s::size(to_download)).into() });
         ui.set_models_ready(ready);
         if let Some(list) = &self.model_list {
@@ -440,6 +494,7 @@ impl App {
                     .map(|l| if l.package.attribution.is_empty() { format!("{}, {}", l.package.name, l.package.license) } else { l.package.attribution.clone() }),
             ));
         }
+        self.show_check();
         if self.runner.is_none() {
             ui.set_download_status(if self.model_list.is_none() {
                 s::MODELS_LOADING.into()
@@ -578,6 +633,9 @@ impl App {
     }
 
     fn toggle(&mut self) {
+        if self.check.is_some() || self.check_after_stop {
+            return;
+        }
         let translating = flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating();
         if translating {
             self.link.shutdown();
@@ -656,8 +714,18 @@ impl App {
                     }
                     self.load_model_list();
                 }
+                Msg::SysInfo(r) => {
+                    // without it the check still runs; only the warnings and
+                    // the kept result need it
+                    self.sysinfo = Some(r.unwrap_or_default());
+                    self.show_models();
+                }
             }
         }
+        if self.check_after_stop && !self.translating() {
+            self.run_check();
+        }
+        self.poll_check();
         if self.device_list.is_none() {
             match self.devices.view() {
                 DevicesView::Ready(l) => {
@@ -738,14 +806,190 @@ impl App {
         self.ui().set_follow(true);
     }
 
+    // --------------------------------------------------- computer check --
+
+    fn translating(&self) -> bool {
+        flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating()
+    }
+
+    fn load_sysinfo(&self) {
+        let (models, tx) = (self.models.clone(), self.tx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::SysInfo(models.sysinfo().map_err(|e| format!("{e:#}"))));
+        });
+    }
+
+    /// A config written by hand is checked as it is; otherwise the
+    /// settings being edited.
+    fn checks_hand_config(&self) -> bool {
+        self.app_file.settings.is_none() && self.ui().get_screen() == 1 && self.config.exists()
+    }
+
+    /// What the check's result depends on (see `cs::check_key`).
+    fn check_key(&self) -> Option<String> {
+        let sys = self.sysinfo.clone().unwrap_or_default();
+        if self.checks_hand_config() {
+            let text = std::fs::read_to_string(&self.config).ok()?;
+            return Some(cs::check_key(&[format!("config {}", cs::config_hash(&text))], &sys));
+        }
+        let set = self.cat.model_set(self.draft.chains(self.cat).ok()?);
+        Some(cs::check_key(&set.packages, &sys))
+    }
+
+    fn current_check(&self) -> Option<&SelftestReport> {
+        self.app_file.check_for(&self.check_key()?)
+    }
+
+    fn checking(&self) -> bool {
+        self.check.is_some() || self.check_after_stop
+    }
+
+    fn check_start(&self) -> flow::CheckStart {
+        let ready = self.checks_hand_config() || self.missing().is_some_and(|m| m.is_empty());
+        flow::check_start(self.translating(), ready, self.runner.is_some(), self.checking())
+    }
+
+    fn show_check(&self) {
+        if self.frozen {
+            return;
+        }
+        let ui = self.ui();
+        let checking = self.checking();
+        ui.set_checking(checking);
+        ui.set_can_check(self.check_start() != flow::CheckStart::No);
+        show_report(&ui, self.current_check());
+        let status = if !checking && self.check_status.is_empty() && self.current_check().is_none() {
+            s::CHECK_NONE.to_string()
+        } else {
+            self.check_status.clone()
+        };
+        ui.set_check_status(status.into());
+        // phases not seen yet count as many steps as the first one
+        let n = self.draft.directions.routes(&self.draft.my_language, &self.draft.their_language).len().max(1);
+        let phases = if n > 1 { 2 * n } else { 1 };
+        let done: usize = self.check_steps.iter().map(|p| p.2).sum();
+        let mut total: usize = self.check_steps.iter().map(|p| p.3).sum();
+        let guess = self.check_steps.first().map_or(3, |p| p.3);
+        total += guess * phases.saturating_sub(self.check_steps.len());
+        ui.set_check_progress(if total > 0 { done as f32 / total as f32 } else { 0.0 });
+    }
+
+    fn check_computer(&mut self) {
+        match self.check_start() {
+            flow::CheckStart::Run => self.run_check(),
+            flow::CheckStart::AskStop => self.ui().set_ask_check_stop(true),
+            flow::CheckStart::No => {}
+        }
+    }
+
+    fn check_stop_choice(&mut self, choice: i32) {
+        self.ui().set_ask_check_stop(false);
+        if choice == 0 {
+            self.link.shutdown();
+            self.check_after_stop = true;
+            self.check_status = s::STOPPING.into();
+            self.show_check();
+        }
+    }
+
+    fn run_check(&mut self) {
+        self.check_after_stop = false;
+        self.check_steps.clear();
+        let config = if self.checks_hand_config() {
+            self.config.clone()
+        } else {
+            let Some(list) = self.model_list.clone() else { return };
+            let _ = std::fs::remove_file(&self.check_config);
+            if let Err(e) = cs::write_config(&self.check_config, &self.draft, &list, self.cat, false) {
+                self.check_status = s::check_failed(&format!("{e:#}"));
+                self.show_check();
+                return;
+            }
+            self.check_config.clone()
+        };
+        match self.models.selftest(&config, || ()) {
+            Ok(r) => {
+                self.check = Some(r);
+                self.check_running_key = self.check_key();
+                self.check_status = s::CHECK_LOADING.into();
+            }
+            Err(e) => self.check_status = s::check_failed(&format!("{e:#}")),
+        }
+        self.show_check();
+    }
+
+    fn poll_check(&mut self) {
+        let Some(r) = self.check.clone() else { return };
+        let mut changed = false;
+        for ev in r.take_events() {
+            changed = true;
+            match ev {
+                SelftestEvent::Loading { .. } => self.check_status = s::CHECK_LOADING.into(),
+                SelftestEvent::Measuring { session, together, step, steps } => {
+                    self.check_status = s::check_measuring(&session, together);
+                    match self.check_steps.iter_mut().find(|p| p.0 == session && p.1 == together) {
+                        Some(p) => (p.2, p.3) = (step, steps),
+                        None => self.check_steps.push((session, together, step, steps)),
+                    }
+                }
+                SelftestEvent::Report { report } => {
+                    if let Some(key) = self.check_running_key.clone() {
+                        self.app_file.computer_check = Some(cs::CheckRecord { key, report });
+                        let _ = self.app_file.save(&self.app_path);
+                    }
+                }
+                SelftestEvent::Error { .. } => {}
+            }
+        }
+        if let Some(o) = r.outcome() {
+            self.check = None;
+            self.check_running_key = None;
+            if self.check_config.exists() {
+                let _ = std::fs::remove_file(&self.check_config);
+            }
+            self.check_status = match o {
+                Outcome::Done => String::new(),
+                Outcome::Cancelled => s::CHECK_CANCELLED.into(),
+                Outcome::Failed(e) => s::check_failed(&e),
+            };
+            changed = true;
+        }
+        if changed {
+            self.show_check();
+        }
+    }
+
+    fn cancel_check(&mut self) {
+        self.check_after_stop = false;
+        if let Some(c) = &self.check {
+            c.cancel();
+        }
+        self.show_check();
+    }
+
     // ------------------------------------------------------------ close --
+
+    /// A check cannot outlive the window: nobody would see its result, and it
+    /// would keep the processor busy unseen. Called only once the window
+    /// really closes (the close question may still keep it open).
+    fn end_check(&mut self) {
+        self.check_after_stop = false;
+        if let Some(c) = self.check.take() {
+            c.cancel();
+            let _ = std::fs::remove_file(&self.check_config);
+        }
+    }
 
     fn close_requested(&mut self) -> CloseRequestResponse {
         let ui = self.ui();
         let translating = flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating();
         match flow::close(translating, self.runner.is_some(), self.app_file.close_while_translating) {
-            Close::Now => CloseRequestResponse::HideWindow,
+            Close::Now => {
+                self.end_check();
+                CloseRequestResponse::HideWindow
+            }
             Close::StopFirst => {
+                self.end_check();
                 let _ = control::request(&self.link.socket(), &Request::Shutdown);
                 CloseRequestResponse::HideWindow
             }
@@ -762,6 +1006,7 @@ impl App {
         let downloading = self.runner.is_some();
         match choice {
             0 | 1 => {
+                self.end_check();
                 if downloading {
                     if let Some(r) = &self.runner {
                         r.cancel();
@@ -865,6 +1110,9 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         });
     }
     on!(on_clear_conversation, |a| a.clear_conversation());
+    on!(on_check_computer, |a| a.check_computer());
+    on!(on_cancel_check, |a| a.cancel_check());
+    on!(on_check_stop_choice, |a, c| a.check_stop_choice(c));
     ui.on_open_url(|url| {
         let _ = open::that(url.as_str());
     });
@@ -900,6 +1148,32 @@ fn sample_lines() -> Vec<ConvLine> {
     ]
 }
 
+/// Made-up check reports for the snapshots.
+fn sample_report(level: Level) -> SelftestReport {
+    use tolmach_core::check::{DirectionResult, Timing};
+    use tolmach_core::setup::{INCOMING_SESSION, OUTGOING_SESSION};
+    let (alone, together) = match level {
+        Level::Pass => ((0.38, 2_700.0), (0.52, 2_900.0)),
+        Level::Borderline => ((0.5, 3_300.0), (0.78, 4_100.0)),
+        _ => ((0.62, 3_900.0), (1.15, 6_800.0)),
+    };
+    let t = |(rtf, e2e)| Timing { rtf, end_to_end_ms: e2e, phrases: 2, ..Timing::default() };
+    let d = |session: &str, out: bool| DirectionResult {
+        session: session.into(),
+        direction: Some(if out { Direction::Outgoing } else { Direction::Incoming }),
+        source_lang: Lang::new(if out { "ru" } else { "en" }),
+        target_lang: Lang::new(if out { "en" } else { "ru" }),
+        chain: "ast".into(),
+        problem: None,
+        alone: Some(t(alone)),
+        together: Some(t(together)),
+        heard: String::new(),
+        translated: String::new(),
+    };
+    let results = vec![d(OUTGOING_SESSION, true), d(INCOMING_SESSION, false)];
+    SelftestReport { verdict: ck::verdict(&results, false), results, speech: String::new() }
+}
+
 /// `TOLMACH_SHOT=<dir>`: a PNG of each setup step and of the main window,
 /// then quits. The main window's states are shown, not run.
 fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
@@ -919,21 +1193,22 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
             0 => {
                 ui.set_screen(0);
                 ui.set_step(0);
-            }
-            1..=5 => {
                 app.borrow().update_nav();
+            }
+            1..=6 => {
                 snap(&format!("setup-{n}.png"));
                 ui.set_step(n);
+                app.borrow().update_nav();
             }
-            6 => {
+            7 => {
                 app.borrow_mut().show_main();
                 ui.set_screen(1);
                 ui.set_tab(1);
             }
-            7 => snap("main-settings.png"),
-            8 => ui.set_tab(2),
-            9 => snap("main-about.png"),
-            10 => {
+            8 => snap("main-settings.png"),
+            9 => ui.set_tab(2),
+            10 => snap("main-about.png"),
+            11 => {
                 app.borrow_mut().frozen = true;
                 ui.set_tab(0);
                 ui.set_translating(true);
@@ -942,17 +1217,17 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 let lines = sample_lines();
                 sync_rows(&app.borrow().lines, line_items(&lines.iter().collect::<Vec<_>>(), Show::Mine));
             }
-            11 => snap("conversation-mine.png"),
-            12 => {
+            12 => snap("conversation-mine.png"),
+            13 => {
                 let lines = sample_lines();
                 ui.set_show_theirs(true);
                 ui.set_follow(false);
                 sync_rows(&app.borrow().lines, line_items(&lines.iter().collect::<Vec<_>>(), Show::Theirs));
             }
-            13 => snap("conversation-theirs.png"),
-            14 => ui.set_ask_clear(true),
-            15 => snap("conversation-clear.png"),
-            16 => {
+            14 => snap("conversation-theirs.png"),
+            15 => ui.set_ask_clear(true),
+            16 => snap("conversation-clear.png"),
+            17 => {
                 ui.set_ask_clear(false);
                 ui.set_translating(false);
                 // a failure with its hint, shown as the daemon would report it
@@ -960,17 +1235,50 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_state_text("Failed: model files missing: C:/…/gemma-4-E2B_q4_0-it.gguf".into());
                 ui.set_hint_text("Download the models: tolmachd models download ast-gemma-4-e2b".into());
             }
-            17 => snap("main-failed.png"),
-            18 => {
+            18 => snap("main-failed.png"),
+            19 => {
                 ui.set_ask_close_download(false);
                 ui.set_ask_close(true);
             }
-            19 => snap("close-guard.png"),
-            20 => {
+            20 => snap("close-guard.png"),
+            21 => {
                 ui.set_ask_close(false);
                 ui.set_screen(2);
             }
-            21 => snap("hand-config.png"),
+            22 => snap("hand-config.png"),
+            23 => {
+                // made-up check results, through the real texts
+                app.borrow_mut().frozen = true;
+                ui.set_screen(0);
+                ui.set_step(Step::Check.index() as i32);
+                ui.set_checking(false);
+                ui.set_can_check(true);
+                ui.set_check_status(SharedString::new());
+                show_report(&ui, Some(&sample_report(Level::Pass)));
+            }
+            24 => snap("check-pass.png"),
+            25 => show_report(&ui, Some(&sample_report(Level::Borderline))),
+            26 => snap("check-borderline.png"),
+            27 => show_report(&ui, Some(&sample_report(Level::Fail))),
+            28 => snap("check-fail.png"),
+            29 => {
+                ui.set_checking(true);
+                ui.set_check_progress(0.4);
+                ui.set_check_status(s::check_measuring(tolmach_core::setup::OUTGOING_SESSION, true).into());
+            }
+            30 => snap("check-running.png"),
+            31 => {
+                ui.set_checking(false);
+                ui.set_step(Step::Models.index() as i32);
+                let found = ck::StaticCheck {
+                    disk_short: None,
+                    ram_short: None,
+                    ram_busy: Some((5_500, 3_400)),
+                    missing: vec!["espeak-ng".into()],
+                };
+                ui.set_models_warning(s::static_warnings(&found).join("\n").into());
+            }
+            32 => snap("models-warning.png"),
             _ => {
                 let _ = slint::quit_event_loop();
             }

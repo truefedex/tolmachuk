@@ -60,56 +60,56 @@ pub struct BenchArgs {
 
 /// One measured pass over one input.
 #[derive(Debug, Clone, Default, serde::Serialize)]
-struct Sample {
-    input: String,
-    audio_ms: f64,
+pub(crate) struct Sample {
+    pub(crate) input: String,
+    pub(crate) audio_ms: f64,
     #[serde(flatten)]
-    cascade: Option<CascadeTimes>,
+    pub(crate) cascade: Option<CascadeTimes>,
     #[serde(flatten)]
-    ast: Option<AstTimes>,
-    tts_first_audio_ms: f64,
-    tts_total_ms: f64,
-    tts_rtf: f64,
-    end_to_end_ms: f64,
-    transcript: String,
-    translation: String,
+    pub(crate) ast: Option<AstTimes>,
+    pub(crate) tts_first_audio_ms: f64,
+    pub(crate) tts_total_ms: f64,
+    pub(crate) tts_rtf: f64,
+    pub(crate) end_to_end_ms: f64,
+    pub(crate) transcript: String,
+    pub(crate) translation: String,
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
-struct CascadeTimes {
-    asr_rtf: f64,
-    asr_first_partial_audio_ms: Option<f64>,
-    asr_finalize_ms: f64,
-    mt_first_ms: f64,
-    mt_total_ms: f64,
+pub(crate) struct CascadeTimes {
+    pub(crate) asr_rtf: f64,
+    pub(crate) asr_first_partial_audio_ms: Option<f64>,
+    pub(crate) asr_finalize_ms: f64,
+    pub(crate) mt_first_ms: f64,
+    pub(crate) mt_total_ms: f64,
 }
 
 /// Times of one `ast` call, from its start: the end of speech.
 #[derive(Debug, Clone, Default, serde::Serialize)]
-struct AstTimes {
+pub(crate) struct AstTimes {
     /// The source text first appeared.
-    ast_source_first_ms: Option<f64>,
+    pub(crate) ast_source_first_ms: Option<f64>,
     /// The translation began (the pipeline's `ast_first`).
-    ast_first_ms: Option<f64>,
+    pub(crate) ast_first_ms: Option<f64>,
     /// The first piece early speech hands to TTS was complete (the whole
     /// translation, if no piece was complete before the end).
-    ast_first_piece_ms: f64,
+    pub(crate) ast_first_piece_ms: f64,
     /// The whole call.
-    ast_total_ms: f64,
+    pub(crate) ast_total_ms: f64,
     /// All calls for this input against its length.
-    ast_rtf: f64,
+    pub(crate) ast_rtf: f64,
     /// Utterances the VAD cut the input into (1 without `--vad`).
-    ast_pieces: usize,
+    pub(crate) ast_pieces: usize,
 }
 
-struct Input {
-    name: String,
+pub(crate) struct Input {
+    pub(crate) name: String,
     /// Mono audio at the rate the session hears at.
-    samples: Vec<f32>,
+    pub(crate) samples: Vec<f32>,
 }
 
 /// What turns speech into translated text.
-enum Hearing {
+pub(crate) enum Hearing {
     Cascade { asr: Arc<dyn AsrEngine>, mt: Arc<dyn Translator>, chunk_ms: u32 },
     /// One session for every input, as a live session translates every
     /// utterance with one.
@@ -140,16 +140,7 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     if args.vad && session.chain() != Some(Chain::Ast) {
         bail!("--vad is for speech→translated text sessions; a cascade's streaming ASR already hears in pieces");
     }
-    let (hear_ids, tts_id) = match (session.chain(), &session.asr, &session.mt, &session.ast, &session.tts) {
-        (Some(Chain::Cascade), Some(a), Some(m), _, Some(t)) => {
-            (vec![(a.clone(), EngineRole::Asr), (m.clone(), EngineRole::Mt)], t.clone())
-        }
-        (Some(Chain::Ast), _, _, Some(a), Some(t)) => (vec![(a.clone(), EngineRole::Ast)], t.clone()),
-        _ => bail!(
-            "session {:?} is neither ASR→MT→TTS nor speech→translated text→TTS; bench measures those",
-            session.name
-        ),
-    };
+    let (hear_ids, tts_id) = engines_of(session)?;
 
     let say_engine = if args.say.is_empty() {
         None
@@ -171,43 +162,12 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     if let Some(s) = &say_engine {
         wanted.push((s.clone(), EngineRole::Tts));
     }
-    for (id, role) in wanted {
-        if set.contains(&id) {
-            continue;
-        }
-        let ecfg = cfg.engines.get(&id).with_context(|| format!("no engine {id:?} in config"))?;
-        if ecfg.role != role {
-            bail!("engine {id:?} is {}, expected {}", ecfg.role.as_str(), role.as_str());
-        }
-        let t0 = Instant::now();
-        let h = registry.build(&id, ecfg)?;
-        eprintln!("loaded {id:<14} ({}) in {} ms", ecfg.kind, t0.elapsed().as_millis());
-        set.insert(id, h);
-    }
+    load_engines(cfg, registry, &mut set, &wanted, &mut |id, kind, took| {
+        eprintln!("loaded {id:<14} ({kind}) in {} ms", took.as_millis());
+    })?;
     let tts = set.tts(&tts_id)?;
-    let params = StreamParams {
-        voice: session.voice.clone(),
-        ..StreamParams::new(session.name.clone(), session.source_lang.clone(), session.target_lang.clone())
-    };
-    let (mut hearing, rate) = match hear_ids.as_slice() {
-        [(asr, _), (mt, _)] => {
-            let asr = set.asr(asr)?;
-            let rate = asr.sample_rate();
-            (Hearing::Cascade { asr, mt: set.mt(mt)?, chunk_ms: args.chunk_ms }, rate)
-        }
-        [(ast, _)] => {
-            let ast = set.ast(ast)?;
-            let early = &session.early_speech;
-            let hearing = Hearing::Ast {
-                session: ast.start_session(&params)?,
-                min_words: early.min_words as usize,
-                first_max_words: early.first_max_words as usize,
-                vad: args.vad.then(|| session.vad.clone()),
-            };
-            (hearing, ast.sample_rate())
-        }
-        _ => unreachable!("one or two engines hear"),
-    };
+    let params = params_of(session);
+    let (mut hearing, rate) = hearing(&set, session, &hear_ids, &params, args.chunk_ms, args.vad)?;
 
     // ---- inputs, resampled to the rate the session hears at
     let mut inputs = Vec::new();
@@ -217,22 +177,9 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     }
     if let Some(say_id) = &say_engine {
         let say_tts = set.tts(say_id)?;
-        let params = StreamParams::new("bench-say", session.source_lang.clone(), session.source_lang.clone());
-        let mut s = say_tts.start_session(&params)?;
         for text in &args.say {
-            let mut audio = Vec::new();
-            s.synthesize(text, &mut |b| {
-                audio.extend_from_slice(b);
-                Ok(())
-            })?;
-            if audio.is_empty() {
-                bail!("{say_id:?} produced no audio for {text:?}");
-            }
-            // Silence before the speech, as the VAD's pre-roll gives the ASR.
-            let lead = say_tts.sample_rate() as usize * session.vad.pre_roll_ms as usize / 1000;
-            let mut samples = vec![0.0; lead];
-            samples.extend(audio);
-            inputs.push(Input { name: format!("say: {text}"), samples: resample(&samples, say_tts.sample_rate(), rate) });
+            let input = spoken(&say_tts, say_id, &session.source_lang, text, session.vad.pre_roll_ms, rate)?;
+            inputs.push(input);
         }
     }
 
@@ -257,7 +204,7 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     for input in &inputs {
         for run in 0..args.warmup + args.runs.max(1) {
             let keep_audio = run == args.warmup && args.save_dir.is_some();
-            let (sample, audio) = measure(input, rate, &mut hearing, &tts, &params, hangover_ms, keep_audio)?;
+            let (sample, audio) = measure(input, rate, &mut hearing, &Voice { tts: &tts, params: &params, text: None }, &params, hangover_ms, keep_audio)?;
             if run == args.warmup {
                 if !args.json {
                     println!("\n{}", input.name);
@@ -287,19 +234,133 @@ pub fn run(cfg: &Config, registry: &Registry, args: BenchArgs) -> anyhow::Result
     Ok(())
 }
 
-fn ms(d: Duration) -> f64 {
+/// What hears in `session` (ASR and MT, or AST) and its TTS: the engines
+/// bench and selftest measure.
+pub(crate) fn engines_of(session: &SessionConfig) -> anyhow::Result<(Vec<(String, EngineRole)>, String)> {
+    Ok(match (session.chain(), &session.asr, &session.mt, &session.ast, &session.tts) {
+        (Some(Chain::Cascade), Some(a), Some(m), _, Some(t)) => {
+            (vec![(a.clone(), EngineRole::Asr), (m.clone(), EngineRole::Mt)], t.clone())
+        }
+        (Some(Chain::Ast), _, _, Some(a), Some(t)) => (vec![(a.clone(), EngineRole::Ast)], t.clone()),
+        _ => bail!(
+            "session {:?} is neither ASR→MT→TTS nor speech→translated text→TTS; bench measures those",
+            session.name
+        ),
+    })
+}
+
+/// Loads each of `wanted` into `set` once; `loaded(id, kind, time)` after each.
+pub(crate) fn load_engines(
+    cfg: &Config,
+    registry: &Registry,
+    set: &mut EngineSet,
+    wanted: &[(String, EngineRole)],
+    loaded: &mut dyn FnMut(&str, &str, Duration),
+) -> anyhow::Result<()> {
+    for (id, role) in wanted {
+        if set.contains(id) {
+            continue;
+        }
+        let ecfg = cfg.engines.get(id).with_context(|| format!("no engine {id:?} in config"))?;
+        if ecfg.role != *role {
+            bail!("engine {id:?} is {}, expected {}", ecfg.role.as_str(), role.as_str());
+        }
+        let t0 = Instant::now();
+        let h = registry.build(id, ecfg)?;
+        loaded(id, &ecfg.kind, t0.elapsed());
+        set.insert(id.clone(), h);
+    }
+    Ok(())
+}
+
+pub(crate) fn params_of(session: &SessionConfig) -> StreamParams {
+    StreamParams {
+        voice: session.voice.clone(),
+        ..StreamParams::new(session.name.clone(), session.source_lang.clone(), session.target_lang.clone())
+    }
+}
+
+/// The hearing stage of `session` from engines loaded in `set`, and the
+/// sample rate it hears at. An `ast` session opens its own engine session.
+pub(crate) fn hearing(
+    set: &EngineSet,
+    session: &SessionConfig,
+    hear_ids: &[(String, EngineRole)],
+    params: &StreamParams,
+    chunk_ms: u32,
+    vad: bool,
+) -> anyhow::Result<(Hearing, u32)> {
+    Ok(match hear_ids {
+        [(asr, _), (mt, _)] => {
+            let asr = set.asr(asr)?;
+            let rate = asr.sample_rate();
+            (Hearing::Cascade { asr, mt: set.mt(mt)?, chunk_ms }, rate)
+        }
+        [(ast, _)] => {
+            let ast = set.ast(ast)?;
+            let early = &session.early_speech;
+            let hearing = Hearing::Ast {
+                session: ast.start_session(params)?,
+                min_words: early.min_words as usize,
+                first_max_words: early.first_max_words as usize,
+                vad: vad.then(|| session.vad.clone()),
+            };
+            (hearing, ast.sample_rate())
+        }
+        _ => unreachable!("one or two engines hear"),
+    })
+}
+
+/// `text` spoken in `lang` by `tts` (engine `id`), after `pre_roll_ms` of
+/// silence (as the VAD's pre-roll gives the engine), at `rate`.
+pub(crate) fn spoken(
+    tts: &Arc<dyn TtsEngine>,
+    id: &str,
+    lang: &Lang,
+    text: &str,
+    pre_roll_ms: u32,
+    rate: u32,
+) -> anyhow::Result<Input> {
+    let params = StreamParams::new("bench-say", lang.clone(), lang.clone());
+    let mut s = tts.start_session(&params)?;
+    let mut audio = Vec::new();
+    s.synthesize(text, &mut |b| {
+        audio.extend_from_slice(b);
+        Ok(())
+    })?;
+    if audio.is_empty() {
+        bail!("{id:?} produced no audio for {text:?}");
+    }
+    let lead = tts.sample_rate() as usize * pre_roll_ms as usize / 1000;
+    let mut samples = vec![0.0; lead];
+    samples.extend(audio);
+    Ok(Input { name: format!("say: {text}"), samples: resample(&samples, tts.sample_rate(), rate) })
+}
+
+pub(crate) fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
-fn measure(
+/// What speaks the translation: the engine and its session's parameters.
+/// `text`, when set, is spoken instead of the translation (selftest's
+/// stand-in speech, whose translation is not in the voice's language).
+pub(crate) struct Voice<'a> {
+    pub(crate) tts: &'a Arc<dyn TtsEngine>,
+    pub(crate) params: &'a StreamParams,
+    pub(crate) text: Option<&'a str>,
+}
+
+/// One pass: `hearing` (with `params`) hears `input`, then `voice` speaks.
+pub(crate) fn measure(
     input: &Input,
     rate: u32,
     hearing: &mut Hearing,
-    tts: &Arc<dyn TtsEngine>,
+    voice: &Voice,
     params: &StreamParams,
     hangover_ms: f64,
     keep_audio: bool,
 ) -> anyhow::Result<(Sample, Option<Vec<f32>>)> {
+    let tts = voice.tts;
     let audio_ms = input.samples.len() as f64 * 1000.0 / rate as f64;
     let heard = match hearing {
         Hearing::Cascade { asr, mt, chunk_ms } => hear_cascade(input, asr, mt, params, *chunk_ms)?,
@@ -313,12 +374,16 @@ fn measure(
     };
 
     // ---- TTS: the first piece, then the rest
-    let mut tts_session = tts.start_session(params)?;
+    let mut tts_session = tts.start_session(voice.params)?;
     let mut tts_first = None;
     let mut out_samples = 0usize;
     let mut kept = keep_audio.then(Vec::new);
     let t0 = Instant::now();
-    for text in [heard.first_piece.trim(), heard.rest.trim()] {
+    let texts = match voice.text {
+        Some(t) => [t.trim(), ""],
+        None => [heard.first_piece.trim(), heard.rest.trim()],
+    };
+    for text in texts {
         if text.is_empty() {
             continue;
         }
@@ -555,7 +620,7 @@ fn print_table(samples: &[Sample], hangover_ms: f64) {
     println!("A real-time factor below 1.0 keeps up with live speech; aim for 0.3 or less.");
 }
 
-fn percentile(sorted: &[f64], q: f64) -> f64 {
+pub(crate) fn percentile(sorted: &[f64], q: f64) -> f64 {
     let i = ((sorted.len() - 1) as f64 * q).round() as usize;
     sorted[i.min(sorted.len() - 1)]
 }
@@ -572,7 +637,7 @@ fn pick_session<'a>(cfg: &'a Config, name: Option<&str>) -> anyhow::Result<&'a S
 }
 
 /// A TTS engine of another session that speaks this session's source language.
-fn default_say_engine(cfg: &Config, session: &SessionConfig) -> Option<String> {
+pub(crate) fn default_say_engine(cfg: &Config, session: &SessionConfig) -> Option<String> {
     let base = |l: &Lang| l.as_str().split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
     cfg.sessions
         .iter()
@@ -580,7 +645,7 @@ fn default_say_engine(cfg: &Config, session: &SessionConfig) -> Option<String> {
         .and_then(|s| s.tts.clone())
 }
 
-fn read_wav(path: &Path) -> anyhow::Result<(u32, Vec<f32>)> {
+pub(crate) fn read_wav(path: &Path) -> anyhow::Result<(u32, Vec<f32>)> {
     let mut r = hound::WavReader::open(path).with_context(|| format!("opening {}", path.display()))?;
     let spec = r.spec();
     let interleaved: Vec<f32> = match spec.sample_format {
@@ -605,7 +670,7 @@ fn write_wav(path: &Path, rate: u32, samples: &[f32]) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
+pub(crate) fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
     let mut out = Vec::with_capacity(samples.len() * to as usize / from.max(1) as usize + 1);
     LinearResampler::new(from, to).process(samples, &mut out);
     out
@@ -667,7 +732,7 @@ mod tests {
         let mut hearing = Hearing::Ast { session, min_words: 3, first_max_words: 2, vad: None };
         let input = Input { name: "tone".into(), samples: vec![0.1; 16000] };
         let tts: Arc<dyn TtsEngine> = Arc::new(tolmach_core::stub::StubTts::new(16000));
-        let (sample, _) = measure(&input, 16000, &mut hearing, &tts, &params, 450.0, false).unwrap();
+        let (sample, _) = measure(&input, 16000, &mut hearing, &Voice { tts: &tts, params: &params, text: None }, &params, 450.0, false).unwrap();
         let a = sample.ast.as_ref().expect("ast times");
         assert!(sample.cascade.is_none());
         assert!(!sample.translation.is_empty(), "{sample:?}");
@@ -685,7 +750,7 @@ mod tests {
         let session = set.ast("ast_stub").unwrap().start_session(&params).unwrap();
         let mut hearing = Hearing::Ast { session, min_words: 3, first_max_words: 2, vad: Some(VadConfig::default()) };
         let input = Input { name: "bursts".into(), samples: speech };
-        let (sample, _) = measure(&input, 16000, &mut hearing, &tts, &params, 450.0, false).unwrap();
+        let (sample, _) = measure(&input, 16000, &mut hearing, &Voice { tts: &tts, params: &params, text: None }, &params, 450.0, false).unwrap();
         let a = sample.ast.as_ref().expect("ast times");
         assert_eq!(a.ast_pieces, 3, "{sample:?}");
         assert!(sample.translation.matches("[en]").count() >= 2, "the pieces' translations are joined: {sample:?}");

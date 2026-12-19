@@ -2,7 +2,9 @@
 //! translation (Phase 10). Texts written in `ui/app.slint` are marked with
 //! `@tr(...)` there.
 
+use tolmach_core::check::{Level, Reason, StaticCheck, Suggestion, Verdict};
 use tolmach_core::lang::Lang;
+use tolmach_core::setup::{INCOMING_SESSION, OUTGOING_SESSION};
 
 pub const STOPPED: &str = "Stopped";
 pub const LOADING: &str = "Loading models…";
@@ -38,6 +40,114 @@ pub const NO_CONFIG_PATH: &str = "Translation is running, started from somewhere
 pub const HAND_CONFIG_READONLY: &str =
     "These settings were customized in Advanced settings. Use Reset to automatic setup to change them here.";
 pub const APPLIED: &str = "Settings saved.";
+
+pub const CHECK_LOADING: &str = "Loading the models…";
+pub const CHECK_CANCELLED: &str = "Check stopped.";
+pub const CHECK_NONE: &str = "Not checked yet.";
+
+/// A session as the user knows it.
+pub fn session_label(session: &str) -> String {
+    match session {
+        OUTGOING_SESSION => "what you say".into(),
+        INCOMING_SESSION => "what they say".into(),
+        other => other.into(),
+    }
+}
+
+pub fn check_measuring(session: &str, together: bool) -> String {
+    if together {
+        format!("Translating {} with both directions at once…", session_label(session))
+    } else {
+        format!("Translating {}…", session_label(session))
+    }
+}
+
+pub fn check_failed(e: &str) -> String {
+    format!("The check did not finish: {e}")
+}
+
+fn seconds(ms: f64) -> String {
+    format!("{:.1} s", ms / 1000.0)
+}
+
+/// The check's result in one sentence.
+pub fn verdict_headline(v: &Verdict) -> String {
+    let delay = v.end_to_end_ms.map(seconds).unwrap_or_default();
+    match v.level {
+        Level::Pass => format!("Fast enough: you hear the translation about {delay} after the speaker stops."),
+        Level::Borderline => format!(
+            "Borderline: you hear the translation about {delay} after the speaker stops, and it may fall behind when people talk for long."
+        ),
+        Level::Fail => "Too slow: this computer cannot keep up with these models.".into(),
+        Level::Unknown => "The speed could not be measured.".into(),
+    }
+}
+
+/// Why, then what would help, one line each.
+pub fn verdict_details(v: &Verdict) -> Vec<String> {
+    let mut lines: Vec<String> = v
+        .reasons
+        .iter()
+        .map(|r| match r {
+            Reason::TooSlow { session, rtf } => format!(
+                "Translating {} takes {:.0}% of the time it is spoken in: it falls further and further behind.",
+                session_label(session),
+                rtf * 100.0
+            ),
+            Reason::Slow { session, rtf } => format!(
+                "Translating {} takes {:.0}% of the time it is spoken in: little to spare.",
+                session_label(session),
+                rtf * 100.0
+            ),
+            Reason::LongDelay { session, end_to_end_ms } => {
+                format!("The translation of {} comes {} after speech ends.", session_label(session), seconds(*end_to_end_ms))
+            }
+            Reason::NotMeasured { session, problem } => {
+                format!("{} was not measured: {problem}.", capitalized(&session_label(session)))
+            }
+        })
+        .collect();
+    lines.extend(v.suggestions.iter().map(|s| match s {
+        Suggestion::OneDirection { session } => {
+            format!("Try translating one direction only ({}): on its own it is fast enough.", session_label(session))
+        }
+        Suggestion::CloseOtherPrograms => "Close other programs while you translate.".into(),
+        Suggestion::LighterModels => "Try a lighter model set.".into(),
+    }));
+    lines
+}
+
+fn capitalized(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// What the static check found before the download, one line each.
+pub fn static_warnings(c: &StaticCheck) -> Vec<String> {
+    let gb = |mb: u64| format!("{:.1} GB", mb as f64 / 1024.0);
+    let mut v = Vec::new();
+    if let Some((need, free)) = c.disk_short {
+        v.push(format!("Not enough disk space: {} needed, {} free.", size(need), size(free)));
+    }
+    if let Some((need, total)) = c.ram_short {
+        v.push(format!(
+            "These models need about {} of memory, and this computer has {}. They may not start, or be very slow.",
+            gb(need),
+            gb(total)
+        ));
+    }
+    if let Some((need, free)) = c.ram_busy {
+        v.push(format!(
+            "These models need about {} of memory, and {} is free now. Close other programs before you translate.",
+            gb(need),
+            gb(free)
+        ));
+    }
+    for p in &c.missing {
+        v.push(format!("The voices need {p}, which is not installed: {}.", tolmach_core::check::how_to_get(p)));
+    }
+    v
+}
 
 pub fn language_label(l: &Lang) -> String {
     match l.info() {
@@ -134,6 +244,57 @@ mod tests {
         assert_eq!(size(4_750_000_000), "4.75 GB");
         assert_eq!(size(82_000_000), "82.0 MB");
         assert_eq!(size(349_886_476), "350 MB");
+    }
+
+    #[test]
+    fn check_texts() {
+        use tolmach_core::check::{verdict, DirectionResult, Timing};
+        let t = |rtf, e2e| Timing { rtf, end_to_end_ms: e2e, ..Timing::default() };
+        let d = |session: &str, alone, together| DirectionResult {
+            session: session.into(),
+            direction: None,
+            source_lang: Lang::new("ru"),
+            target_lang: Lang::new("en"),
+            chain: "ast".into(),
+            problem: None,
+            alone,
+            together,
+            heard: String::new(),
+            translated: String::new(),
+        };
+        let pass = verdict(&[d(OUTGOING_SESSION, Some(t(0.4, 2_940.0)), None)], false);
+        assert_eq!(verdict_headline(&pass), "Fast enough: you hear the translation about 2.9 s after the speaker stops.");
+        assert!(verdict_details(&pass).is_empty());
+        let fail = verdict(
+            &[
+                // the delay counts alone (one person at a time), the speed together
+                d(OUTGOING_SESSION, Some(t(0.4, 6_000.0)), Some(t(1.2, 9_000.0))),
+                d(INCOMING_SESSION, Some(t(0.5, 3_000.0)), Some(t(0.8, 5_000.0))),
+            ],
+            true,
+        );
+        assert!(verdict_headline(&fail).starts_with("Too slow"));
+        assert_eq!(
+            verdict_details(&fail),
+            [
+                "Translating what you say takes 120% of the time it is spoken in: it falls further and further behind.",
+                "The translation of what you say comes 6.0 s after speech ends.",
+                "Translating what they say takes 80% of the time it is spoken in: little to spare.",
+                "Try translating one direction only (what they say): on its own it is fast enough.",
+                "Close other programs while you translate.",
+                "Try a lighter model set.",
+            ]
+        );
+        let c = StaticCheck {
+            disk_short: Some((5_000_000_000, 1_000_000_000)),
+            ram_short: None,
+            ram_busy: Some((5_500, 3_072)),
+            missing: vec!["espeak-ng".into()],
+        };
+        let w = static_warnings(&c);
+        assert_eq!(w[0], "Not enough disk space: 5.00 GB needed, 1.00 GB free.");
+        assert!(w[1].contains("5.4 GB of memory, and 3.0 GB is free"), "{}", w[1]);
+        assert!(w[2].starts_with("The voices need espeak-ng"));
     }
 
     #[test]
