@@ -5,6 +5,11 @@
 //! GUI's language pickers. Nothing here is enforced at run time: an engine
 //! whose languages are not known is assumed to handle any.
 //!
+//! An engine section written from the model catalogue names its package
+//! (`package = "<id>"`) and gets that package's languages
+//! ([`crate::models`]); the name table below is the fallback for hand-written
+//! configs.
+//!
 //! Any engine section can state its languages, overriding all of this:
 //! `languages = ["en", "ru"]` (ASR: what it recognizes; TTS: what it speaks)
 //! or `source_languages` / `target_languages` (MT, AST, S2S).
@@ -183,6 +188,17 @@ pub fn engine_languages(cfg: &EngineConfig) -> EngineLanguages {
         }
         _ => EngineLanguages::unknown(cfg.role),
     };
+
+    // an engine made from a catalogue package has the package's languages
+    let package = p.get(crate::models::PACKAGE_KEY).and_then(|v| v.as_str());
+    if let Some(pkg) = package.and_then(|id| crate::models::Catalogue::builtin().get(id)) {
+        if pkg.role == cfg.role {
+            if cfg.role != EngineRole::Tts {
+                langs.hears = LangSet::Only(pkg.hears().to_vec());
+            }
+            langs.speaks = LangSet::Only(pkg.speaks().to_vec());
+        }
+    }
 
     // explicit lists win
     match cfg.role {

@@ -1,6 +1,7 @@
 # Simple app: work plan
 
-Status: proposal, 2026-12-16. None of this is built yet.
+Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
+on 2026-12-19. Phases 1, 2 and 3 are built (2026-12-19); the rest is not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -61,7 +62,7 @@ Settings.
        audio device is not installed.
      - On Windows: the Tolmach driver is missing, or a Tolmach device is the
        Windows default.
-4. **Models.** "Tolmach needs these models (4.8 GB). They stay on this
+4. **Models.** "Tolmach needs these models (4.75 GB). They stay on this
    computer."
    - A table lists for each model: what it does (speech translation or
      voice), its name, languages, size, license (with a link) and source
@@ -123,8 +124,8 @@ To change a setting while translating, click *Apply*. Translation restarts
 ### Closing the window while translating
 
 The window does not close straight away. It asks: "Translation is still
-running in the background and uses about 4 GB of memory and some processor
-time." The choices are:
+running in the background and uses about 5.5 GB of memory and some
+processor time." The choices are:
 
 - *Stop translation and close*;
 - *Keep running*: the window closes and translation goes on. The next time
@@ -151,21 +152,21 @@ All of them stay in the config, with defaults from the model catalogue, and
 
 | need | today | gap |
 |---|---|---|
-| Suggest models from languages | `catalog.rs` gets the languages of an engine already in the config, from its model name | No list of installable packages, no recommender |
-| Download with size, license, source and progress | `scripts/download-models.sh`: bash with curl, tar, bzip2 and sha256sum (Git bash on Windows). Sizes are estimates, missing for en-uk/uk-en. The first SHA-256 seen from `resolve/main` is trusted. It uses a Linux-style folder on Windows | Rust downloader with pinned sizes, SHA-256 and Hugging Face revisions, progress, cancel and resume |
+| Suggest models from languages | Phase 1 (2026-12-19): the catalogue (`config/model-catalog.toml`), `tolmach_core::models` with the recommender, `tolmachd models list / languages / recommend / pin`. `catalog.rs` takes an engine's languages from its `package`, else from its model name | None for the recommender. Choosing E2B or E4B waits for the computer check (Phase 8) |
+| Download with size, license, source and progress | `scripts/download-models.sh`: bash with curl, tar, bzip2 and sha256sum (Git bash on Windows). Gemma 4 is pinned to a commit and a SHA-256; for the voices the first SHA-256 seen is trusted. It uses a Linux-style folder on Windows. The catalogue pins every file: size, SHA-256, and the unpacked contents of archives | Done in Phase 2 (2026-12-19): `tolmachd models download / verify / remove / import`, with progress, cancel and resume. The script stays until A6 |
 | No config files | `Config` load/save; `tolmach-gui` edits every field | A generator from app settings to config |
 | Start and see it working | The GUI starts `tolmachd -c … run` with stdout discarded. The control socket opens only after every engine is loaded and every device opened. A startup error ends the process and its message is lost | Control socket first, a loading/failed state, readable errors, a log file |
 | Conversation feed | The GUI keeps the last 500 events, the daemon 2000, and partial results fill both. `at_ms` counts from session start. In S2S mode `Translation.source` is empty | Utterance ids, wall-clock time, a store of final lines in the daemon with its own request |
 | Me/Them labels | `langs::direction()` guesses from the input endpoint kind | `direction` on sessions and in the daemon status |
 | Hardware check | `tolmachd bench` measures one ASR→MT→TTS or `ast`→TTS session. It needs `--wav`, or `--say` with a TTS that speaks the source language, and there is none when only one direction is set up | `tolmachd selftest --json`: all sessions, bundled inputs, a verdict |
 | Close notice | none | Close guard: Slint's `Window::on_close_requested` can keep the window open (tried in the spike) |
-| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default models (Nemotron, quickmt, Kokoro, Piper) run there on the CPU: 0.8–1.1 s end to end on an M4 Pro, 2.6 GB for both sessions (`docs/models.md`). CoreML works but did not help them. llama.cpp runs TranslateGemma on Metal (0.4 s a sentence). `virtual_mic` / `virtual_speaker` use any loopback device by name, by default "Tolmach Mic" / "Tolmach Speaker" of our audio plug-in (`drivers/macos/tolmach-audio`; runs in coreaudiod and carries translations both ways between `tolmachd` sessions, not yet tried with a real call app) | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
+| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default set (Gemma 4 E2B on Metal, Kokoro and Piper on the CPU) works in the team's live tests (2026-12-19); its latency and memory there are not measured yet. CoreML works but did not help Kokoro. `virtual_mic` / `virtual_speaker` use any loopback device by name, by default "Tolmach Mic" / "Tolmach Speaker" of our audio plug-in (`drivers/macos/tolmach-audio`; runs in coreaudiod and carries translations both ways between `tolmachd` sessions, not yet tried with a real call app) | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
 | Text in any language | `tolmach-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
 
 The README table "What is real and what is stubbed" is out of date. It says
-the real engines have not run. Later commits measured TranslateGemma on
-Vulkan and a 5-minute talk with both sessions. Update the table when the
-first packages are marked as tested.
+the real engines have not run. Later commits measured Gemma 4 on Vulkan, a
+30-minute soak with both sessions, and live tests. The first packages are
+now marked as tested; the table changes with A6, when the cascade goes.
 
 ## 3. Architecture
 
@@ -176,7 +177,8 @@ crates/tolmach-client  NEW  toolkit-free code both apps share: daemon link and
                             launch, device list, models/selftest runners,
                             conversation store, app settings
 crates/tolmach-models  NEW  download, verify, unpack, install, remove
-                            (HTTP, tar/bzip2, SHA-256)
+                            (HTTP, tar/bzip2, SHA-256); started in Phase 1
+                            with hashing, unpacking and `pin`
 crates/tolmach-core         + models.rs: catalogue schema, queries, recommender
                             + setup.rs: app settings → Config
                             + additions to control.rs and event.rs
@@ -215,245 +217,453 @@ models.
 
 ### Phase 1. Model catalogue and recommender (core), M
 
-The list of supported, tested models becomes data. It is the one place that
-says what can be installed and which languages each model handles.
+**Done on 2026-12-19.** What follows describes what was built.
 
-`config/model-catalog.toml` is compiled into `tolmach-core` with
-`include_str!`, like the example config. It has one `[[package]]` per
-installable model:
+The list of supported, tested models is data: `config/model-catalog.toml`,
+compiled into `tolmach-core` with `include_str!`. It is the one place that
+says what can be installed and which languages each model handles. One
+`[[package]]` per installable model (the field list is at the top of the
+file):
 
 ```toml
 [[package]]
-id = "ast-gemma-4-e2b"
-name = "Gemma 4 E2B (speech → translated text)"
-role = "ast"
+id = "ast-gemma-4-e2b"               # also the preset of download-models.sh
+name = "Gemma 4 E2B"
+description = "Speech translation: hears a phrase and writes …"
+role = "ast"                         # ast, tts or s2s
 kind = "llama_ast"
-languages = ["en", "ru", "uk"]     # … every language it is tested on
+source_languages = ["en", "fr", "ru", "uk"]   # ast, s2s: speech it hears
+target_languages = ["en", "ru", "uk"]         # ast, s2s: what it translates into
+untested_pairs = [["ru", "uk"], ["uk", "ru"]] # within those, not tested yet
+quality = 1                          # higher translates better (E4B: 2)
 license = "Apache-2.0"
 license_url = "https://…"
-attribution = "…"                  # for the Licenses page; required for CC-BY
+attribution = "…"                    # for the Licenses page
 source_url = "https://huggingface.co/…"
-tested = true                      # the simple app offers tested packages only
-ram_mb = 0                         # resident memory while running, measured
-needs = []                         # programs that must exist, e.g. ["espeak-ng"] for Piper
-install_dir = "gemma-4-e2b"
+tested = true
+ram_mb = 3600                        # one session, measured
+ram_mb_per_extra_session = 630       # both directions: 4230
+needs = []                           # e.g. ["espeak-ng"] for Piper
+install_dir = "gemma-4-E2B-it-qat-q4_0-gguf"  # the script's folder name
 
 [[package.files]]
 url = "https://huggingface.co/…/resolve/<commit>/gemma-4-E2B_q4_0-it.gguf"
-size = 0                           # exact bytes
-sha256 = "…"
-# unpack = "tar.bz2"               # for archives, such as the sherpa-onnx TTS voices
+size = 3349516256
+sha256 = "fa40…"
 
-[[package.files]]
-url = "https://huggingface.co/…/resolve/<commit>/gemma-4-E2B-it-mmproj.gguf"
-size = 0
-sha256 = "…"
+# a voice: languages = ["ru"]; its archive is unpacked, and what it unpacks
+# to is pinned as the number of files, their size, and the SHA-256 of their
+# SHA256SUMS-style listing:
+# unpack = "tar.bz2"
+# contents = { files = 359, size = 81146778, sha256 = "388b…" }
 
-# [package.contents]               # for archives: unpacked files and their SHA-256, written by `models pin`
-
-[package.engine]                   # engine section template; {dir} = install folder
+[package.engine]                     # engine section template; {dir} = install folder
 model = "{dir}/gemma-4-E2B_q4_0-it.gguf"
 mmproj = "{dir}/gemma-4-E2B-it-mmproj.gguf"
-lazy = true
+gpu_layers = 99
 ```
+
+Changes from the first draft of this schema:
+
+- **Languages on two sides.** Gemma hears four languages and translates into
+  three, so `ast` and `s2s` packages have `source_languages` and
+  `target_languages`; a TTS has `languages`.
+- **Untested pairs.** ru ↔ uk is within Gemma's languages but not tested
+  (`ast-plan.md`, A1). `untested_pairs` keeps it out of the simple app until
+  it is, without marking the whole package untested.
+- **Memory per session.** One engine serves both directions, and the second
+  session costs less than the first: `ram_mb` plus
+  `ram_mb_per_extra_session`. The en ↔ ru set comes to 5.5 GB, as measured
+  in the soak (`ast-plan.md`, A5). The voices' share (1.27 GB together) is
+  split between Kokoro and Piper by estimate.
+- **`contents` as a digest.** A voice archive holds 359–377 files (mostly
+  `espeak-ng-data`), so per-file hashes would fill the catalogue. One
+  SHA-256 over the listing says whether a folder is intact; repairing it
+  means installing the package again. The listing is what `sha256sum`
+  writes, sorted by path, so it can be checked by hand.
+- **`quality`** orders `ast` models for the recommender.
 
 The catalogue:
 
-- Pins Hugging Face URLs to a commit (`resolve/<commit>/…`), not `main`.
-- Pins two kinds of SHA-256. Downloads are checked against the archive's or
-  file's hash. The unpacked files are checked against `contents`, because
-  archives are deleted after unpacking: `download-models.sh` already does
-  this, and so will the installer.
-- Keeps the folder names the script uses in `install_dir`, so models that
-  `download-models.sh` already fetched are recognized once their files match
-  `contents`.
-- Starts with these packages:
-  - Gemma 4 E2B and E4B (`ast`, Apache-2.0);
-  - Kokoro, and Piper for ru and uk (TTS);
-  - Canary-1B-v2 (`ast`, CC-BY-4.0) later, once its runtime is settled
-    (`ast-plan.md`, A7).
-- The ASR and MT models that `download-models.sh` fetches today (Nemotron,
-  Parakeet, quickmt, TranslateGemma) are not in it: they go with the
-  cascade.
+- Pins Hugging Face URLs to a commit (`resolve/<commit>/…`), and every file
+  to its size and SHA-256. GitHub release archives (the sherpa-onnx voices)
+  are pinned by SHA-256 alone.
+- Keeps the folder names the script uses in `install_dir`. `models pin`
+  found the Kokoro and Piper ru folders that `download-models.sh` had
+  unpacked on the team's laptop identical to the archives' contents, so
+  existing installs will be recognized.
+- Has these packages: Gemma 4 E2B and E4B (`ast`, Apache-2.0); Kokoro (en,
+  Apache-2.0), Piper ru (irina) and Piper uk (TTS). Canary-1B-v2 (`ast`,
+  CC-BY-4.0) comes later, once its runtime is settled (`ast-plan.md`, A7).
+- Leaves out the cascade's ASR and MT models (Nemotron, Parakeet, quickmt,
+  TranslateGemma): they go with it. `download-models.sh` keeps their presets
+  until A6.
 
 `tolmach_core::models`:
 
-- parses the catalogue and looks packages up, e.g. `packages_for(role,
-  lang)`;
-- lists the languages the simple app can offer: `my_languages()` and
-  `partners(mine, directions)`;
-- `recommend(mine, theirs, directions) -> Result<ModelSet, Unsupported>`:
-  - For each direction it picks the cheapest tested chain: one `s2s`
-    package, or an `ast` package (speech → translated text) and a TTS for
-    the target language. `role` is one of `ast`, `tts` and `s2s`
-    (`ast-plan.md`).
-  - One `ast` package that serves both directions is preferred.
-  - It chooses between a larger and a smaller `ast` model (Gemma 4 E4B or
-    E2B) from the computer check, when there is one.
-  - It uses tested packages only, and prefers the fewest and smallest
-    downloads.
-  - It returns the total size, the RAM estimate and the programs needed.
-  - `Unsupported` says what is missing ("no tested translation Russian →
-    Japanese").
+- `Catalogue::builtin()`, `parse` (with structural checks), `get(id)`,
+  `packages_for(role, lang)`, `languages()`.
+- `Package::engine_config(dir)`: the engine section from the template, with
+  `package = "<id>"`.
+- `my_languages(opts)`: the languages with a partner for at least one choice
+  of directions. `partners(mine, directions, opts)` and
+  `directions_for(mine, theirs, opts)` then narrow the choice. The setup
+  asks for the languages before the directions, so "I speak" lists French:
+  Gemma hears it, but translates only into en, ru and uk, so French works
+  for *Only what I say* (and as their language, for *Only what they say*).
+- `recommend(mine, theirs, directions, opts) -> Result<ModelSet,
+  Unsupported>`:
+  - For each direction the chains that work: one `s2s` package, or an `ast`
+    package and a TTS for the target language.
+  - Among the combinations it takes, in order: the fewest translation models
+    (one `ast` serving both directions), the smallest download, the least
+    memory. `opts.prefer_quality` puts the best translation first: Gemma 4
+    E4B instead of E2B, once the computer check (Phase 8) says the computer
+    is fast enough. `opts.include_untested` also allows untested packages
+    and pairs.
+  - `ModelSet`: the chains, the package ids, download and installed bytes,
+    the memory estimate, the programs needed, and whether all of it is
+    tested.
+  - `Unsupported` says what is missing: "no tested translation Russian →
+    Japanese", "no tested voice for Ukrainian", or the same language twice.
 
-`catalog.rs` takes language sets from the catalogue. An engine with
+`catalog.rs` takes language sets from the catalogue: an engine with
 `package = "<id>"` gets that package's languages. The model-name table stays
-as the fallback for hand-written configs (or is built from the catalogue).
+as the fallback for hand-written configs; a test keeps the two in agreement.
 
-A maintainer tool fills in sizes and checksums. `tolmachd models pin`
-downloads each file once and writes its size and SHA-256, unpacks archives,
-and writes `contents`.
+`tolmachd models` (`apps/tolmachd/src/models_cmd.rs`):
 
-A package is marked `tested = true` only once all of this is done:
+```
+tolmachd models list [--json]                     the catalogue
+tolmachd models languages [--mine ru] [--untested] [--json]
+tolmachd models recommend --mine ru --theirs en [--only mine|theirs]
+                          [--quality] [--untested] [--json]
+tolmachd models pin [ID…] [--local DIR]… [--force] [--download] [--catalog PATH]
+```
 
-- its license is checked;
+`models pin` is the maintainer tool. It fills in sizes, SHA-256 and
+`contents`, and edits the file in place (`toml_edit`), so comments stay.
+For each file it takes the bytes from, in order:
+
+- a local models folder (`--local`), e.g. the one the script fills;
+- for a Hugging Face file, the size and SHA-256 its server reports
+  (`X-Linked-Size`, `X-Linked-ETag`), unless `--download`. A local copy is
+  checked against them too;
+- a download, deleted afterwards. Archives are always unpacked into a
+  temporary folder; all their entries must lie under `install_dir`.
+
+A SHA-256 already in the catalogue must match, unless `--force`. Its
+hashing, unpacking and downloading live in `crates/tolmach-models`, which
+Phase 2 grows into the installer.
+
+**Tested.** The first draft asked for `tolmachd selftest` on the reference
+laptop before a package could be marked tested, and that command does not
+exist yet (Phase 8). Until it does, a package is marked `tested = true` once:
+
+- its license is read (and any problem written down);
 - its files are pinned;
-- `tolmachd selftest` has passed on the reference laptop (i5-1335U, Iris Xe);
 - it has been used in a live call for each of its language pairs;
 - its entry in `docs/models.md` is written.
 
-Tests (no models):
+`selftest` joins the list with Phase 8. On 2026-12-19:
 
-- The catalogue parses and ids are unique. Every tested package has a size,
-  SHA-256, license and source.
-- For every package, the engine section built from its template gives
-  `engine_languages` equal to its declared languages. This keeps
-  `catalog.rs` and the catalogue in agreement.
-- Recommender:
-  - en↔ru gives one `ast` package and 2 TTS.
-  - "Only what I say" drops the other direction's TTS.
-  - An unsupported pair returns `Unsupported`.
-  - The partner lists are right.
-- The table in `docs/models.md` lists the same packages, or is generated from
-  the catalogue.
+| package | tested | why |
+|---|---|---|
+| `ast-gemma-4-e2b` | yes, but not ru ↔ uk | live tests on Windows and macOS (en ↔ ru) |
+| `ast-gemma-4-e4b` | no | not in a live call; 6.9 GB with both voices on the i5 |
+| `tts-kokoro` | yes | the en ↔ ru live tests |
+| `tts-piper-ru` | yes | the same; **its license is not known** (below) |
+| `tts-piper-uk` | no | not in a live call |
+
+So today the simple app could offer ru ↔ en both ways, and Ukrainian and
+French only one way, from them: Ukrainian into English, French into English
+or Russian. Nothing else. Once en ↔ uk has a call,
+`tts-piper-uk` is marked tested.
+
+**Piper ru's license.** The voice's `MODEL_CARD` gives its dataset
+(RHVoice's irina) as "License: Unknown", and it was fine-tuned from a Hi-Fi
+TTS voice (CC-BY-4.0). It is fine for our tests, but before shipping the
+voice that has to be cleared up, or the voice replaced by another Russian
+one with a known license. Piper uk's dataset is CC0.
+
+Tests (no models, no network):
+
+- The catalogue parses; every tested package is pinned and has a license,
+  a source and a memory estimate.
+- Each package's engine section has exactly its languages with `package`,
+  and the model-name table allows all of them without it.
+- `docs/models.md` has a row for every package (the cascade's rows stay
+  until A6).
+- The recommender, on a fixture catalogue: en ↔ ru gives one `ast` package
+  and two voices; one direction drops the other voice; quality picks the
+  larger model; unsupported pairs name what is missing; an untested pair is
+  refused unless allowed; an `s2s` package serves one direction; the partner
+  lists. On the real catalogue: ru ↔ en gives the default set at 5.2–5.8 GB.
+- `tolmach-models`: contents match `sha256sum` of the listing; an archive
+  entry with `..` is refused; `pin` keeps comments, changes nothing the
+  second time, refuses a changed file unless forced, and refuses an archive
+  that unpacks outside its folder. All from local files.
 
 ### Phase 2. Model manager, M/L
 
-`crates/tolmach-models`, and these `tolmachd` commands:
+**Done on 2026-12-19.** What follows describes what was built.
+
+`crates/tolmach-models` (`install.rs`, `fetch.rs`, `sys.rs`), and these
+`tolmachd` commands (`apps/tolmachd/src/models_cmd.rs`):
 
 ```
-tolmachd models list [--json]            catalogue, what is installed, sizes
-tolmachd models download ID… [--json]    progress as JSON lines
-tolmachd models verify ID…               check the installed files against `contents` (repair)
-tolmachd models remove ID…
-tolmachd models import PATH              install from a folder or archive copied by hand (offline computers)
+tolmachd models list [--json]                 the catalogue, what is installed and where, free space
+tolmachd models download ID… [--reinstall] [--json]   or --mine ru --theirs en [--only mine|theirs]: the recommended set
+tolmachd models verify ID… [--json]           hash the installed files against the catalogue
+tolmachd models remove ID… [--force] [--legacy]
+tolmachd models import PATH [ID…] [--json]    from files copied by hand (offline computers)
 ```
+
+The JSON shapes are serde types in `tolmach_core::models`, for the client
+crate (Phase 5): `ModelList` (`list --json`: the models folder, the legacy
+folder, free bytes, and each package with its `InstalledPackage` status) and
+`ModelsEvent` (one per line: `start`, `skipped`, `progress`, `verifying`,
+`unpacking`, `installed`, `error`, `done`). Progress lines come at most every
+250 ms per file. An error is an `error` line and exit code 1.
+
+The models folder:
+
+- **Where.** `TOLMACH_MODELS`, else the system's own place:
+  `~/Library/Application Support/tolmach/models` on macOS,
+  `%LOCALAPPDATA%\tolmach\models` on Windows, `~/.local/share/tolmach/models`
+  on Linux (`default_models_dir()`).
+- **Layout.** One folder per package (`install_dir`) with a
+  `.tolmach-package` marker: its id and the pinned SHA-256 of the files it
+  came from. `.downloads/<sha256>.part` holds interrupted downloads, named
+  by the file's SHA-256 so a changed catalogue never resumes the wrong bytes.
+  `.tmp-<id>/` is a package being checked; `.tolmach-lock` is the lock.
+- **States** (`list`, cheap: sizes only, no hashing): `installed` (marker and
+  hashes match the catalogue), `unverified` (no marker, files of the pinned
+  sizes), `outdated` (marked, but the catalogue now pins other files),
+  `incomplete`, `absent` (with the bytes of a partial download).
+- **The script's folder.** `download-models.sh` and
+  `config/models.example.toml` still use `~/.local/share/tolmach/models` on
+  every system. That folder is searched too (`legacy_models_dir()`): what
+  the script installed counts as `unverified`, is usable, and is not
+  downloaded again. `verify` hashes it and, when it matches, writes the
+  marker. Nothing is moved: several GB of the user's files are moved only
+  when asked, so the offer to move them belongs to the app (Phase 6), if
+  anywhere. The generator (Phase 3) writes absolute paths, so it works with
+  either folder.
 
 Downloading:
 
-- HTTPS only (rustls; `ureq` is already in the lock file). It honors the
-  system proxy, retries, and resumes through a `.part` file and HTTP `Range`.
-- Before downloading it checks that free space covers the download plus the
-  unpacked size. If not, it stops with a clear error.
+- **HTTPS only** (rustls through `ureq`), except plain HTTP to this computer
+  (tests, a local mirror). Redirects are followed by hand, so every hop is
+  checked and keeps the `Range` header. Hugging Face and GitHub both
+  redirect to a CDN, and both answer a range with 206 there (checked with
+  curl).
+- **Resume.** A `.part` file is continued with HTTP `Range`: 206 appends,
+  200 starts again, 416 drops the `.part`. A broken connection is resumed
+  up to 5 times, waiting 2 s, then 4 s, and so on.
+- **Proxy.** `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` are used. The
+  system proxy settings of Windows and macOS are **not** read; that would
+  need platform code (to do if users need it).
+- **Disk space.** Before the first byte it checks that free space covers
+  what is left to download plus what archives unpack to, and stops with "not
+  enough disk space in …: X needed, Y free" if not.
 
 Installing:
 
-- Each file is checked against its pinned SHA-256.
-- Archives are unpacked into a temporary folder next to the target. An entry
-  that would land outside that folder (an absolute path, `..`, a link) makes
-  the whole archive fail.
-- The folder is then renamed into place, so a package is either installed or
-  absent, never half there. A small `.tolmach-package` file records its id
-  and version.
+- Each file's SHA-256 and size are checked once it is complete. A mismatch
+  deletes the `.part` and stops.
+- Archives are unpacked into `.tmp-<id>/` in the models folder (same
+  volume). An entry that would land outside it (an absolute path, `..`) or
+  a link makes the whole archive fail. The unpacked files must match
+  `contents`. Plain files are moved there from `.downloads`.
+- The marker is written, then the folder is renamed into place (retried for
+  a few seconds on Windows, where a virus scanner may hold a new file). A
+  package is either installed or absent. A run killed partway leaves
+  `.tmp-*`, which the next run removes.
+- An archive must be its package's only file (checked by the catalogue), so
+  `contents` always describes the whole folder.
 
-Control and output:
+Control:
 
-- **Cancel.** The GUI kills the child process. The `.part` file stays for the
-  next run. A lock file allows one download at a time.
-- **Mirrors.** The `TOLMACH_SHERPA_BASE` and `TOLMACH_HF_BASE` overrides stay,
-  so tests can point at a local server.
-- **JSON progress lines**, e.g.
-  `{"event":"progress","package":"…","file":"…","done":123,"total":456}`,
-  then `installed` or `error` with a message.
+- **Cancel.** The GUI kills the child process. The `.part` file stays for
+  the next run. The lock is the operating system's (`flock` on macOS and
+  Linux, an unshared open on Windows), so it goes with the killed process;
+  a second download into the same folder fails at once with a clear message.
+- **Mirrors.** `TOLMACH_HF_BASE` and `TOLMACH_SHERPA_BASE`, as in the
+  script. Only the CLI reads them; tests pass them in.
+- **Verify and repair.** `verify` hashes every file. A match writes the
+  marker; a mismatch removes a marker that no longer holds, and
+  `download --reinstall` installs the package again (sizes alone cannot
+  show a damaged file, so `download` skips anything that looks installed).
+- **Remove** deletes only `<models folder>/<install_dir>` and the package's
+  `.part` files. The script's folder only with `--legacy`, which the app
+  never passes: configs written by hand point there. A folder without our
+  marker is deleted only if its files are the package's, or with `--force`.
+  A file in use (a running daemon on Windows) gives "is tolmachd running?".
+  If installing fails after the downloads were checked, they go back to
+  `.downloads` for the next try.
+- **Import** copies, never moves: a downloaded file, a folder of them (also
+  under `<install_dir>/`), or an unpacked package folder, which must match
+  `contents`. Then it installs as a download would.
 
-The script and the old folder:
+`download-models.sh` stays as it is until A6. It still has the cascade's
+presets, which are not in the catalogue, and the A5 runbook uses it. Once
+A6 removes them, it becomes a wrapper around `tolmachd models download` or
+goes; the README and docs follow.
 
-- `download-models.sh` becomes a thin wrapper around `tolmachd models
-  download`, or goes away; the README and docs follow.
-- On macOS and Windows the default folder moves from today's
-  `~/.local/share/tolmach/models` to the system's own place:
-  `~/Library/Application Support/tolmach/models` on macOS,
-  `%LOCALAPPDATA%\tolmach\models` on Windows. `list` also looks in the old
-  folder and offers to move what it finds.
+Tested by hand on Windows (2026-12-19), in a scratch models folder: Piper
+uk killed at 52 of 80 MB and run again downloaded the remaining 25.6 MB
+from GitHub, checked and installed; Piper ru copied from the script's
+folder showed as `unverified`, `verify` marked it `installed`; `remove`
+deleted both. The script's own folder was only read.
 
-Tests (no network). A local HTTP server inside the test (std `TcpListener`
-is enough) serves tiny files and a tiny tar.bz2. They cover:
+Not run on macOS or Linux yet. Their lock and free-space code (`flock`,
+`statvfs` in `sys.rs`) compiles for `aarch64-apple-darwin` and
+`x86_64-unknown-linux-gnu`; `cargo test -p tolmach-models` on the Mac is the
+first check there.
 
-- progress and success;
-- a wrong checksum;
-- resuming after a broken connection;
-- a malicious archive, refused;
-- too little disk space (injected);
-- cancel, which leaves the `.part` file.
+Tests (no network). A local HTTP server inside the test
+(`testserver.rs`, std `TcpListener`) serves files with `Range`, redirects,
+and can drop a connection partway. They cover:
+
+- progress and success, through a redirect, for plain files and an archive;
+  a second run downloads nothing;
+- resuming after a broken connection (the server sees `Range: bytes=N-`);
+- cancel, which leaves the `.part` file, and the next run resumes it;
+- a wrong checksum: nothing installed, the `.part` deleted;
+- a malicious archive, refused, nothing left behind;
+- too little disk space (injected): no request made;
+- `verify` adopting a folder the script filled; `remove` leaving the
+  script's folder alone without `--legacy` and a foreign folder without
+  `--force`; `verify` finding a flipped byte and `--reinstall` repairing it;
+  `outdated` after the catalogue changes;
+- `import` from copied files, an unpacked folder and a single archive;
+- one lock at a time.
 
 ### Phase 3. Settings → config generator, M
 
-`tolmach_core::setup`:
+**Done on 2026-12-19.** What follows describes what was built.
+
+`tolmach_core::setup` (`crates/tolmach-core/src/setup.rs`):
 
 ```rust
 pub struct AppSettings {
     pub my_language: Lang,
     pub their_language: Lang,
-    pub directions: Directions,       // Both | MineOnly | TheirsOnly
-    pub outgoing: Route,              // listen: Endpoint, speak: Endpoint
+    pub directions: Directions,           // Both | MineOnly | TheirsOnly
+    pub outgoing: Route,                  // listen: Endpoint, speak: Endpoint
     pub incoming: Route,
-    pub packages: Option<ModelSet>,   // None = the recommended set
+    pub packages: Option<Vec<ChainPlan>>, // None = the recommended set
+}
+pub struct Machine<'a> {
+    pub dir_of: &'a dyn Fn(&Package) -> PathBuf, // where a package is (or will be)
+    pub cores: usize,
 }
 
-pub fn generate(s: &AppSettings, cat: &Catalogue, models_dir: &Path, previous: Option<&Config>) -> Result<Config>;
+pub fn generate(s: &AppSettings, cat: &Catalogue, m: &Machine, previous: Option<&Config>) -> Result<Config>;
 /// None: the config is not one the generator can represent.
 pub fn read_back(cfg: &Config, cat: &Catalogue) -> Option<AppSettings>;
 ```
 
+Two changes from the first sketch:
+
+- **`packages` holds the choice, not a `ModelSet`.** A `ModelSet` carries
+  sizes and memory, which change with the catalogue; comparing it would make
+  a recommended setup look hand-picked after an update.
+  `Catalogue::model_set(chains)` gives the numbers.
+- **A folder per package instead of one `models_dir`.** Packages the script
+  installed stay in its folder (Phase 2), so `tolmachd setup` asks the
+  installer where each one is (`Installer::status`), else the models folder.
+  The core stays free of disk code and the tests of the machine: `cores`
+  comes in too.
+
 What it writes:
 
-- One session per chosen direction: `me-to-them`, `them-to-me`, or both. An
-  unused direction gets no session and no engines. `Config::validate()`
-  checks every session, enabled or not, and that direction's models may not
-  be downloaded, so a disabled session pointing at missing engines would fail
-  validation. Its devices stay in `app.toml`. Turning a direction off and on
-  again resets that direction's hidden tuning to the defaults.
-- Engines built from the package templates, with absolute paths (no `~`:
-  `expand_tilde` only handles a leading `~/`) and `package = "<id>"`.
-- Thread counts from the number of CPU cores, shared among the engines that
-  run at the same time.
+- One session per chosen direction: `me-to-them`, `them-to-me`, or both,
+  with `direction = "outgoing" | "incoming"`. An unused direction gets no
+  session and no engines (`Config::validate()` checks disabled sessions too).
+  Turning a direction off and on again resets its tuning to the defaults.
+- Engine ids as in `config/models.example.toml`: `ast` (or `s2s`) for the
+  translator, `tts_<language>` for each voice; a package id only if two
+  translators of one role are in use. Each engine is its package's template
+  with absolute paths, one kind of separator, and `package = "<id>"`.
+  `read_back` goes by `package`, not by id.
+- Endpoints as in the example: my default microphone → `virtual_mic`
+  `tolmach_mic`; `virtual_speaker` `tolmach_call` → my default output.
+- A fresh `ast` session gets the A5 VAD values (hangover 450, split after
+  8000 / pause 300, phrases up to 15000 ms), not `VadConfig::default()`,
+  which is the cascade's.
+- Threads: the voices get their templates' values (the A5 config's) while
+  they fit in two thirds of the CPU threads; otherwise the largest gives way
+  first. The translator gets the rest, at least 1 each. 12 threads: Kokoro
+  4, Piper 2, Gemma 6; 8 threads: 3, 2, 3. A5 left Gemma all threads; with
+  `gpu_layers = 99` fewer should not matter, but this is not measured.
+- It then runs `validate()` and `language_problems`, and fails on either.
 
 What it owns, and what it keeps:
 
-- It owns which sessions exist, their names, languages, endpoints and engine
-  references, and the engines it creates.
-- It keeps everything else from `previous`: VAD, catch-up, early speech,
-  speed, voice, extra engine parameters such as `threads`, and `[general]`.
-  Tuning done in `tolmach-gui` therefore survives a change of language.
+- It owns which sessions exist, their names, directions, languages,
+  endpoints and engine references, `enabled` (always true), and in the
+  engines it creates the template's keys, `package` and `threads`. Threads
+  are recomputed each time, so going from two directions to one gives the
+  remaining engines more.
+- It keeps the rest from `previous`: `[general]`; each session's VAD,
+  catch-up, early speech and speed (matched by `direction`, else by name);
+  `voice` while the voice package stays the same; other keys of an engine
+  whose id and package stay the same (`max_tokens`, `languages`, ...); and
+  engines without a `package` key, which are someone else's (unused ones are
+  not loaded). Its own engines that are no longer used go.
 
-Other changes:
+`read_back` accepts one or two enabled sessions named and directed as above,
+each `ast` + `tts` or `s2s`, every engine naming a catalogue package of its
+role and kind, the two directions agreeing on the languages, and a choice
+the generator accepts. Anything else is `None`: a cascade, three sessions,
+a disabled session, the hand-written example (no `package` keys). The route
+of a missing direction is the default; `packages` is `None` when it is what
+`recommend` picks now.
 
-- `SessionConfig` gets an optional `direction = "outgoing" | "incoming"`, so
-  clients label lines without guessing. `langs::direction()` becomes the
-  fallback.
-- `tolmachd setup --mine ru --theirs en [--only mine|theirs] [--print]`
-  writes the config with the same function. It gives a CLI path to a working
-  setup and a way to try the generator by hand.
+`tolmachd setup --mine ru --theirs en [--only mine|theirs] [--quality]
+[--untested] [--print] [--force]` (`apps/tolmachd/src/setup_cmd.rs`) writes
+the config at `-c` or the default path:
 
-Hand edits:
+- An existing config it can read back is the `previous`: tuning and devices
+  are kept.
+- One it cannot read back is refused; `--force` keeps it as `<config>.bak`
+  and starts from the defaults (the app's *Reset to automatic setup*).
+- It lists the packages not installed yet with the `tolmachd models
+  download` line, programs needed (`espeak-ng`), and untested choices.
 
-- The app records the SHA-256 of the config it wrote in `app.toml`. If the
-  file has changed since, the app says so and offers *Keep my changes* (it
-  then edits only what it owns) or *Reset*.
-- If `read_back` fails, for example on a hand-written config with three
-  sessions, Settings becomes read-only and says "Customized in Advanced
-  settings". *Reset to automatic setup* keeps the old file as
-  `config.toml.bak`. Start, Stop and the conversation still work.
+Tried by hand on Windows (2026-12-19) with `-c` in a scratch folder: ru/en
+found Kokoro and Piper ru in the script's folder and pointed Gemma at
+`%LOCALAPPDATA%`; `tolmachd check` accepted the file; a hand-set
+`hangover_ms` survived a switch to uk/en; the example config was refused,
+and `--force` kept it as `.bak`.
 
-Tests (no models):
+Hand edits in the app (Phase 6, not built): the app records the SHA-256 of
+the config it wrote in `app.toml`. If the file has changed since, it offers
+*Keep my changes* (generate with that file as `previous`) or *Reset*. If
+`read_back` fails, Settings becomes read-only and says "Customized in
+Advanced settings"; *Reset to automatic setup* is `--force`.
 
-- Generated configs pass `validate()` and have no `language_problems` for
-  every tested pair and every choice of directions.
-- Generating twice gives the same config.
-- Tuning is kept across a change of language.
-- `read_back(generate(s)) == s`, except for the devices of an unused
-  direction, which only `app.toml` keeps. `read_back` takes the directions
-  from the sessions that exist. A foreign config gives `None`.
+`tolmach-gui` labels lines by `direction` when a session has it
+(`langs::direction()`, falling back to the endpoints).
+
+Tests (no models), in `setup.rs`:
+
+- every pair and choice of directions the catalogue offers: `validate()`
+  passes, no `language_problems`, `read_back(generate(s)) == s`, and
+  generating again from the result (or from nothing) gives the same config;
+- ru/en has the example's engine ids, endpoints and VAD, absolute paths and
+  the thread split; two cores give every engine one thread;
+- one direction: one session, only its engines;
+- tuning survives ru/en → uk/en (session values, an English voice, extra
+  engine keys, a foreign engine), template keys are reset, the unused voice
+  goes, and a direction turned off and on gets the defaults;
+- devices and a chosen E4B set read back; an unused direction's devices
+  come back as the defaults;
+- wrong choices (a Russian voice for English, the same language twice) are
+  errors; foreign configs give `None`;
+- Windows paths keep one separator.
 
 ### Phase 4. Daemon and protocol for a friendly client, M
 
@@ -484,8 +694,8 @@ working.
      it, so nothing is lost when stderr goes nowhere.
    - The log file never contains what was said. `print_event` (heard and
      translated text) keeps writing to stdout only, and text-bearing
-     `tracing` lines, such as the one in `mt_stage` (later in the `ast`
-     stage), stay at debug level.
+     `tracing` lines, such as the pipeline's "behind, skipping" and
+     "translation changed", stay at debug level.
      The app runs the daemon at info level.
    - **Stop is immediate.** Today stopping waits up to 30 s for buffered
      virtual-mic audio to play out when nothing reads it (README, Known
@@ -819,7 +1029,8 @@ comes first.
     it on; `tolmach-llama`'s `metal` feature changes nothing), used when an
     engine sets `gpu_layers`. It ran TranslateGemma 4B at 0.4 s a sentence
     on an M4 Pro, against 0.55 s on its CPU (`docs/models.md`). Gemma 4
-    E2B and E4B are still to be measured there (`ast-plan.md`, A1);
+    E2B runs there in the team's live tests (2026-12-19); E2B and E4B are
+    still to be measured (`ast-plan.md`, A1);
   - sherpa-onnx with the CoreML provider: already in the macOS release
     libraries; no faster than the CPU for Kokoro, so the CPU stays the
     default.
@@ -876,8 +1087,8 @@ comes first.
 
 | milestone | phases | result |
 |---|---|---|
-| M0 Daemon on speech → translated text | `ast-plan.md`, A1–A6 | `tolmachd` translates with Gemma 4 and our TTS in live calls on macOS and Windows, and the cascade is gone. Phase 1's schema, recommender and `models pin` can be built alongside it |
-| M1 No hand-written config | 1, 2, 3 | `tolmachd models download` and `tolmachd setup --mine ru --theirs en` give a working setup on macOS and Windows, without bash or editing TOML |
+| M0 Daemon on speech → translated text | `ast-plan.md`, A1–A6 | `tolmachd` translates with Gemma 4 and our TTS in live calls on macOS and Windows, and the cascade is gone. Phase 1's schema, recommender and `models pin` were built alongside it (2026-12-19) |
+| M1 No hand-written config | 1, 2, 3 (done 2026-12-19; not tried on macOS) | `tolmachd models download` and `tolmachd setup --mine ru --theirs en` give a working setup on macOS and Windows, without bash or editing TOML |
 | M2 Friendly daemon | 4, 5 | Loading and failed states, readable errors, a conversation store; `tolmach-gui` on the shared client |
 | M3 Simple app, first version | 6, 7 | Setup, download, Start and Stop, the conversation, the close guard |
 | M4 Ready for non-developers | 8, 9, 10 and the prerequisites | Computer check, routing help, Licenses page, installer |
@@ -946,8 +1157,9 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 
 - **macOS is the main platform and the least ready.**
   - Slint has been tried on a Mac only in snapshots; Phase 6 starts there.
-  - Gemma 4 has not run on the Mac yet (`ast-plan.md`, A1). The TTS runs
-    on its CPU. Phase 8 thresholds are calibrated there.
+  - Gemma 4 E2B runs on the Mac in live tests (2026-12-19), but its
+    latency and memory there are not measured (`ast-plan.md`, A1). The TTS
+    runs on its CPU. Phase 8 thresholds are calibrated there.
   - Our audio plug-in runs on the development Mac but has not been in a
     real call yet, nor on a clean Mac with a signed installer.
   - Signing, notarization and the microphone permission need an Apple
@@ -968,11 +1180,14 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
   an import path for computers without internet.
 - **Model licenses.** Each package's license is checked before it is marked
   as tested; Piper voices each have their own MODEL_CARD. Gemma 4 is
-  Apache-2.0. The Gemma Terms of Use, which bind the product through
+  Apache-2.0. The Russian voice (Piper irina) has a dataset of unknown
+  license (Phase 1): clear it up or replace the voice before shipping. The Gemma Terms of Use, which bind the product through
   TranslateGemma, go with the cascade.
-- **Speech → translated text is new in the daemon.** Short replies, ru ↔ uk,
-  the Mac and live calls are not tested yet (`ast-plan.md`, A1 and A5).
-  The source text appears only when a phrase ends.
+- **Speech → translated text is new in the daemon.** Live tests on Windows
+  and macOS work well (2026-12-19), and synthetic short replies passed the
+  soak. ru ↔ uk, real people's short replies and 30-minute calls are not
+  tested yet (`ast-plan.md`, A1 and A5). The source text appears only when
+  a phrase ends.
 - **Startup time.** Models take seconds to load. Without the Phase 4
   progress, users will click Start again.
 - **Echo.** There is no echo suppression (README, Next steps), so the
@@ -984,8 +1199,8 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
   setup`, `tolmachd models`), the crates table. A macOS section (build,
   Metal, the audio plug-in, permissions) goes before the Linux and Windows
   ones, in the platform order.
-- `docs/models.md`: generated from the catalogue, or checked against it by a
-  test; the new models folder on Windows.
+- `docs/models.md`: a test checks that it has a row for every package (done
+  in Phase 1); the new models folder on Windows.
 - `CLAUDE.md`: the new crates; new model families go into
   `config/model-catalog.toml`; the simple app (Slint) and `tolmach-gui`
   (egui) share `tolmach-client`, which stays free of both toolkits. The

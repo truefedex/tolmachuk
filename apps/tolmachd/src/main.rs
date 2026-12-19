@@ -7,12 +7,15 @@
 //! tolmachd translate -e ID TXT  try an MT engine from the config on a piece of text
 //! tolmachd bench --wav F.wav    measure ASR/MT/TTS latency of a session on this computer
 //! tolmachd devices | engines    list audio devices / engine kinds compiled into this build
+//! tolmachd models …             the model catalogue, recommended packages, pinning
 //! tolmachd status               ask a running daemon over the control socket
 //! ```
 
 mod bench;
 mod control_server;
 mod daemon;
+mod models_cmd;
+mod setup_cmd;
 
 use anyhow::{bail, Context};
 use clap::{Parser, Subcommand};
@@ -119,6 +122,13 @@ enum Cmd {
     Engines,
     /// Validate the config and print what would run.
     Check,
+    /// The model catalogue: what can be installed, and what a pair of
+    /// languages needs.
+    #[command(subcommand)]
+    Models(models_cmd::ModelsCmd),
+    /// Write the config for a pair of languages from the model catalogue
+    /// (keeps the tuning of a config it wrote before).
+    Setup(setup_cmd::SetupArgs),
     /// Status of a running daemon.
     Status,
     /// Ask a running daemon to stop.
@@ -294,6 +304,8 @@ fn main() -> anyhow::Result<()> {
                 println!("warning: session {:?}: {p}", p.session);
             }
         }
+        Cmd::Models(cmd) => models_cmd::run(cmd)?,
+        Cmd::Setup(args) => setup_cmd::run(args, &config_path)?,
         Cmd::Status => {
             let cfg = load().ok();
             let sock = control_server::socket_path(cfg.as_ref());

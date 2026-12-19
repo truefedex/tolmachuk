@@ -19,6 +19,20 @@ preset.
 | `tts-piper-ru` | TTS | Piper ru_RU irina medium | `sherpa_tts`, `model_type = "vits"` + espeak-ng | ru | see `MODEL_CARD` in the archive |
 | `tts-piper-uk` | TTS | Piper uk_UA ukrainian_tts medium | same | uk | see `MODEL_CARD` |
 
+The packages Tolmach can install are also listed, pinned to exact sizes and
+SHA-256, in `config/model-catalog.toml` (`tolmachd models list`);
+`tolmachd models recommend --mine ru --theirs en` shows the set for a pair,
+and `tolmachd models download --mine ru --theirs en` installs it (or name
+packages: `tolmachd models download tts-piper-uk`), resuming an interrupted
+download. It installs into the system's own folder:
+`~/Library/Application Support/tolmach/models` on macOS,
+`%LOCALAPPDATA%\tolmach\models` on Windows, `~/.local/share/tolmach/models`
+on Linux (`TOLMACH_MODELS` overrides it); models the script put into
+`~/.local/share/tolmach/models` are found there too. The example config
+still points at the script's folder: set `TOLMACH_MODELS` to it to keep one
+folder for both.
+The cascade's ASR and MT presets are not in it: they go with the cascade.
+
 `tolmachd engines` shows which languages each configured engine handles,
 and `tolmachd check` and the GUI warn when a session's language is not one
 of them. The languages come from this catalogue (models are recognized by

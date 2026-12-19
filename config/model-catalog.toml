@@ -1,0 +1,215 @@
+# The model catalogue: every model Tolmach can install, with pinned files,
+# licenses and the languages each one handles. Compiled into tolmach-core
+# (`tolmach_core::models`); the simple app offers `tested` packages only.
+#
+# Fields of a [[package]]:
+#   id                 also the preset name in scripts/download-models.sh
+#   role, kind         as in an [engines.*] section of the daemon config
+#   source_languages   ast, s2s: the speech it hears
+#   target_languages   ast, s2s: what it translates into
+#   languages          tts: what it speaks
+#   untested_pairs     ast, s2s: source -> target pairs it may handle but
+#                      that are not tested yet; offered only with untested
+#                      packages
+#   quality            higher translates better; the recommender takes the
+#                      lightest package unless asked for quality
+#   tested             see "Tested" in docs/simple-app-plan.md, Phase 1
+#   ram_mb             resident memory with one session, measured where the
+#                      comment says so, else an estimate
+#   ram_mb_per_extra_session  more for each further session on the engine
+#   needs              programs that must be installed (Piper: espeak-ng)
+#   install_dir        folder under the models folder, as the script names it
+#   [[package.files]]  url (Hugging Face pinned to a commit), size in bytes
+#                      and SHA-256 of the download; unpack = "tar.bz2" for
+#                      archives, whose unpacked files are pinned in
+#                      `contents`: their number, total size, and the SHA-256
+#                      of their SHA256SUMS listing (see `Contents` in
+#                      tolmach-core/src/models.rs)
+#   [package.engine]   the engine section to write, {dir} = the install folder
+#
+# `tolmachd models pin` fills in size, sha256 and contents:
+#   cargo run -p tolmachd -- models pin [ID...] [--local DIR]
+
+# ---------------------------------------------- speech -> translated text --
+
+[[package]]
+id = "ast-gemma-4-e2b"
+name = "Gemma 4 E2B"
+description = "Speech translation: hears a phrase and writes what was said and its translation"
+role = "ast"
+kind = "llama_ast"
+# Tested (docs/s2s-evaluation.md, section 6; docs/ast-plan.md, A5). The card
+# says "35+ languages" without a list.
+source_languages = ["en", "fr", "ru", "uk"]
+target_languages = ["en", "ru", "uk"]
+untested_pairs = [["ru", "uk"], ["uk", "ru"]]
+quality = 1
+license = "Apache-2.0"
+license_url = "https://www.apache.org/licenses/LICENSE-2.0"
+attribution = "Gemma 4 E2B by Google DeepMind, Apache-2.0"
+source_url = "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf"
+tested = true
+# Measured on the i5-1335U, Vulkan (ast-plan.md, A4): 3.60 GB peak working
+# set for one direction, 4.23 GB for both.
+ram_mb = 3600
+ram_mb_per_extra_session = 630
+install_dir = "gemma-4-E2B-it-qat-q4_0-gguf"
+
+[[package.files]]
+url = "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf"
+size = 3349516256
+sha256 = "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+
+[[package.files]]
+url = "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B-it-mmproj.gguf"
+size = 986833664
+sha256 = "021059cce659fe7f9170d5599761d7bbaf644b798dab9503aca30dc43e6beb14"
+
+[package.engine]
+model = "{dir}/gemma-4-E2B_q4_0-it.gguf"
+mmproj = "{dir}/gemma-4-E2B-it-mmproj.gguf"
+gpu_layers = 99
+
+[[package]]
+id = "ast-gemma-4-e4b"
+name = "Gemma 4 E4B"
+description = "Speech translation: fewer mistakes than E2B, about twice as slow; for a fast GPU or Apple Silicon"
+role = "ast"
+kind = "llama_ast"
+source_languages = ["en", "fr", "ru", "uk"]
+target_languages = ["en", "ru", "uk"]
+untested_pairs = [["ru", "uk"], ["uk", "ru"]]
+quality = 2
+license = "Apache-2.0"
+license_url = "https://www.apache.org/licenses/LICENSE-2.0"
+attribution = "Gemma 4 E4B by Google DeepMind, Apache-2.0"
+source_url = "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf"
+# Not in a live call yet; over the 6 GB budget with both voices on the i5.
+tested = false
+# 5.96 GB for both directions measured (ast-plan.md, A4); one direction is
+# an estimate.
+ram_mb = 5300
+ram_mb_per_extra_session = 660
+install_dir = "gemma-4-E4B-it-qat-q4_0-gguf"
+
+[[package.files]]
+url = "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf"
+size = 5154941280
+sha256 = "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
+
+[[package.files]]
+url = "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B-it-mmproj.gguf"
+size = 991552256
+sha256 = "7498a37cb619e55f2fcf87eb931f56e99389ed6d432e4c5c66110694c0d65578"
+
+[package.engine]
+model = "{dir}/gemma-4-E4B_q4_0-it.gguf"
+mmproj = "{dir}/gemma-4-E4B-it-mmproj.gguf"
+gpu_layers = 99
+
+# ------------------------------------------------------------------- voices --
+
+[[package]]
+id = "tts-kokoro"
+name = "Kokoro 82M"
+description = "English voice"
+role = "tts"
+kind = "sherpa_tts"
+# It also speaks Chinese with its lexicon; not tested.
+languages = ["en"]
+quality = 1
+license = "Apache-2.0"
+license_url = "https://www.apache.org/licenses/LICENSE-2.0"
+attribution = "Kokoro-82M by hexgrad, Apache-2.0; sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = true
+# Estimate: the en <-> ru set (Gemma 4 E2B, Kokoro, Piper ru) measured
+# 5.50 GB in the 30-minute soak (ast-plan.md, A5).
+ram_mb = 900
+install_dir = "kokoro-multi-lang-v1_0"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
+size = 349886476
+sha256 = "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4"
+unpack = "tar.bz2"
+contents = { files = 377, size = 401239297, sha256 = "822d6c9eda470b9aeb330d44908980683b755badb839be7414dfbcaf8f8487ea" }
+
+[package.engine]
+model_type = "kokoro"
+model_dir = "{dir}"
+model = "model.onnx"
+voices = "voices.bin"
+tokens = "tokens.txt"
+lexicon = "lexicon-us-en.txt,lexicon-zh.txt"
+speaker = 3
+threads = 4
+
+[[package]]
+id = "tts-piper-ru"
+name = "Piper ru_RU irina"
+description = "Russian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ru"]
+quality = 1
+# Its MODEL_CARD gives the dataset (RHVoice's irina) as "License: Unknown",
+# and it was fine-tuned from a Hi-Fi TTS voice (CC-BY-4.0): find out, or
+# replace the voice, before shipping it.
+license = "unknown (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/irina/medium/MODEL_CARD"
+attribution = "Piper voice ru_RU irina medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = true
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ru_RU-irina-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2"
+size = 67153308
+sha256 = "1fc0f54e5e084fe287c07909f2f6e0ba6d857864cf800e3ab80286a4e8233008"
+unpack = "tar.bz2"
+contents = { files = 359, size = 81146778, sha256 = "388b88fbdf211c3fa0f0516f90b540106650b8ebbfcfa1f5e0ee7d8c61e9cdee" }
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ru_RU-irina-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-uk"
+name = "Piper uk_UA ukrainian_tts"
+description = "Ukrainian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["uk"]
+quality = 1
+# The MODEL_CARD gives its dataset as CC0.
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/uk/uk_UA/ukrainian_tts/medium/MODEL_CARD"
+attribution = "Piper voice uk_UA ukrainian_tts medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+# Not in a live call yet.
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-uk_UA-ukrainian_tts-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-uk_UA-ukrainian_tts-medium.tar.bz2"
+size = 80355083
+sha256 = "92be6ff21ebb1cbcc0c71121a6437db8d060cee5785287aaa6a19a2548f59c03"
+unpack = "tar.bz2"
+contents = { files = 359, size = 94678775, sha256 = "8883179d44423755d824802f7165254ecab6a7e4b7efe2fa74cd169fa19d61d8" }
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "uk_UA-ukrainian_tts-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2

@@ -238,6 +238,7 @@ llama context, its own recognizer state).
 | crate | role |
 |-------|------|
 | `crates/tolmach-core` | No audio-backend or model code. Engine traits (`AsrEngine`, `Translator`, `AstEngine`, `TtsEngine`, `S2sEngine`), audio I/O traits, resampler, energy VAD, session pipeline, config, events, control protocol, engine registry, stub engines, test signals. |
+| `crates/tolmach-models` | Installs, verifies and removes the catalogue's packages (`config/model-catalog.toml`): HTTPS download with resume, SHA-256 checks, safe unpacking, atomic install; `tolmachd models pin` fills in sizes and hashes. |
 | `crates/tolmach-audio` | Audio endpoints: PipeWire virtual mic/speaker (Linux), physical devices via cpal (all OSes), WAV files, null. Real-time callbacks talk to the pipeline through lock-free ring buffers. |
 | `crates/tolmach-llama` | On llama.cpp through the `llama-cpp-2` crate: `kind = "llama_ast"`, speech straight to translated text (Gemma 4), and the `kind = "llama"` translator. |
 | `crates/tolmach-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |

@@ -17,7 +17,9 @@ cargo run -p tolmachd -- dry-run --ast       # same through speech -> translated
 cargo run -p tolmachd -- check -c <config>   # validate a config and show what would run
 ```
 
-Other `tolmachd` subcommands: `init`, `run`, `stop`, `status`, `devices`, `engines`, `translate`, `bench` (per-stage latency on this machine).
+Other `tolmachd` subcommands: `init`, `run`, `stop`, `status`, `devices`, `engines`, `translate`, `bench` (per-stage latency on this machine), `setup --mine ru --theirs en` (writes the config from the catalogue, `tolmach_core::setup`; keeps tuning on a rerun).
+
+`tolmachd models list | languages | recommend | download | verify | remove | import | pin` manages the model catalogue (`config/model-catalog.toml`). Packages install into the system's own folder (`~/Library/Application Support/tolmach/models` on macOS, `%LOCALAPPDATA%\tolmach\models` on Windows, `~/.local/share/tolmach/models` on Linux; `TOLMACH_MODELS` overrides it); the script's `~/.local/share/tolmach/models` is searched too.
 
 Real-model tests are `#[ignore]` and gated on env vars pointing at model dirs (models fetched by `scripts/download-models.sh` into `~/.local/share/tolmach/models`, catalogue in `docs/models.md`):
 
@@ -49,6 +51,7 @@ TOLMACH_TEST_PIPER=<dir> TOLMACH_TEST_PIPER_LANG=ru cargo test -p tolmach-sherpa
 - **macOS**: those two devices come from our AudioServerPlugIn in `drivers/macos/tolmach-audio` (one C file, built with its `build.sh --test`, installed with `install.sh`, needs sudo). Write it from Apple's headers: never copy BlackHole (GPL) code. Device names are shared with `MACOS_VIRTUAL_*_DEVICE` in `tolmach-core/src/config.rs`: change both together.
 - Endpoint kinds in config: `default`, `device`, `virtual_mic`, `virtual_speaker`, `wav_file`, `synthetic`, `null`. Example configs: `config/tolmach.example.toml` (stubs), `config/models.example.toml` (real models), `config/dry-run.toml`.
 - `tolmach-cloud` is protocol/config only — no transport yet.
+- **Model catalogue** (`config/model-catalog.toml`, compiled in; `tolmach_core::models`): packages pinned to exact sizes and SHA-256, the recommender (languages → package set), and the JSON types `tolmachd models` prints. `tolmach-models` downloads, verifies, installs and removes them (resume, atomic rename, `.tolmach-package` marker). After changing a package's URL run `tolmachd models pin <id>`; every package id needs a row in `docs/models.md` (a test checks).
 - Which languages an engine handles is decided in `tolmach-core/src/catalog.rs` from its config alone (known model names, a ct2 pair, `languages = [...]`), so the GUI can use it without loading models. A newly supported model family goes into that catalogue, and into `docs/models.md`.
 
 ## Conventions

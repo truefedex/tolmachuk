@@ -4160,6 +4160,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "tolmach-models"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bzip2 0.6.1",
+ "hex",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tolmach-core",
+ "toml_edit 0.22.27",
+ "ureq",
+ "url",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "tolmach-sherpa"
 version = "0.1.0"
 dependencies = [
@@ -4188,6 +4207,7 @@ dependencies = [
  "tolmach-core",
  "tolmach-ct2",
  "tolmach-llama",
+ "tolmach-models",
  "tolmach-sherpa",
  "toml 0.8.23",
  "tracing",

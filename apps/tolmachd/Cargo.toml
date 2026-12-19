@@ -27,6 +27,7 @@ vulkan = ["llama", "tolmach-llama/vulkan"]
 tolmach-core.workspace = true
 tolmach-audio.workspace = true
 tolmach-cloud.workspace = true
+tolmach-models.workspace = true
 tolmach-llama = { workspace = true, optional = true }
 tolmach-sherpa = { workspace = true, optional = true }
 tolmach-ct2 = { workspace = true, optional = true }

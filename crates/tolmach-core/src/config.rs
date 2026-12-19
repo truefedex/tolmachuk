@@ -18,6 +18,7 @@
 //! ```
 
 use crate::lang::Lang;
+pub use crate::models::Direction;
 use crate::vad::VadConfig;
 use anyhow::{bail, Context};
 use serde::{Deserialize, Serialize};
@@ -183,6 +184,10 @@ impl Endpoint {
 pub struct SessionConfig {
     pub name: String,
     pub enabled: bool,
+    /// Which way of a call it translates (written by `tolmachd setup`), so
+    /// clients label it without guessing from the endpoints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
     /// Spoken language of the input ("auto" if the ASR can detect it).
     pub source_lang: Lang,
     pub target_lang: Lang,
@@ -309,6 +314,7 @@ impl Default for SessionConfig {
         Self {
             name: "session".into(),
             enabled: true,
+            direction: None,
             source_lang: Lang::new("uk"),
             target_lang: Lang::new("en"),
             input: Endpoint::Default,

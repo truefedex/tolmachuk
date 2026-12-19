@@ -11,6 +11,8 @@
 //!   (this is the open-core extension point: closed crates register more kinds).
 //! * [`pipeline`] – the threaded streaming pipeline that runs one translation session.
 //! * [`config`]   – TOML configuration shared by the daemon and the settings GUI.
+//! * [`models`]   – the model catalogue (installable packages) and the recommender.
+//! * [`setup`]    – the simple app's settings → a config, and back.
 //! * [`event`]    – events the pipeline emits (subtitles, latency, errors).
 //! * [`control`]  – JSON-lines protocol between the daemon and the GUI.
 //! * [`stub`]     – deterministic fake engines for dry runs and tests.
@@ -23,8 +25,10 @@ pub mod control;
 pub mod engine;
 pub mod event;
 pub mod lang;
+pub mod models;
 pub mod pipeline;
 pub mod registry;
+pub mod setup;
 pub mod stretch;
 pub mod stub;
 pub mod testing;

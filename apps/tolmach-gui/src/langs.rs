@@ -208,7 +208,8 @@ pub fn picker(
     changed
 }
 
-/// Which way a session translates in a call, judging by what it listens to.
+/// Which way a session translates in a call: its `direction`, else judged
+/// by what it listens to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     /// Listens to a microphone: translates what I say.
@@ -218,6 +219,11 @@ pub enum Direction {
 }
 
 pub fn direction(s: &SessionConfig) -> Option<Direction> {
+    match s.direction {
+        Some(tolmach_core::models::Direction::Outgoing) => return Some(Direction::MeToThem),
+        Some(tolmach_core::models::Direction::Incoming) => return Some(Direction::ThemToMe),
+        None => {}
+    }
     match s.input {
         Endpoint::Default | Endpoint::Device { .. } => Some(Direction::MeToThem),
         Endpoint::VirtualSpeaker { .. } => Some(Direction::ThemToMe),
