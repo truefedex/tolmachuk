@@ -473,12 +473,17 @@ fn session_editor(
             });
             ui.end_row();
         }
+        // Each endpoint can take several lines: lines between them show
+        // which label a line belongs to.
+        grid_separator(ui);
         ui.label("Listen to");
         endpoint_editor(ui, "input", &mut s.input, true, devices);
         ui.end_row();
+        grid_separator(ui);
         ui.label("Speak into");
         endpoint_editor(ui, "output", &mut s.output, false, devices);
         ui.end_row();
+        grid_separator(ui);
 
         ui.label("Mode");
         // an unfinished chain (an engine not chosen yet) still shows its mode
@@ -645,6 +650,19 @@ fn engine_row(
             ui.selectable_value(sel, Some(id.clone()), text);
         }
     });
+    ui.end_row();
+}
+
+/// A horizontal line across both columns of a two-column grid, as its own row.
+fn grid_separator(ui: &mut egui::Ui) {
+    // One line over both cells and the gap between them, as egui::Separator
+    // sizes it (zero width in a sizing pass).
+    let cell = |ui: &mut egui::Ui| {
+        let w = if ui.is_sizing_pass() { 0.0 } else { ui.available_width() };
+        ui.allocate_exact_size(egui::vec2(w, ui.spacing().item_spacing.y), egui::Sense::hover()).0
+    };
+    let (left, right) = (cell(ui), cell(ui));
+    ui.painter().hline(left.left()..=right.right(), left.center().y, ui.visuals().widgets.noninteractive.bg_stroke);
     ui.end_row();
 }
 
