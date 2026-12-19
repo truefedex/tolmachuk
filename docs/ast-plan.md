@@ -662,6 +662,27 @@ in real time and writing one.
   asleep) at 10:21:59–10:27:47 and 10:42:50–11:31:37. The runs went on
   without a gap, and their 10-minute medians do not change across it.
 
+**First live test (2026-12-19, Windows, E2B, Chrome).** About 4 minutes:
+the tester spoke Russian, and the other side was an English video played
+into the call. The log is the only record.
+- ru → en: 4 phrases, all right, end to end 1.5–2.8 s. The guard dropped
+  4 answers to noise («Когда»); nothing went into the call.
+- en → ru: the VAD found no pause in the video (music, or speech without
+  breaks), so every piece was cut at `max_speech_ms`, 15 s, mid-word. In 4
+  of 7 pieces Gemma wrote the source text again after `Russian:`, then
+  `Russian:` once more and the translation. One piece had only the copy,
+  and the Russian voice read the English. The copies doubled the answers
+  (up to 272 tokens), so the session fell behind: end to end 6 s at first,
+  25 s at the end. The soaks had no such copy (0 of 151 en → ru answers),
+  their pieces ending at pauses.
+- Fix: the engine holds a translation back while it repeats the source
+  text and passes on only what follows the repeated marker; a copy alone
+  is no translation (module docs of `ast.rs`). The time the copy takes is
+  not saved. Saving it needs the generation to skip the copy, for example
+  by feeding the copied text in as a batch.
+- Memory 5.5 GB, as in the soak.
+- Next: a call with a real person, whose speech has pauses.
+
 **Runbook for the calls.**
 
 - **A call:**

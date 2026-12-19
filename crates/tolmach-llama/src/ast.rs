@@ -31,6 +31,16 @@
 //!   text is complete.
 //!   The second also drops a real phrase that is only that word ("Когда?"
 //!   alone); without the warm-up only the first applies.
+//! * Gemma sometimes copies the source text after `"{Target}: "` instead of
+//!   translating it, then writes the marker again and the translation (seen
+//!   with E2B on 15 s pieces of continuous English cut mid-word, never on
+//!   phrases with pauses). A translation whose first words are the source
+//!   text's first words is held back while it is. It is a copy when at
+//!   least `COPY_WORDS` such words are followed by the marker again (then
+//!   only what follows that is the translation), or when at least
+//!   `COPY_WORDS_ALONE` are (cut off; nothing after them: no translation).
+//!   Fewer (a name, "Claude …", or the same words in Russian and
+//!   Ukrainian, "Я не знаю …") pass on as they are, two words later.
 //!
 //! Config keys (all optional except `model` and `mmproj`):
 //!
@@ -89,6 +99,11 @@ const WARM_UP_TOKENS: usize = 64;
 /// A source text that repeats this many three-word runs of the instruction,
 /// most of its words the instruction's, is the instruction recited.
 const ECHO_TRIGRAMS: usize = 3;
+/// A translation that starts with this many words of the source text, in
+/// order, is a copy of it when the marker follows; this many, also without
+/// the marker (see the module docs).
+const COPY_WORDS: usize = 3;
+const COPY_WORDS_ALONE: usize = 8;
 
 #[derive(Debug, Clone)]
 pub struct LlamaAstOptions {
@@ -423,6 +438,7 @@ fn hear(
     let mut batch = LlamaBatch::new(1, 1);
     let mut bytes: Vec<u8> = Vec::new();
     let mut shown = AstResult::default();
+    let mut started = false; // the model has begun the translation
     let mut logits = -1; // the last prompt position
     let mut generated = 0;
     for pos in (n_past..).take(opts.max_tokens) {
@@ -440,7 +456,8 @@ fn hear(
         // An answer to no speech is dropped before any of it is passed on:
         // a recited instruction as soon as it shows, the silence answer
         // once the source text is complete.
-        let complete = shown.translation.is_empty() && !now.translation.is_empty();
+        let complete = !started && !now.translation.is_empty();
+        started |= complete;
         if (now.translation.is_empty() && prompt.recites(&now.source)) || complete {
             if job.quiet {
                 break; // the warm-up wants nothing more
@@ -450,6 +467,7 @@ fn hear(
                 return Ok(AstResult::default());
             }
         }
+        let now = prompt.uncopy(now, false);
         if now != shown {
             if job.reply.send(Reply::Partial(now.clone())).is_err() {
                 break; // nobody is listening any more
@@ -480,6 +498,11 @@ fn hear(
         tracing::warn!(answer, "answer cut at max_tokens ({})", opts.max_tokens);
     } else if result.translation.is_empty() && !answer.trim().is_empty() {
         tracing::warn!(answer, "no {:?} in the model's answer: taken as the source text only", prompt.marker);
+    }
+    let read = result.translation.clone();
+    let result = prompt.uncopy(result, true);
+    if result.translation != read && !job.quiet {
+        tracing::warn!(answer, translation = result.translation, "the model copied the source text into the translation: cut off");
     }
     Ok(result)
 }
@@ -536,6 +559,44 @@ impl Prompt {
         !heard.is_empty() && heard == self.silence
     }
 
+    /// The translation with a copy of the source text taken out (see the
+    /// module docs). While the answer is not `done`, a translation that may
+    /// still turn into a copy is held back: one whose words so far are all
+    /// the source text's first words, and a copy not yet followed by the
+    /// marker.
+    fn uncopy(&self, mut r: AstResult, done: bool) -> AstResult {
+        let source = words(&r.source);
+        let spans = word_spans(&r.translation);
+        // while it streams, its last word may be only half written
+        let open = if done || r.translation.ends_with(|c: char| !c.is_alphanumeric()) { usize::MAX } else { spans.len().saturating_sub(1) };
+        let same = { spans.iter().zip(&source).enumerate() }
+            .take_while(|(i, ((_, w), s))| w == *s || (*i == open && s.starts_with(w.as_str())))
+            .count();
+        if same == spans.len() {
+            // all of it is the source text's start so far
+            if !done || same >= COPY_WORDS_ALONE {
+                r.translation.clear();
+            }
+            return r;
+        }
+        let rest = &r.translation[spans[same.max(1) - 1].0.end..];
+        match rest.rfind(&self.marker) {
+            Some(i) if same >= COPY_WORDS => r.translation = one_line(&rest[i + self.marker.len()..]),
+            _ if same >= COPY_WORDS_ALONE => {
+                r.translation = if done {
+                    one_line(rest.trim_start_matches(|c: char| !c.is_alphanumeric()))
+                } else {
+                    String::new() // the marker may follow
+                }
+            }
+            // the marker may follow a word the source text has cut ("inv",
+            // copied as "invites")
+            _ if !done && same >= COPY_WORDS && spans.len() - same <= 2 => r.translation.clear(),
+            _ => {} // a translation that starts like the source
+        }
+        r
+    }
+
     #[cfg(test)]
     fn is_echo(&self, source: &str) -> bool {
         self.recites(source) || self.is_silence(source)
@@ -545,6 +606,23 @@ impl Prompt {
 /// Lowercase words, punctuation dropped.
 fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// The words of `words()`, each with where it is in the text.
+fn word_spans(text: &str) -> Vec<(std::ops::Range<usize>, String)> {
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (i, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
+        match (c.is_alphanumeric(), start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                spans.push((s..i, text[s..i].to_lowercase()));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    spans
 }
 
 /// Splits an answer, `"{source text}\n{marker} {translation}"`, into its two
@@ -614,6 +692,63 @@ mod tests {
         assert!(p.is_echo("когда."));
         assert!(!p.is_echo("Когда он придёт?"));
         assert!(!p.is_echo("Хорошо."));
+    }
+
+    #[test]
+    fn a_copied_source_text_is_not_passed_on() {
+        let p = Prompt::new(DEFAULT_AST_PROMPT, &Lang::from("en"), &Lang::from("ru"));
+        let streamed = |answer: &str| {
+            let mut last = AstResult::default();
+            for (i, _) in answer.char_indices().skip(1) {
+                let now = p.uncopy(read_answer(&answer[..i], "Russian:", false), false);
+                assert!(
+                    !now.translation.contains("going") && !now.translation.contains("Russian"),
+                    "{:?} at {i}",
+                    now.translation
+                );
+                last = now;
+            }
+            let done = p.uncopy(read_answer(answer, "Russian:", true), true);
+            (last, done)
+        };
+        // from the first live call (the source cut mid-sentence at 15 s)
+        let src = "the cake and then you're going to send out invites. Claude was the helper here, \
+                   but you still did all the work. In fact, it's going to use the way tools to do";
+        let (_, done) = streamed(&format!(
+            "{src}\nRussian: {src} Russian: торт, а потом вы будете рассылать приглашения."
+        ));
+        assert_eq!(done, r(&one_line(src), "торт, а потом вы будете рассылать приглашения."));
+        // a word cut in the source, finished in the copy
+        let (_, done) = streamed("you're going to send out inv\nRussian: you're going to send out invites Russian: вы разошлёте");
+        assert_eq!(done.translation, "вы разошлёте");
+        // a copy and nothing more: no translation
+        let (_, done) = streamed(&format!("{src}\nRussian: {src}"));
+        assert_eq!(done, r(&one_line(src), ""));
+
+        // translations that only start like the source pass on
+        let ok = |answer: &str, want: &str| {
+            let (last, done) = streamed(answer);
+            assert_eq!(done.translation, want, "{answer}");
+            assert!(want.starts_with(&last.translation), "{:?}", last.translation);
+        };
+        ok("Claude Code is great.\nRussian: Claude Code — это здорово.", "Claude Code — это здорово.");
+        ok("Claude.\nRussian: Claude.", "Claude.");
+        ok("Hello everyone.\nRussian: Всем привет.", "Всем привет.");
+        let p = Prompt::new(DEFAULT_AST_PROMPT, &Lang::from("ru"), &Lang::from("en"));
+        let done = p.uncopy(read_answer("Проверка. Раз, два, три.\nEnglish: Check. One, two, three.", "English:", true), true);
+        assert_eq!(done.translation, "Check. One, two, three.");
+        // Ukrainian and Russian often share their first words
+        let p = Prompt::new(DEFAULT_AST_PROMPT, &Lang::from("uk"), &Lang::from("ru"));
+        for (answer, want) in [
+            ("Я не знаю, що робити.\nRussian: Я не знаю, что делать.", "Я не знаю, что делать."),
+            ("Я не знаю.\nRussian: Я не знаю.", "Я не знаю."),
+        ] {
+            assert_eq!(p.uncopy(read_answer(answer, "Russian:", true), true).translation, want);
+            for (i, _) in answer.char_indices().skip(1) {
+                let now = p.uncopy(read_answer(&answer[..i], "Russian:", false), false);
+                assert!(want.starts_with(&now.translation), "{:?}", now.translation);
+            }
+        }
     }
 
     #[test]
