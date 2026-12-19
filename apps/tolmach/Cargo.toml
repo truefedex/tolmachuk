@@ -1,0 +1,19 @@
+[package]
+name = "tolmach"
+description = "Tolmach: talk with someone in another language; picks the models, runs the translator, shows the conversation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tolmach-core.workspace = true
+tolmach-client.workspace = true
+anyhow.workspace = true
+slint = "1.19"
+open = "5"
+# TOLMACH_SHOT: snapshots of the screens.
+png = "0.18"
+
+[build-dependencies]
+slint-build = "1.19"

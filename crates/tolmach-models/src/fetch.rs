@@ -199,6 +199,9 @@ fn fetch_from(
     size: u64,
     progress: &mut dyn FnMut(u64) -> std::ops::ControlFlow<()>,
 ) -> Result<(), Failure> {
+    if url.starts_with("file://") {
+        return copy_local(url, part, have, size, progress);
+    }
     let resp = get(url, have)?;
     let mut offset = have;
     let mut file = match resp.status() {
@@ -239,6 +242,43 @@ fn fetch_from(
         }
     }
     file.flush().map_err(|e| Failure::Fatal(e.into()))?;
+    Ok(())
+}
+
+/// A `file://` URL, which only a development catalogue may hold
+/// (`Catalogue::load_dev`): copied from `have` on, like a download.
+fn copy_local(
+    url: &str,
+    part: &Path,
+    have: u64,
+    size: u64,
+    progress: &mut dyn FnMut(u64) -> std::ops::ControlFlow<()>,
+) -> Result<(), Failure> {
+    use std::io::{Seek, SeekFrom};
+    let path = url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.to_file_path().ok())
+        .ok_or_else(|| Failure::Fatal(anyhow::anyhow!("{url}: not a file path")))?;
+    let fatal = |e: std::io::Error| Failure::Fatal(anyhow::Error::new(e).context(format!("copying {}", path.display())));
+    let mut src = std::fs::File::open(&path).map_err(fatal)?;
+    if src.metadata().map_err(fatal)?.len() != size {
+        return Err(Failure::Fatal(anyhow::anyhow!("{}: not {size} bytes", path.display())));
+    }
+    src.seek(SeekFrom::Start(have)).map_err(fatal)?;
+    let mut out = std::fs::OpenOptions::new().create(true).append(true).open(part).map_err(fatal)?;
+    let mut buf = vec![0u8; 1 << 16];
+    let mut offset = have;
+    loop {
+        let n = src.read(&mut buf).map_err(fatal)?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buf[..n]).map_err(fatal)?;
+        offset += n as u64;
+        if progress(offset).is_break() {
+            return Err(Failure::Cancelled);
+        }
+    }
     Ok(())
 }
 

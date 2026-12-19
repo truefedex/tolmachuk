@@ -1,0 +1,2 @@
+# Pinned by size and SHA-256 in catalog.toml: never convert line endings.
+files/* -text

@@ -175,7 +175,12 @@ pub struct DeviceList {
 }
 
 /// Platform default socket path (on Windows a named pipe path).
+/// `TOLMACH_SOCKET` overrides it (development: a second app and daemon
+/// beside the ones in use); a config's `control_socket` overrides both.
 pub fn default_socket_path() -> PathBuf {
+    if let Some(p) = std::env::var_os("TOLMACH_SOCKET").filter(|p| !p.is_empty()) {
+        return PathBuf::from(p);
+    }
     #[cfg(windows)]
     {
         // Pipe names are machine-wide: one per user, so two users' daemons

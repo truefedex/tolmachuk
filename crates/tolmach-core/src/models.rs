@@ -21,6 +21,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The built-in catalogue's text.
+/// Names a catalogue file to use instead of the built-in one (development).
+pub const DEV_CATALOGUE_VAR: &str = "TOLMACH_CATALOG";
+
 pub const CATALOGUE_TOML: &str = include_str!("../../../config/model-catalog.toml");
 
 /// Engine-section key that names the package an engine was made from; its
@@ -465,15 +468,40 @@ impl fmt::Display for Unsupported {
 impl std::error::Error for Unsupported {}
 
 impl Catalogue {
-    /// The built-in catalogue.
+    /// The built-in catalogue, or the one `TOLMACH_CATALOG` names (see
+    /// [`Catalogue::load_dev`]). Programs started from one with the variable
+    /// set (the app starting `tolmachd`) use the same one.
     pub fn builtin() -> &'static Catalogue {
         static CAT: OnceLock<Catalogue> = OnceLock::new();
-        CAT.get_or_init(|| Catalogue::parse(CATALOGUE_TOML).expect("built-in model catalogue is valid"))
+        CAT.get_or_init(|| match std::env::var_os(DEV_CATALOGUE_VAR).filter(|v| !v.is_empty()) {
+            Some(path) => Catalogue::load_dev(Path::new(&path))
+                .unwrap_or_else(|e| panic!("{DEV_CATALOGUE_VAR}={}: {e:#}", Path::new(&path).display())),
+            None => Catalogue::parse(CATALOGUE_TOML).expect("built-in model catalogue is valid"),
+        })
     }
 
     pub fn parse(text: &str) -> crate::Result<Catalogue> {
         let cat: Catalogue = toml::from_str(text).context("parsing the model catalogue")?;
-        cat.validate()?;
+        cat.validate_urls(false)?;
+        Ok(cat)
+    }
+
+    /// A catalogue for development (`config/dev-catalog/catalog.toml`): its
+    /// URLs may be `file://`, and `{here}` in them is the file's folder.
+    pub fn load_dev(path: &Path) -> crate::Result<Catalogue> {
+        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let dir = std::path::absolute(path)?.parent().map(Path::to_path_buf).unwrap_or_default();
+        Catalogue::parse_dev(&text, &dir)
+    }
+
+    pub fn parse_dev(text: &str, here: &Path) -> crate::Result<Catalogue> {
+        let here = here.to_string_lossy().replace('\\', "/");
+        let here = if here.starts_with('/') { here } else { format!("/{here}") };
+        let mut cat: Catalogue = toml::from_str(text).context("parsing the model catalogue")?;
+        for f in cat.packages.iter_mut().flat_map(|p| p.files.iter_mut()) {
+            f.url = f.url.replace("{here}", &here);
+        }
+        cat.validate_urls(true)?;
         Ok(cat)
     }
 
@@ -481,6 +509,10 @@ impl Catalogue {
     /// tested packages are pinned is checked by a test, so that `models pin`
     /// can read a catalogue that is not pinned yet.
     pub fn validate(&self) -> crate::Result<()> {
+        self.validate_urls(false)
+    }
+
+    fn validate_urls(&self, file_urls: bool) -> crate::Result<()> {
         let mut ids = BTreeSet::new();
         let mut dirs = BTreeSet::new();
         for p in &self.packages {
@@ -525,7 +557,7 @@ impl Catalogue {
             }
             let mut names = BTreeSet::new();
             for f in &p.files {
-                if !f.url.starts_with("https://") {
+                if !(f.url.starts_with("https://") || (file_urls && f.url.starts_with("file://"))) {
                     bail!("model catalogue: {id}: {:?} is not an https URL", f.url);
                 }
                 let name = f.file_name();
@@ -699,6 +731,28 @@ impl Catalogue {
             packages: ids,
             chains,
         }
+    }
+}
+
+#[cfg(test)]
+mod dev_tests {
+    use super::*;
+
+    /// The dev catalogue loads, and its files are where its URLs say.
+    #[test]
+    fn dev_catalogue() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/dev-catalog/catalog.toml");
+        let cat = Catalogue::load_dev(&path).unwrap();
+        for f in cat.packages.iter().flat_map(|p| &p.files) {
+            let local = f.url.strip_prefix("file://").unwrap();
+            let local = if cfg!(windows) { local.trim_start_matches('/') } else { local };
+            assert_eq!(std::fs::metadata(local).unwrap().len(), f.size, "{}", f.url);
+        }
+        let set = cat.recommend(&Lang::new("ru"), &Lang::new("en"), Directions::Both, &RecommendOptions::default()).unwrap();
+        assert!(set.packages.contains(&"ast-stub".to_string()));
+        // file:// only there
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(Catalogue::parse(&text).is_err());
     }
 }
 

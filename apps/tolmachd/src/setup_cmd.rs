@@ -4,7 +4,7 @@
 use crate::models_cmd::{directions, Only};
 use anyhow::{bail, Context};
 use clap::Args;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tolmach_core::config::Config;
 use tolmach_core::lang::Lang;
 use tolmach_core::models::{Catalogue, Package, RecommendOptions};
@@ -37,12 +37,6 @@ pub struct SetupArgs {
     force: bool,
 }
 
-const HEADER: &str = "\
-# Written by `tolmachd setup` (and the simple app's Settings).
-# Run it again to change languages: it keeps the tuning in this file (VAD,
-# catch_up, early_speech, speed, voice, extra engine keys, [general]) and
-# rewrites the sessions' languages, devices and engines.
-";
 
 pub fn run(a: SetupArgs, path: &Path) -> anyhow::Result<()> {
     let cat = Catalogue::builtin();
@@ -59,7 +53,7 @@ pub fn run(a: SetupArgs, path: &Path) -> anyhow::Result<()> {
                 "{} was not written by `tolmachd setup`, or was changed beyond what it can keep; \
                  pass --force to replace it (the old file is kept as {})",
                 path.display(),
-                backup_path(path).display()
+                setup::backup_path(path).display()
             );
         }
     }
@@ -82,7 +76,7 @@ pub fn run(a: SetupArgs, path: &Path) -> anyhow::Result<()> {
     let dir_of = |p: &Package| inst.status(p).dir.unwrap_or_else(|| inst.dir.join(&p.install_dir));
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let cfg = setup::generate(&s, cat, &Machine { dir_of: &dir_of, cores }, base.as_ref())?;
-    let text = format!("{HEADER}\n{}", cfg.to_toml_string()?);
+    let text = setup::config_text(&cfg)?;
 
     let chains = s.chains(cat)?;
     let set = cat.model_set(chains);
@@ -100,7 +94,7 @@ pub fn run(a: SetupArgs, path: &Path) -> anyhow::Result<()> {
             std::fs::create_dir_all(dir)?;
         }
         if a.force && path.exists() {
-            let bak = backup_path(path);
+            let bak = setup::backup_path(path);
             std::fs::copy(path, &bak).with_context(|| format!("keeping {}", bak.display()))?;
             eprintln!("kept the old config as {}", bak.display());
         }
@@ -123,8 +117,4 @@ pub fn run(a: SetupArgs, path: &Path) -> anyhow::Result<()> {
         eprintln!("  tolmachd models download {}", missing.join(" "));
     }
     Ok(())
-}
-
-fn backup_path(path: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.bak", path.display()))
 }

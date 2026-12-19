@@ -1,7 +1,8 @@
 # Simple app: work plan
 
 Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
-on 2026-12-19. Phases 1–5 are built (2026-12-19); the rest is not.
+on 2026-12-19. Phases 1–6 are built (2026-12-19; Phase 6 tried on
+Windows only); the rest is not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -639,7 +640,7 @@ found Kokoro and Piper ru in the script's folder and pointed Gemma at
 `hangover_ms` survived a switch to uk/en; the example config was refused,
 and `--force` kept it as `.bak`.
 
-Hand edits in the app (Phase 6, not built): the app records the SHA-256 of
+Hand edits in the app (built in Phase 6): the app records the SHA-256 of
 the config it wrote in `app.toml`. If the file has changed since, it offers
 *Keep my changes* (generate with that file as `previous`) or *Reset*. If
 `read_back` fails, Settings becomes read-only and says "Customized in
@@ -874,78 +875,120 @@ Tests:
 
 ### Phase 6. The simple app: setup, start and stop, close guard, L
 
-`apps/tolmach`, binary `tolmach`, built on Slint (see Decisions). It starts
-the `tolmachd` found next to its own executable.
+**Built on 2026-12-19 and tried on Windows only.** The Mac checks below
+and the static check (Phase 8a) are still to do. What follows describes
+what was built.
 
-First step: build and run the `spikes/slint` prototype on a Mac (Apple
-Silicon). It builds there, and its snapshots (`SPIKE_SHOT`) show the Text test
-page correct with the macOS font names (Phase 7). Still to check in a real
-window:
-- the default renderer (femtovg on OpenGL, which Apple has deprecated) draws
-  sharply on Retina screens. If not, try Slint's Skia renderer on Metal;
-- closing the window *and* Quit (⌘Q, the app menu) both reach the close
-  guard. winit's default Quit may end the app without asking;
-- the app menu and a native menu bar (Slint's `MenuBar`) look right;
-- `rfd` opens the native save panel.
+`apps/tolmach`, binary `tolmach`, built on Slint 1.19 (see Decisions). It
+starts the `tolmachd` found next to its own executable, and *Advanced
+settings…* starts `tolmach-gui -c <config>` from the same folder. In a
+release build it is a Windows GUI program (no console).
 
-The same check on Linux (fontconfig, Wayland and X11, the portal dialog)
-comes later, before Linux packages.
+- `src/flow.rs`: the app's decisions in plain Rust, with tests. It decides
+  what to show on launch, the setup steps and when each can be left, what
+  *Apply* and the close button do, the device choices, and the state line.
+- `src/strings.rs`: the texts built in Rust. Texts in `ui/app.slint` are
+  marked `@tr(...)`, so both are ready for translation (Phase 10).
+- `src/main.rs`: the `App` state and the wiring. A 250 ms timer polls the
+  daemon link, the device list and the download.
 
-On launch:
+On launch (`flow::launch`):
 
-- No `app.toml` → setup.
-- A daemon already running → attach to it and show it. If it runs another
-  config (`Status.config_path`, e.g. one started from `tolmach-gui` or the
-  CLI), say so and offer to restart it with the app's settings.
-- A config from an earlier hand setup → the choice described in Phase 3.
+- `app.toml` has settings → the main window.
+- `app.toml` records that the hand config was kept → the main window
+  (Settings read-only).
+- No config → setup.
+- A config that `read_back` understands → its settings are adopted and
+  saved in `app.toml`, then the main window.
+- A config made by hand → a choice: *Set up automatically* (the file is
+  kept as `config.toml.bak`) or *Keep my settings*.
+- A daemon already running is attached to and shown. If it runs another
+  config (`Status.config_path`), a banner says so and offers *Restart with
+  my settings*.
 
-Setup steps are the ones in section 1. They use:
+Setup: Languages, Directions, Sound, Models, Ready. The Sound step offers
+"The call (Tolmach virtual …)", "My … (system default)" and the system's
+devices (names containing "tolmach" are left out). A chosen device that is
+missing shows as "(not connected)". The Models step lists the packages
+(role, name, languages, size, licence and source links) with free disk
+space, downloads them through `tolmachd models download --json` with a
+bar per package, and Next waits until all are installed. The last button,
+*Start translation*, writes the config and `app.toml`, then starts the
+daemon.
 
-- `models::my_languages`, `partners` and `recommend`;
-- `tolmachd devices --json`;
-- `tolmachd models list` and `download --json`;
-- the static check (Phase 8a), before the download.
+Main window: Start/Stop with a coloured dot, the phase text and its hint
+(errors in red with their hint). Three tabs:
 
-Main window:
+- *Conversation*: a plain list of the daemon's lines (Phase 7 makes it
+  the real view).
+- *Settings*: the setup pages in one page. *Apply* is active only when
+  something changed and every model it needs is installed (a config
+  naming missing models would only fail to start). The Models block, with
+  *Download*, then shows above the buttons. *Apply* saves, then restarts
+  translation if it is running. If the config was edited since the app wrote it, *Apply* asks
+  *Keep my changes* or *Reset*. If the config cannot be read back, the
+  page is read-only and says "customized in Advanced settings". *Reset to
+  automatic setup* and *Advanced settings…* are below it. *Models and storage* lists the
+  installed packages, marks those in use, and can delete the others.
+- *About*: version, the models' attributions, and Slint's `AboutSlint`
+  (the Royalty-free licence asks for it).
 
-- Start and Stop, with the phase text, and errors with their hints.
-- The Settings page, with *Apply* (restarts translation if it is running).
-- Models and storage.
-- *Advanced settings…*, which launches `tolmach-gui -c <config>`.
+Close guard (`flow::close`): when translation runs, closing asks *Stop
+translation and close*, *Keep running* or *Cancel*, with "Don't ask
+again". The answer is stored in `app.toml` (`close_while_translating`).
+During a download it always asks (*Stop the download and close* or
+*Cancel*), with no "Don't ask again". *Keep running* leaves the daemon
+running. The next launch attaches to it.
 
-Close guard:
+Config files (`tolmach_client::settings`):
 
-```rust
-ui.window().on_close_requested(move || {
-    let ui = weak.unwrap();
-    if ui.get_translating() && !ui.get_closing() {
-        ui.set_ask_close(true); // shows the modal
-        slint::CloseRequestResponse::KeepWindowShown
-    } else {
-        slint::CloseRequestResponse::HideWindow
-    }
-});
-```
+- `write_config` generates the config (`setup::generate`, with the old
+  file as `previous` when *Keep my changes*, otherwise a `.bak` copy
+  first), writes it atomically and returns its SHA-256 for `app.toml`.
+- `config_state`: Missing, Ours (the hash matches), Edited, or Foreign.
+- `setup::CONFIG_HEADER`, `config_text` and `backup_path` moved from
+  `tolmachd setup` into core so the app writes the same file.
 
-The modal offers *Stop translation and close*, *Keep running* and *Cancel*,
-plus "Don't ask again". The choice is stored in `app.toml`. The same guard
-covers a download in progress. The spike's version of this works (tried on
-Windows). On macOS it must also catch Quit (see the first step).
+For development and tests:
 
-Also in this phase:
+- **Dev catalogue.** `TOLMACH_CATALOG=config/dev-catalog/catalog.toml`
+  replaces the built-in catalogue. Its packages are `stub` engines with
+  tiny files under `config/dev-catalog/files`. URLs are `file://{here}/…`
+  (`{here}` is the catalogue's folder, and only a dev catalogue may use
+  `file://`). Setup, download, start and stop then run in seconds.
+- **`TOLMACH_SOCKET`** replaces the default control socket (a config's
+  `control_socket` still wins). A second app and daemon can then run
+  beside the ones in use.
+- **`TOLMACH_SHOT=<folder>`** writes PNG snapshots of the setup steps, the
+  main tabs, a failed start, the close guard and the hand-config choice,
+  then exits.
 
-- Every user-facing string is kept in one place, ready for translation
-  (Phase 10).
-- A dev catalogue for testing the whole flow offline. `TOLMACH_CATALOG=path`
-  loads a catalogue whose packages are `stub` engines with tiny files from a
-  local folder. Setup, download, check, start and conversation then run in
-  seconds.
+Tried on Windows, with the dev catalogue, a scratch config,
+`TOLMACH_MODELS` and `TOLMACH_SOCKET`: setup (only what I say), download,
+start, the close guard with *Keep running* and with *Stop translation and
+close*, a new launch that attached to the running daemon, Stop, closing
+without a question, and *Apply* turning on when a choice changes. Built
+but not yet tried by hand: *Apply* restarting a running daemon, the *Keep
+my changes* / *Reset* question after a hand edit, the download variant of
+the close guard, and the *Restart with my settings* banner.
 
-Tests:
+Still to do:
 
-- App-state logic in plain Rust: which step comes next, what *Apply* does.
-- Optionally, snapshots of the setup steps with `Window::take_snapshot`, as
-  the spike's `SPIKE_SHOT` mode takes them.
+- On a Mac (Apple Silicon): check that the default renderer (femtovg on
+  OpenGL) is sharp on Retina screens, or try Skia on Metal. Check that ⌘Q
+  and the app menu's Quit reach the close guard (winit's default Quit may
+  not). Check the app menu and a native `MenuBar`, and that `rfd` opens
+  the save panel (not used yet). Linux (fontconfig, Wayland, X11, the
+  portal dialog) comes before Linux packages.
+- The static check (Phase 8a) before the download. Today the Models step
+  shows only the free disk space.
+- Times in the conversation, and its view (Phase 7).
+
+Tests: `flow.rs` (launch, steps, partners, *Apply*, the close guard,
+device choices, the state line), `strings.rs` (sizes, labels),
+`settings.rs` (`write_config` keeps or resets, `app.toml` round trip), and
+`models.rs` (the dev catalogue loads, its files match, ru/en picks the stub,
+and the normal parser refuses `file://`).
 
 ### Phase 7. Conversation view, M
 

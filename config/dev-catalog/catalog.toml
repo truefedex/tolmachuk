@@ -1,0 +1,105 @@
+# A model catalogue for developing the simple app offline: every package is
+# a `stub` engine with a tiny file from ./files, so setup, download, start
+# and the conversation run in seconds, with no real models.
+#
+#   TOLMACH_CATALOG=config/dev-catalog/catalog.toml TOLMACH_MODELS=<scratch> tolmach -c <scratch>/config.toml
+#
+# `{here}` in a URL is this file's folder. `file://` URLs are accepted only in
+# a catalogue loaded from TOLMACH_CATALOG, never in the built-in one.
+
+[[package]]
+id = "ast-stub"
+name = "Stub translator"
+description = "Speech translation stand-in: answers with a fixed script"
+role = "ast"
+kind = "stub"
+source_languages = ["en", "ru", "uk"]
+target_languages = ["en", "ru", "uk"]
+quality = 1
+license = "none (test data)"
+license_url = "https://example.invalid/license"
+source_url = "https://example.invalid/source"
+tested = true
+ram_mb = 50
+install_dir = "dev-ast-stub"
+
+[[package.files]]
+url = "file://{here}/files/stub-ast.bin"
+size = 66
+sha256 = "c2f055ada13f09c1805664c0016f79ae8ce125892852c721218d504ab52c51cb"
+
+[package.engine]
+model = "{dir}/stub-ast.bin"
+script = ["Hello, can you hear me?", "Let us start the meeting.", "Thank you, see you tomorrow."]
+
+[[package]]
+id = "tts-stub-en"
+name = "Stub voice (English)"
+description = "Voice stand-in: beeps"
+role = "tts"
+kind = "stub"
+languages = ["en"]
+quality = 1
+license = "none (test data)"
+license_url = "https://example.invalid/license"
+source_url = "https://example.invalid/source"
+tested = true
+ram_mb = 10
+install_dir = "dev-tts-stub-en"
+
+[[package.files]]
+url = "file://{here}/files/stub-voice.bin"
+size = 47
+sha256 = "322488b34a20920565772b6647ee4a72bb0f8bce6b529fdcc484d6601d516e3a"
+
+[package.engine]
+model = "{dir}/stub-voice.bin"
+sample_rate = 22050
+
+[[package]]
+id = "tts-stub-ru"
+name = "Stub voice (Russian)"
+description = "Voice stand-in: beeps"
+role = "tts"
+kind = "stub"
+languages = ["ru"]
+quality = 1
+license = "none (test data)"
+license_url = "https://example.invalid/license"
+source_url = "https://example.invalid/source"
+tested = true
+ram_mb = 10
+install_dir = "dev-tts-stub-ru"
+
+[[package.files]]
+url = "file://{here}/files/stub-voice.bin"
+size = 47
+sha256 = "322488b34a20920565772b6647ee4a72bb0f8bce6b529fdcc484d6601d516e3a"
+
+[package.engine]
+model = "{dir}/stub-voice.bin"
+sample_rate = 22050
+
+[[package]]
+id = "tts-stub-uk"
+name = "Stub voice (Ukrainian)"
+description = "Voice stand-in: beeps"
+role = "tts"
+kind = "stub"
+languages = ["uk"]
+quality = 1
+license = "none (test data)"
+license_url = "https://example.invalid/license"
+source_url = "https://example.invalid/source"
+tested = true
+ram_mb = 10
+install_dir = "dev-tts-stub-uk"
+
+[[package.files]]
+url = "file://{here}/files/stub-voice.bin"
+size = 47
+sha256 = "322488b34a20920565772b6647ee4a72bb0f8bce6b529fdcc484d6601d516e3a"
+
+[package.engine]
+model = "{dir}/stub-voice.bin"
+sample_rate = 22050

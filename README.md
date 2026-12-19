@@ -246,6 +246,7 @@ llama context, its own recognizer state).
 | `crates/tolmach-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
 | `apps/tolmachd` | Daemon and CLI, including `tolmachd bench` (latency of a session's engines on this computer). |
 | `crates/tolmach-client` | What the GUIs share, free of any toolkit: the link to the daemon (status, events, conversation lines), launching and restarting `tolmachd`, the device list, `tolmachd models … --json` runners, the simple app's `app.toml`, fonts and writing direction per language. |
+| `apps/tolmach` | The simple app (Slint, work in progress, see `docs/simple-app-plan.md`): setup (languages, directions, sound, models), start and stop, settings, a close guard. For a quick try without real models: `TOLMACH_CATALOG=config/dev-catalog/catalog.toml` (stub packages from local files) with a scratch `-c` config, `TOLMACH_MODELS` and `TOLMACH_SOCKET`. |
 | `apps/tolmach-gui` | Settings window (eframe/egui, works on Linux, Windows, macOS). |
 
 ### Key design decisions

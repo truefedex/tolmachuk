@@ -11,6 +11,7 @@ members = [
     "crates/tolmach-client",
     "apps/tolmachd",
     "apps/tolmach-gui",
+    "apps/tolmach",
 ]
 
 [workspace.package]

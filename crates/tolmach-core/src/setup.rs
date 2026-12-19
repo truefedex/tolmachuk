@@ -159,6 +159,25 @@ pub struct Machine<'a> {
     pub cores: usize,
 }
 
+/// The comment at the top of a config written by `tolmachd setup` or the
+/// simple app.
+pub const CONFIG_HEADER: &str = "\
+# Written by `tolmachd setup` (and the simple app's Settings).
+# Run it again to change languages: it keeps the tuning in this file (VAD,
+# catch_up, early_speech, speed, voice, extra engine keys, [general]) and
+# rewrites the sessions' languages, devices and engines.
+";
+
+/// A generated config as written to disk: [`CONFIG_HEADER`], then the TOML.
+pub fn config_text(cfg: &Config) -> crate::Result<String> {
+    Ok(format!("{CONFIG_HEADER}\n{}", cfg.to_toml_string()?))
+}
+
+/// Where a config replaced by "Reset to automatic setup" (`--force`) is kept.
+pub fn backup_path(path: &std::path::Path) -> PathBuf {
+    PathBuf::from(format!("{}.bak", path.display()))
+}
+
 /// A fresh session's VAD for a chain. `ast` hears each phrase on its own, so
 /// it gets longer phrases than the cascade's default: these values, from A5
 /// in docs/ast-plan.md, are also `config/models.example.toml`'s.

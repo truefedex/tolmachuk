@@ -310,7 +310,12 @@ pub fn background_command(exe: &Path) -> std::process::Command {
 /// `tolmachd` next to this executable (installed or `cargo build` layout),
 /// otherwise whatever is on `PATH`.
 pub fn daemon_executable() -> PathBuf {
-    let name = format!("tolmachd{}", std::env::consts::EXE_SUFFIX);
+    sibling_executable("tolmachd")
+}
+
+/// A program of ours next to this executable, else whatever is on `PATH`.
+pub fn sibling_executable(base: &str) -> PathBuf {
+    let name = format!("{base}{}", std::env::consts::EXE_SUFFIX);
     if let Ok(me) = std::env::current_exe() {
         if let Some(dir) = me.parent() {
             let candidate = dir.join(&name);
