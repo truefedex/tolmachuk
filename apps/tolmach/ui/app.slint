@@ -22,6 +22,15 @@ export struct InstalledRow {
     used: bool,
 }
 
+export struct MeterItem {
+    label: string,
+    // 0..1
+    fill: float,
+    // loud enough to be taken as speech
+    heard: bool,
+    text: string,
+}
+
 export struct LineItem {
     me: bool,
     time: string,
@@ -139,9 +148,36 @@ component DevicesPage inherits VerticalLayout {
     in-out property <int> in-speak;
     in property <string> note;
     in property <bool> enabled: true;
+    // warnings about the routing, and the call app's help
+    in property <[string]> warnings;
+    in property <bool> show-call-app;
+    in property <[string]> call-apps;
+    in-out property <int> call-app;
+    in property <string> out-help;
+    in property <string> in-help;
     callback changed();
+    callback call-app-changed();
     callback refresh();
     spacing: 10px;
+    for w in root.warnings: Rectangle {
+        background: #dca02822;
+        border-radius: 4px;
+        VerticalLayout {
+            padding: 8px;
+            Text {
+                text: w;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.show-call-app: Labeled {
+        label: @tr("Call app");
+        ComboBox {
+            model: root.call-apps;
+            current-index <=> root.call-app;
+            selected => { root.call-app-changed(); }
+        }
+    }
     if root.show-out: VerticalLayout {
         spacing: 6px;
         Text {
@@ -166,7 +202,7 @@ component DevicesPage inherits VerticalLayout {
                 selected => { root.changed(); }
             }
         }
-        Note { text: @tr("In the call app, choose the Tolmach microphone as your microphone."); }
+        if root.out-help != "": Note { text: root.out-help; }
     }
     if root.show-in: VerticalLayout {
         spacing: 6px;
@@ -192,7 +228,7 @@ component DevicesPage inherits VerticalLayout {
                 selected => { root.changed(); }
             }
         }
-        Note { text: @tr("In the call app, choose the Tolmach speaker as your speaker."); }
+        if root.in-help != "": Note { text: root.in-help; }
     }
     HorizontalLayout {
         spacing: 10px;
@@ -473,6 +509,13 @@ export component AppWindow inherits Window {
     in-out property <int> in-listen;
     in-out property <int> in-speak;
     in property <string> devices-note;
+    in property <[string]> route-warnings;
+    in property <bool> show-call-app;
+    in property <[string]> call-apps;
+    in-out property <int> call-app;
+    in property <string> out-help;
+    in property <string> in-help;
+    in property <[MeterItem]> meters;
 
     in property <[ModelRow]> model-rows;
     in property <string> models-total;
@@ -523,6 +566,7 @@ export component AppWindow inherits Window {
     callback back();
     callback settings-changed();
     callback refresh-devices();
+    callback call-app-changed();
     callback download();
     callback cancel-download();
     callback open-url(string);
@@ -575,7 +619,10 @@ export component AppWindow inherits Window {
                 changed => { root.settings-changed(); }
             }
         }
-        if root.step == 2: VerticalLayout {
+        if root.step == 2: ScrollView {
+          vertical-stretch: 1;
+          VerticalLayout {
+            alignment: start;
             spacing: 12px;
             Heading { text: @tr("Where the sound goes"); }
             DevicesPage {
@@ -590,9 +637,17 @@ export component AppWindow inherits Window {
                 in-listen <=> root.in-listen;
                 in-speak <=> root.in-speak;
                 note: root.devices-note;
+                warnings: root.route-warnings;
+                show-call-app: root.show-call-app;
+                call-apps: root.call-apps;
+                call-app <=> root.call-app;
+                out-help: root.out-help;
+                in-help: root.in-help;
                 changed => { root.settings-changed(); }
+                call-app-changed => { root.call-app-changed(); }
                 refresh => { root.refresh-devices(); }
             }
+          }
         }
         if root.step == 3: ScrollView {
             vertical-stretch: 1;
@@ -645,7 +700,7 @@ export component AppWindow inherits Window {
             }
             Note { text: @tr("Every choice can be changed later in Settings."); }
         }
-        if root.step != 3: Rectangle { vertical-stretch: 1; }
+        if root.step != 2 && root.step != 3: Rectangle { vertical-stretch: 1; }
         Text {
             text: root.setup-error;
             color: #d0453a;
@@ -726,6 +781,35 @@ export component AppWindow inherits Window {
                     text: root.hint-text;
                     color: #c08a1e;
                     wrap: word-wrap;
+                }
+                for m in root.meters: HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: m.label;
+                        width: 110px;
+                        color: #888;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 140px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: #8884;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * m.fill;
+                            height: parent.height;
+                            border-radius: 4px;
+                            background: m.heard ? #2e9d63 : #999;
+                            animate width { duration: 400ms; }
+                        }
+                    }
+                    Text {
+                        text: m.text;
+                        color: m.heard ? #2e9d63 : #888;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }
@@ -874,7 +958,14 @@ export component AppWindow inherits Window {
                             in-listen <=> root.in-listen;
                             in-speak <=> root.in-speak;
                             note: root.devices-note;
+                            warnings: root.route-warnings;
+                            show-call-app: root.show-call-app;
+                            call-apps: root.call-apps;
+                            call-app <=> root.call-app;
+                            out-help: root.out-help;
+                            in-help: root.in-help;
                             changed => { root.settings-changed(); }
+                            call-app-changed => { root.call-app-changed(); }
                             refresh => { root.refresh-devices(); }
                         }
                         if !root.models-ready || root.downloading: ModelsPage {

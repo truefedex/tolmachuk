@@ -52,6 +52,40 @@ pub fn backends() -> Vec<&'static str> {
     v
 }
 
+/// Whether Tolmach's own devices are there, for `tolmachd devices --json`;
+/// `None` when this build cannot tell (no device support for this OS).
+/// `devices` is what [`list_devices`] found.
+#[allow(unused_variables)]
+pub fn virtual_devices(devices: &[DeviceInfo]) -> Option<tolmach_core::control::VirtualDevices> {
+    #[allow(unused_imports)]
+    use tolmach_core::control::{Presence, VirtualDevices};
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    {
+        return Some(VirtualDevices { mic: Presence::WhileTranslating, speaker: Presence::WhileTranslating });
+    }
+    #[cfg(all(feature = "cpal", target_os = "macos"))]
+    {
+        return Some(VirtualDevices::by_name(devices, true));
+    }
+    #[cfg(all(feature = "cpal", windows))]
+    {
+        let mut v = VirtualDevices::by_name(devices, false);
+        // the microphone is fed through the driver's control device: it must
+        // open and speak this build's protocol
+        #[cfg(feature = "windows-vmic")]
+        {
+            v.mic = match windows_vmic::ControlDevice::open() {
+                Ok(_) => Presence::Ready,
+                Err(e) if v.mic == Presence::Ready => Presence::Broken { problem: format!("{e:#}") },
+                Err(_) => Presence::Missing,
+            };
+        }
+        return Some(v);
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
 pub fn list_devices() -> tolmach_core::Result<Vec<DeviceInfo>> {
     #[cfg(feature = "cpal")]
     {

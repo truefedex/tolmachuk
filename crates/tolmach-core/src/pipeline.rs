@@ -23,6 +23,7 @@ use crate::audio::{samples_to_duration, AudioInput, AudioOutput, LinearResampler
 use crate::config::{CatchUpConfig, Chain, EarlySpeechConfig, SessionConfig};
 use crate::engine::*;
 use crate::event::{Event, EventKind, EventSender};
+use crate::level::{PeakMeter, SharedLevel};
 use crate::registry::EngineSet;
 use crate::stretch::TimeStretch;
 use crate::vad::{VadConfig, VadEvent, VadSegmenter};
@@ -257,6 +258,7 @@ impl Ctx {
 
 pub struct SessionHandle {
     name: String,
+    level: SharedLevel,
     stop: Arc<AtomicBool>,
     abort: Arc<AtomicBool>,
     finished: Arc<AtomicBool>,
@@ -282,6 +284,10 @@ impl SessionHandle {
     pub fn abort(&self) {
         self.abort.store(true, Ordering::SeqCst);
         self.stop();
+    }
+    /// The input's level now (`crate::level`), `None` before any audio.
+    pub fn input_level_dbfs(&self) -> Option<f32> {
+        self.level.get()
     }
     pub fn is_finished(&self) -> bool {
         self.finished.load(Ordering::SeqCst)
@@ -336,7 +342,10 @@ pub fn spawn_session(
 
     // capture: input -> resample -> VAD -> segments
     let vad_cfg = spec.vad.clone();
+    let level = SharedLevel::default();
+    let capture_level = level.clone();
     threads.push(ctx.spawn("capture", move |ctx| {
+        let mut meter = PeakMeter::default();
         let mut rs = LinearResampler::new(input.sample_rate(), proc_rate);
         let mut vad = VadSegmenter::new(vad_cfg, proc_rate);
         let mut buf = Vec::new();
@@ -372,6 +381,7 @@ pub fn spawn_session(
             }
             match input.read(Duration::from_millis(50))? {
                 ReadResult::Audio(chunk) => {
+                    capture_level.set(meter.push(&chunk.samples, chunk.sample_rate));
                     buf.clear();
                     rs.process(&chunk.samples, &mut buf);
                     vad.push(&buf, &mut ev);
@@ -379,7 +389,7 @@ pub fn spawn_session(
                         break;
                     }
                 }
-                ReadResult::Timeout => {}
+                ReadResult::Timeout => capture_level.set(meter.idle(0.05)),
                 ReadResult::Eof => break,
             }
         }
@@ -464,6 +474,7 @@ pub fn spawn_session(
 
     Ok(SessionHandle {
         name: ctx.name.clone(),
+        level,
         stop: ctx.stop,
         abort: ctx.abort,
         finished,

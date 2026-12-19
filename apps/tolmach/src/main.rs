@@ -16,6 +16,7 @@
 slint::include_modules!();
 
 mod flow;
+mod routing;
 mod strings;
 mod transcript;
 
@@ -31,6 +32,7 @@ use strings as s;
 use tolmach_client::conversation::ConvLine;
 use tolmach_client::daemon::{sibling_executable, DaemonLink, LaunchOptions};
 use tolmach_client::devices::{DeviceCatalog, DevicesView};
+use tolmach_client::text::Os;
 use tolmach_client::runner::{Models, ModelsRunner, Outcome, SelftestRunner};
 use tolmach_client::settings::{self as cs, AppFile, CloseChoice, ConfigState};
 use tolmach_core::check::{self as ck, Level, SelftestEvent, SelftestReport, SysInfo};
@@ -86,6 +88,9 @@ struct App {
     /// changed in place, so a line on screen (and a selection in it) is
     /// not rebuilt when another one changes.
     lines: Rc<VecModel<LineItem>>,
+    /// The input meters while translating, changed in place so their bars
+    /// move smoothly.
+    meters: Rc<VecModel<MeterItem>>,
     /// Setup ends by starting translation.
     setup_from_scratch: bool,
     /// Shown under the state line until the next start (a start that failed
@@ -152,6 +157,21 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 
 fn strings(v: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
     model(v.into_iter().map(SharedString::from).collect())
+}
+
+/// Makes `m` hold `new`, row by row.
+fn set_rows<T: Clone + PartialEq + 'static>(m: &VecModel<T>, new: Vec<T>) {
+    use slint::Model;
+    while m.row_count() > new.len() {
+        m.remove(m.row_count() - 1);
+    }
+    for (i, item) in new.into_iter().enumerate() {
+        if i >= m.row_count() {
+            m.push(item);
+        } else if m.row_data(i).as_ref() != Some(&item) {
+            m.set_row_data(i, item);
+        }
+    }
 }
 
 /// Makes `m` hold `new`, touching only the rows that changed: lines the
@@ -240,8 +260,12 @@ impl App {
         let cat = Catalogue::builtin();
         let lines = Rc::new(VecModel::default());
         ui.set_lines(ModelRc::from(lines.clone()));
+        let meters = Rc::new(VecModel::default());
+        ui.set_meters(ModelRc::from(meters.clone()));
+        ui.set_call_apps(strings(routing::apps().iter().map(|a| a.name.clone())));
         App {
             lines,
+            meters,
             ui: ui.as_weak(),
             cat,
             app_path: AppFile::path_beside(&config),
@@ -374,7 +398,45 @@ impl App {
         ui.set_out_speak(idx(1));
         ui.set_in_listen(idx(2));
         ui.set_in_speak(idx(3));
+        self.show_routing();
         self.show_dirty();
+    }
+
+    /// The Sound step's warnings and the call app's help.
+    fn show_routing(&self) {
+        let ui = self.ui();
+        let os = Os::current();
+        let notes = flow::route_notes(os, &self.draft, self.device_list.as_ref());
+        // the same words for two choices (both listen to the default) once
+        let mut texts: Vec<String> = Vec::new();
+        for t in notes.iter().map(|n| s::route_note(n, os)) {
+            if !texts.contains(&t) {
+                texts.push(t);
+            }
+        }
+        ui.set_route_warnings(strings(texts));
+        let (mic, speaker) = flow::call_routes(&self.draft);
+        let app = routing::app(self.app_file.call_app.as_deref());
+        ui.set_show_call_app(mic || speaker);
+        ui.set_call_app(routing::apps().iter().position(|a| a.id == app.id).unwrap_or(0) as i32);
+        let mut out_help = Vec::new();
+        if mic {
+            out_help.push(app.mic_help(os));
+        }
+        if os == Os::MacOs {
+            out_help.push(s::MIC_PERMISSION_MACOS.to_string());
+        }
+        ui.set_out_help(out_help.join("\n").into());
+        ui.set_in_help(if speaker { app.speaker_help(os) } else { String::new() }.into());
+    }
+
+    fn call_app_changed(&mut self) {
+        let i = self.ui().get_call_app().max(0) as usize;
+        if let Some(a) = routing::apps().get(i) {
+            self.app_file.call_app = Some(a.id.clone());
+            let _ = self.app_file.save(&self.app_path);
+        }
+        self.show_routing();
     }
 
     /// Apply is offered only when the draft differs from what was saved
@@ -764,6 +826,14 @@ impl App {
         let note = v.status.as_ref().and_then(|st| flow::other_config_note(st, &self.config));
         ui.set_banner(note.unwrap_or_default().into());
         ui.set_offer_restart(note.is_some() && self.app_file.settings.is_some());
+        let meters = flow::meters(v.status.as_ref(), self.app_file.settings.as_ref());
+        set_rows(
+            &self.meters,
+            meters
+                .into_iter()
+                .map(|m| MeterItem { label: m.label.into(), fill: m.fill, heard: m.heard, text: m.text.into() })
+                .collect(),
+        );
         let c = &v.conversation;
         if c.revision() != self.conversation_rev {
             self.conversation_rev = c.revision();
@@ -1068,6 +1138,7 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     on!(on_next, |a| a.next());
     on!(on_back, |a| a.back());
     on!(on_settings_changed, |a| a.settings_changed());
+    on!(on_call_app_changed, |a| a.call_app_changed());
     on!(on_refresh_devices, |a| {
         a.device_list = None;
         a.devices.refresh();
@@ -1279,6 +1350,37 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_models_warning(s::static_warnings(&found).join("\n").into());
             }
             32 => snap("models-warning.png"),
+            33 => {
+                // made-up routing problems, through the real texts
+                ui.set_models_warning(SharedString::new());
+                ui.set_step(Step::Devices.index() as i32);
+                let os = Os::current();
+                let notes = [flow::RouteNote::Missing { mic: true, speaker: true }, flow::RouteNote::SameMicrophone];
+                ui.set_route_warnings(strings(notes.iter().map(|n| s::route_note(n, os))));
+                let zoom = routing::app(Some("zoom"));
+                ui.set_show_call_app(true);
+                ui.set_call_app(0);
+                ui.set_out_help(zoom.mic_help(os).into());
+                ui.set_in_help(zoom.speaker_help(os).into());
+            }
+            34 => snap("sound-warnings.png"),
+            35 => {
+                ui.set_screen(1);
+                ui.set_tab(0);
+                ui.set_translating(true);
+                ui.set_state_kind(2);
+                ui.set_state_text("Translating · Russian ⇄ English".into());
+                ui.set_hint_text(SharedString::new());
+                let item = |label: &str, db: f32, hears: &str| {
+                    let (fill, heard) = flow::meter(Some(db));
+                    MeterItem { label: label.into(), fill, heard, text: if heard { hears } else { s::METER_QUIET }.into() }
+                };
+                set_rows(
+                    &app.borrow().meters,
+                    vec![item(s::METER_ME, -22.0, s::HEAR_YOU), item(s::METER_THEM, -70.0, s::HEAR_CALL)],
+                );
+            }
+            36 => snap("main-meters.png"),
             _ => {
                 let _ = slint::quit_event_loop();
             }

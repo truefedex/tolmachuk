@@ -2,6 +2,8 @@
 //! translation (Phase 10). Texts written in `ui/app.slint` are marked with
 //! `@tr(...)` there.
 
+use crate::flow::{RouteNote, Slot};
+use tolmach_client::text::Os;
 use tolmach_core::check::{Level, Reason, StaticCheck, Suggestion, Verdict};
 use tolmach_core::lang::Lang;
 use tolmach_core::setup::{INCOMING_SESSION, OUTGOING_SESSION};
@@ -166,6 +168,64 @@ pub fn partners_note(mine: &Lang, partners: &[Lang]) -> String {
     format!("For {}: {}", mine.english_name(), names.join(", "))
 }
 
+// ------------------------------------------------------------ routing ----
+
+/// Under "What I say" on macOS.
+pub const MIC_PERMISSION_MACOS: &str =
+    "The first time, macOS asks to let Tolmach use the microphone. If you said no: System Settings › Privacy & Security › Microphone, turn Tolmach on.";
+
+pub fn route_note(n: &RouteNote, os: Os) -> String {
+    match n {
+        RouteNote::Missing { mic, speaker } => {
+            let what = match (mic, speaker) {
+                (true, true) => "call apps can neither hear the translation nor send their sound to Tolmach",
+                (true, false) => "call apps cannot hear the translation",
+                _ => "Tolmach cannot hear the call",
+            };
+            let (thing, source) = match os {
+                Os::MacOs => ("audio plug-in", "drivers/macos/tolmach-audio"),
+                _ => ("audio driver", "drivers/windows/tolmach-vad"),
+            };
+            format!(
+                "The Tolmach {thing} is not installed, so {what}. Install it ({source}), then press Refresh. \
+                 Until then Tolmach works in person: choose a microphone and your speakers here."
+            )
+        }
+        RouteNote::Broken(problem) => format!("Tolmach's audio driver cannot be used: {problem}"),
+        RouteNote::WhileTranslating => format!(
+            "Tolmach's devices appear while it translates: start translation, then choose “{}” in the call app.",
+            crate::routing::device_names(os).0
+        ),
+        RouteNote::DefaultIsTolmach(slot) => match slot {
+            Slot::OutListen | Slot::InListen => {
+                "The system's default microphone is Tolmach's own device, so Tolmach would hear itself. Choose your microphone here."
+                    .into()
+            }
+            Slot::OutSpeak | Slot::InSpeak => "The system's default output is Tolmach's own device, so the translation would go back \
+                 into the call. Choose your speakers or headphones here."
+                .into(),
+        },
+        RouteNote::SystemDefaultIsTolmach { input: true } => "Windows made the Tolmach microphone its default microphone, so \
+             other programs hear nothing. Choose your own in Settings › System › Sound."
+            .into(),
+        RouteNote::SystemDefaultIsTolmach { input: false } => "Windows made the Tolmach speaker its default output, so other \
+             programs play where nobody hears them. Choose your own in Settings › System › Sound."
+            .into(),
+        RouteNote::SameMicrophone => "Both directions listen to the same microphone, so each would translate everything said. \
+             Translate one direction at a time, or use a second microphone for the other person."
+            .into(),
+    }
+}
+
+// ------------------------------------------------------------- meters ----
+
+pub const METER_ME: &str = "What you say";
+pub const METER_THEM: &str = "What they say";
+pub const METER_QUIET: &str = "Quiet";
+pub const HEAR_YOU: &str = "We hear you";
+pub const HEAR_CALL: &str = "The call's sound reaches Tolmach";
+pub const HEAR_THEM: &str = "We hear them";
+
 pub fn device(name: &str, default: bool) -> String {
     if default {
         format!("{name} (default)")
@@ -237,6 +297,24 @@ pub fn size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn route_texts() {
+        let n = RouteNote::Missing { mic: true, speaker: false };
+        let w = route_note(&n, Os::Windows);
+        assert!(w.starts_with("The Tolmach audio driver is not installed, so call apps cannot hear the translation."), "{w}");
+        assert!(w.contains("Install it (drivers/windows/tolmach-vad), then press Refresh. Until"), "{w}");
+        assert!(route_note(&n, Os::MacOs).contains("audio plug-in"));
+        assert!(route_note(&RouteNote::WhileTranslating, Os::Linux).contains("“Tolmach Mic (translated)”"));
+        for n in [
+            RouteNote::DefaultIsTolmach(Slot::InSpeak),
+            RouteNote::SystemDefaultIsTolmach { input: true },
+            RouteNote::SameMicrophone,
+        ] {
+            let t = route_note(&n, Os::Windows);
+            assert!(!t.contains("  ") && t.ends_with('.'), "{t}");
+        }
+    }
 
     #[test]
     fn sizes() {

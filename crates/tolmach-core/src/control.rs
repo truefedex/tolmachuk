@@ -149,6 +149,11 @@ pub struct SessionStatus {
     pub source_lang: Option<Lang>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_lang: Option<Lang>,
+    /// The input's level in dBFS (`tolmach_core::level`): the loudest of the
+    /// last moments, held and falling 20 dB/s. `None` before the first audio,
+    /// and from older daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_level_dbfs: Option<f32>,
 }
 
 /// One physical audio device, as `tolmachd devices --json` lists it (the GUI's
@@ -172,6 +177,59 @@ pub struct DeviceList {
     /// Set when devices could not be enumerated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Whether Tolmach's own devices are there. `None`: not known (a build
+    /// without device support, an older daemon).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub virtual_devices: Option<VirtualDevices>,
+}
+
+/// Tolmach's virtual microphone (call apps hear the translation from it)
+/// and speaker (call apps play the other side into it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VirtualDevices {
+    pub mic: Presence,
+    pub speaker: Presence,
+}
+
+/// Whether one of Tolmach's virtual devices is there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Presence {
+    Ready,
+    /// Not installed.
+    Missing,
+    /// Installed, but this `tolmachd` cannot use it (another driver version).
+    Broken { problem: String },
+    /// `tolmachd` makes it while it translates (PipeWire on Linux).
+    WhileTranslating,
+}
+
+/// The name (part of it) both endpoints of the Windows driver carry
+/// (`drivers/windows/tolmach-vad`): "Tolmach Virtual Microphone (Tolmach
+/// Virtual Audio Device)". Windows may rename the first part.
+pub const WINDOWS_DRIVER_DEVICE: &str = "Tolmach Virtual Audio Device";
+
+impl VirtualDevices {
+    /// From the device list alone: on Windows the driver's endpoints, on
+    /// macOS the audio plug-in's devices (exact names; each is both an input
+    /// and an output).
+    pub fn by_name(devices: &[DeviceInfo], macos: bool) -> Self {
+        let has = |found: bool| if found { Presence::Ready } else { Presence::Missing };
+        if macos {
+            let named = |n: &str| devices.iter().any(|d| d.name == n);
+            VirtualDevices {
+                mic: has(named(crate::config::MACOS_VIRTUAL_MIC_DEVICE)),
+                speaker: has(named(crate::config::MACOS_VIRTUAL_SPEAKER_DEVICE)),
+            }
+        } else {
+            let driver = |input: bool| {
+                devices
+                    .iter()
+                    .any(|d| d.name.contains(WINDOWS_DRIVER_DEVICE) && if input { d.is_input } else { d.is_output })
+            };
+            VirtualDevices { mic: has(driver(true)), speaker: has(driver(false)) }
+        }
+    }
 }
 
 /// Platform default socket path (on Windows a named pipe path).
@@ -293,5 +351,31 @@ mod tests {
         let s = r.status.unwrap();
         assert_eq!((s.phase, s.last_line_seq, s.resources), (Phase::Running, 0, None));
         assert_eq!(s.sessions[0].direction, None);
+        assert_eq!(s.sessions[0].input_level_dbfs, None);
+        let list: DeviceList = serde_json::from_str(r#"{"backends":[],"devices":[]}"#).unwrap();
+        assert_eq!(list.virtual_devices, None);
+    }
+
+    #[test]
+    fn virtual_devices_by_name() {
+        let dev = |name: &str, input: bool, output: bool| DeviceInfo {
+            name: name.into(),
+            is_input: input,
+            is_output: output,
+            default_input: false,
+            default_output: false,
+        };
+        let windows = [
+            dev("Speakers (Realtek)", false, true),
+            dev("Tolmach Virtual Speaker (Tolmach Virtual Audio Device)", false, true),
+        ];
+        let v = VirtualDevices::by_name(&windows, false);
+        assert_eq!((v.mic, v.speaker), (Presence::Missing, Presence::Ready));
+        let mac = [dev("Tolmach Mic", true, true), dev("Tolmach Speaker", true, true), dev("MacBook Pro Microphone", true, false)];
+        let v = VirtualDevices::by_name(&mac, true);
+        assert_eq!((v.mic, v.speaker), (Presence::Ready, Presence::Ready));
+        assert_eq!(VirtualDevices::by_name(&mac[2..], true).mic, Presence::Missing);
+        let j = serde_json::to_string(&Presence::Broken { problem: "v2".into() }).unwrap();
+        assert_eq!(j, r#"{"state":"broken","problem":"v2"}"#);
     }
 }

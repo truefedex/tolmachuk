@@ -421,6 +421,7 @@ mod tests {
                 direction: Some(Direction::Outgoing),
                 source_lang: Some(Lang::new("uk")),
                 target_lang: Some(Lang::new("en")),
+                input_level_dbfs: None,
             }],
             last_event_seq,
             last_line_seq: 0,

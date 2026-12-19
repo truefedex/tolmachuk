@@ -291,7 +291,10 @@ fn main() -> anyhow::Result<()> {
                 ..Default::default()
             };
             match tolmach_audio::list_devices() {
-                Ok(devs) => list.devices = devs,
+                Ok(devs) => {
+                    list.virtual_devices = tolmach_audio::virtual_devices(&devs);
+                    list.devices = devs;
+                }
                 Err(e) => list.error = Some(format!("{e:#}")),
             }
             println!("{}", serde_json::to_string_pretty(&list)?);
@@ -313,6 +316,15 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
                 Err(e) => println!("cannot list devices: {e:#}"),
+            }
+            if let Some(v) = tolmach_audio::list_devices().ok().and_then(|d| tolmach_audio::virtual_devices(&d)) {
+                let show = |p: &tolmach_core::control::Presence| match p {
+                    tolmach_core::control::Presence::Ready => "installed".to_string(),
+                    tolmach_core::control::Presence::Missing => "not installed".to_string(),
+                    tolmach_core::control::Presence::Broken { problem } => format!("cannot be used: {problem}"),
+                    tolmach_core::control::Presence::WhileTranslating => "made while translating".to_string(),
+                };
+                println!("Tolmach microphone: {}\nTolmach speaker:    {}", show(&v.mic), show(&v.speaker));
             }
         }
         Cmd::Engines => {

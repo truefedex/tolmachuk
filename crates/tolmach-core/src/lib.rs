@@ -26,6 +26,7 @@ pub mod control;
 pub mod engine;
 pub mod event;
 pub mod lang;
+pub mod level;
 pub mod models;
 pub mod pipeline;
 pub mod registry;

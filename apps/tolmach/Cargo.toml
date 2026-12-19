@@ -10,6 +10,9 @@ publish.workspace = true
 tolmach-core.workspace = true
 tolmach-client.workspace = true
 anyhow.workspace = true
+# The call apps' help (data/call-apps.toml).
+serde.workspace = true
+toml.workspace = true
 slint = "1.19"
 open = "5"
 # Conversation: local times, Copy all, Save….

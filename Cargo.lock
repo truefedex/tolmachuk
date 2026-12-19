@@ -5982,10 +5982,12 @@ dependencies = [
  "open",
  "png",
  "rfd",
+ "serde",
  "slint",
  "slint-build",
  "tolmach-client",
  "tolmach-core",
+ "toml 0.8.23",
 ]
 
 [[package]]

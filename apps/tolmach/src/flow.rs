@@ -5,7 +5,8 @@
 use crate::strings as s;
 use std::path::Path;
 use tolmach_client::settings::{AppFile, CloseChoice, ConfigState};
-use tolmach_core::config::{Config, Endpoint};
+use tolmach_client::text::Os;
+use tolmach_core::config::{Config, Direction, Endpoint};
 use tolmach_core::control::{DeviceList, Phase, Status};
 use tolmach_core::lang::Lang;
 use tolmach_core::models::{Catalogue, Directions, RecommendOptions};
@@ -340,6 +341,169 @@ pub fn choices(slot: Slot, devices: Option<&DeviceList>, current: &Endpoint) -> 
     c
 }
 
+// ------------------------------------------------------------ routing ----
+
+/// Something to say about where the sound goes (the Sound step and
+/// Settings). The words are `strings::route_note`'s.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RouteNote {
+    /// The call is chosen, but Tolmach's device for it is not installed.
+    Missing { mic: bool, speaker: bool },
+    /// Installed, but this Tolmach cannot use it.
+    Broken(String),
+    /// Tolmach's devices are made while it translates (Linux).
+    WhileTranslating,
+    /// This choice is the system default, and the system default is one of
+    /// Tolmach's own devices: Tolmach would hear itself, or speak into the
+    /// call's sound.
+    DefaultIsTolmach(Slot),
+    /// (Windows) the system made a Tolmach device its default: other
+    /// programs hear nothing, or play where nobody hears.
+    SystemDefaultIsTolmach { input: bool },
+    /// Both directions listen to the same microphone: each would translate
+    /// everything said.
+    SameMicrophone,
+}
+
+fn is_tolmach(name: &str) -> bool {
+    name.to_lowercase().contains("tolmach")
+}
+
+/// The slots in use with these directions.
+pub fn used_slots(directions: Directions) -> Vec<Slot> {
+    let (out, inc) = match directions {
+        Directions::Both => (true, true),
+        Directions::MineOnly => (true, false),
+        Directions::TheirsOnly => (false, true),
+    };
+    let mut v = Vec::new();
+    if out {
+        v.extend([Slot::OutListen, Slot::OutSpeak]);
+    }
+    if inc {
+        v.extend([Slot::InListen, Slot::InSpeak]);
+    }
+    v
+}
+
+pub fn route_notes(os: Os, st: &AppSettings, devices: Option<&DeviceList>) -> Vec<RouteNote> {
+    use tolmach_core::control::Presence;
+    let mut notes = Vec::new();
+    let used = used_slots(st.directions);
+    let uses = |slot: Slot, f: fn(&Endpoint) -> bool| used.contains(&slot) && f(slot.get(st));
+    let wants_mic = uses(Slot::OutSpeak, |e| matches!(e, Endpoint::VirtualMic { .. }));
+    let wants_speaker = uses(Slot::InListen, |e| matches!(e, Endpoint::VirtualSpeaker { .. }));
+
+    // Tolmach's own devices
+    if let Some(v) = devices.and_then(|d| d.virtual_devices.as_ref()) {
+        let missing = |p: &Presence| *p == Presence::Missing;
+        let (mic, speaker) = (wants_mic && missing(&v.mic), wants_speaker && missing(&v.speaker));
+        if mic || speaker {
+            notes.push(RouteNote::Missing { mic, speaker });
+        }
+        for (wanted, p) in [(wants_mic, &v.mic), (wants_speaker, &v.speaker)] {
+            if let (true, Presence::Broken { problem }) = (wanted, p) {
+                notes.push(RouteNote::Broken(problem.clone()));
+            }
+        }
+        if (wants_mic && v.mic == Presence::WhileTranslating) || (wants_speaker && v.speaker == Presence::WhileTranslating) {
+            notes.push(RouteNote::WhileTranslating);
+        }
+    }
+
+    // the system default is Tolmach's own device
+    let list = devices.map(|d| d.devices.as_slice()).unwrap_or_default();
+    let default_in = list.iter().find(|d| d.default_input).map(|d| d.name.as_str());
+    let default_out = list.iter().find(|d| d.default_output).map(|d| d.name.as_str());
+    let (mut told_in, mut told_out) = (false, false);
+    for slot in &used {
+        if *slot.get(st) != Endpoint::Default {
+            continue;
+        }
+        let default = if slot.listens() { default_in } else { default_out };
+        if default.is_some_and(is_tolmach) {
+            notes.push(RouteNote::DefaultIsTolmach(*slot));
+            *(if slot.listens() { &mut told_in } else { &mut told_out }) = true;
+        }
+    }
+    if os == Os::Windows {
+        if !told_in && default_in.is_some_and(is_tolmach) {
+            notes.push(RouteNote::SystemDefaultIsTolmach { input: true });
+        }
+        if !told_out && default_out.is_some_and(is_tolmach) {
+            notes.push(RouteNote::SystemDefaultIsTolmach { input: false });
+        }
+    }
+
+    // one microphone for both directions
+    if used.contains(&Slot::OutListen) && used.contains(&Slot::InListen) {
+        let mic = |e: &Endpoint| match e {
+            Endpoint::Default => Some(default_in.unwrap_or("\0default").to_string()),
+            Endpoint::Device { name } => Some(name.clone()),
+            _ => None,
+        };
+        if let (Some(a), Some(b)) = (mic(Slot::OutListen.get(st)), mic(Slot::InListen.get(st))) {
+            if a == b {
+                notes.push(RouteNote::SameMicrophone);
+            }
+        }
+    }
+    notes
+}
+
+/// Whether a direction speaks into the call (the call app's help for the
+/// microphone applies), and whether one listens to it (the speaker's).
+pub fn call_routes(st: &AppSettings) -> (bool, bool) {
+    let used = used_slots(st.directions);
+    (
+        used.contains(&Slot::OutSpeak) && matches!(Slot::OutSpeak.get(st), Endpoint::VirtualMic { .. }),
+        used.contains(&Slot::InListen) && matches!(Slot::InListen.get(st), Endpoint::VirtualSpeaker { .. }),
+    )
+}
+
+// ------------------------------------------------------------- meters ----
+
+/// The lowest level a meter shows (an empty bar).
+pub const METER_FLOOR_DBFS: f32 = -60.0;
+
+/// A meter for an input level: how full the bar is (0..1), and whether it
+/// is loud enough for the translator to take it as speech (the VAD's
+/// threshold).
+pub fn meter(dbfs: Option<f32>) -> (f32, bool) {
+    let Some(db) = dbfs else { return (0.0, false) };
+    let fill = ((db - METER_FLOOR_DBFS) / -METER_FLOOR_DBFS).clamp(0.0, 1.0);
+    (fill, db > tolmach_core::vad::VadConfig::default().min_level_dbfs)
+}
+
+/// One meter of the main screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Meter {
+    pub label: String,
+    pub fill: f32,
+    pub heard: bool,
+    pub text: &'static str,
+}
+
+/// A meter per running session, while translating. `settings` says whether
+/// "what they say" listens to the call or to a microphone.
+pub fn meters(status: Option<&Status>, settings: Option<&AppSettings>) -> Vec<Meter> {
+    let Some(st) = status.filter(|st| st.phase == Phase::Running) else { return Vec::new() };
+    let from_call = settings.is_none_or(|s| matches!(s.incoming.listen, Endpoint::VirtualSpeaker { .. }));
+    st.sessions
+        .iter()
+        .filter(|x| x.running)
+        .map(|x| {
+            let (fill, heard) = meter(x.input_level_dbfs);
+            let (label, hears) = match x.direction {
+                Some(Direction::Outgoing) => (s::METER_ME.to_string(), s::HEAR_YOU),
+                Some(Direction::Incoming) => (s::METER_THEM.to_string(), if from_call { s::HEAR_CALL } else { s::HEAR_THEM }),
+                None => (x.name.clone(), s::HEAR_THEM),
+            };
+            Meter { label, fill, heard, text: if heard { hears } else { s::METER_QUIET } }
+        })
+        .collect()
+}
+
 // --------------------------------------------------------- state line ----
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -399,7 +563,7 @@ pub fn state_line(status: Option<&Status>, exited: Option<&str>, restarting: boo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tolmach_core::control::{DeviceInfo, Hint, HintKind, SessionStatus};
+    use tolmach_core::control::{DeviceInfo, Hint, HintKind, Presence, SessionStatus, VirtualDevices};
 
     fn cat() -> &'static Catalogue {
         Catalogue::builtin()
@@ -440,6 +604,7 @@ mod tests {
                 direction: None,
                 source_lang: Some(Lang::new("ru")),
                 target_lang: Some(Lang::new("en")),
+                input_level_dbfs: None,
             }],
             last_event_seq: 0,
             last_line_seq: 0,
@@ -541,6 +706,7 @@ mod tests {
                 dev("Tolmach Virtual Speaker", true, false),
             ],
             error: None,
+            virtual_devices: None,
         };
         let c = choices(Slot::InListen, Some(&list), &Endpoint::Default);
         assert_eq!(c.labels, [s::CALL_SPEAKER, s::MIC_DEFAULT, "Headset Mic (default)"]);
@@ -553,6 +719,116 @@ mod tests {
         let mut st = settings();
         Slot::InSpeak.set(&mut st, Endpoint::Device { name: "x".into() });
         assert_eq!(Slot::InSpeak.get(&st), &Endpoint::Device { name: "x".into() });
+    }
+
+    fn list(devices: Vec<DeviceInfo>, mic: Presence, speaker: Presence) -> DeviceList {
+        DeviceList {
+            backends: vec![],
+            devices,
+            error: None,
+            virtual_devices: Some(VirtualDevices { mic, speaker }),
+        }
+    }
+
+    #[test]
+    fn routing_notes() {
+        use Presence::*;
+        let both = settings(); // the defaults: my mic → the call, the call → my speakers
+        let laptop = || vec![dev("Mic", true, true), dev("Speakers", false, true)];
+        // all there: nothing to say
+        assert_eq!(route_notes(Os::Windows, &both, Some(&list(laptop(), Ready, Ready))), []);
+        // not known (a build without devices): nothing either
+        assert_eq!(route_notes(Os::Windows, &both, None), []);
+        // the driver is missing; only what is used counts
+        let missing = list(laptop(), Missing, Missing);
+        assert_eq!(route_notes(Os::Windows, &both, Some(&missing)), [RouteNote::Missing { mic: true, speaker: true }]);
+        let mut mine = both.clone();
+        mine.directions = Directions::MineOnly;
+        assert_eq!(route_notes(Os::Windows, &mine, Some(&missing)), [RouteNote::Missing { mic: true, speaker: false }]);
+        // in person: no call device is used
+        let mut person = mine.clone();
+        Slot::OutSpeak.set(&mut person, Endpoint::Default);
+        assert_eq!(route_notes(Os::Windows, &person, Some(&missing)), []);
+        let broken = list(laptop(), Broken { problem: "v1".into() }, Ready);
+        assert_eq!(route_notes(Os::Windows, &both, Some(&broken)), [RouteNote::Broken("v1".into())]);
+        assert_eq!(
+            route_notes(Os::Linux, &both, Some(&list(laptop(), WhileTranslating, WhileTranslating))),
+            [RouteNote::WhileTranslating]
+        );
+    }
+
+    #[test]
+    fn a_tolmach_default_device_is_noticed() {
+        use Presence::*;
+        let both = settings();
+        let tolmach_mic = dev("Tolmach Virtual Microphone (Tolmach Virtual Audio Device)", true, true);
+        let tolmach_out = dev("Tolmach Virtual Speaker (Tolmach Virtual Audio Device)", false, true);
+        // my microphone is "the system default", which is Tolmach's: it hears itself
+        let l = list(vec![tolmach_mic.clone(), dev("Speakers", false, true)], Ready, Ready);
+        assert_eq!(route_notes(Os::Windows, &both, Some(&l)), [RouteNote::DefaultIsTolmach(Slot::OutListen)]);
+        // a microphone chosen by name: only Windows' own warning remains
+        let mut named = both.clone();
+        Slot::OutListen.set(&mut named, Endpoint::Device { name: "Headset".into() });
+        assert_eq!(route_notes(Os::Windows, &named, Some(&l)), [RouteNote::SystemDefaultIsTolmach { input: true }]);
+        // macOS: a Tolmach default may be on purpose (an app with no speaker setting)
+        assert_eq!(route_notes(Os::MacOs, &named, Some(&l)), []);
+        // the translation would go into the call's own sound
+        let l = list(vec![dev("Mic", true, true), tolmach_out], Ready, Ready);
+        assert_eq!(route_notes(Os::MacOs, &both, Some(&l)), [RouteNote::DefaultIsTolmach(Slot::InSpeak)]);
+    }
+
+    #[test]
+    fn one_microphone_for_both_directions() {
+        let mut st = settings();
+        let l = list(vec![dev("Mic", true, true), dev("Speakers", false, true)], Presence::Ready, Presence::Ready);
+        Slot::OutSpeak.set(&mut st, Endpoint::Default);
+        Slot::InListen.set(&mut st, Endpoint::Default);
+        assert_eq!(route_notes(Os::Windows, &st, Some(&l)), [RouteNote::SameMicrophone]);
+        // the default and the same microphone by name
+        Slot::InListen.set(&mut st, Endpoint::Device { name: "Mic".into() });
+        assert_eq!(route_notes(Os::Windows, &st, Some(&l)), [RouteNote::SameMicrophone]);
+        // two microphones
+        Slot::InListen.set(&mut st, Endpoint::Device { name: "Second mic".into() });
+        assert_eq!(route_notes(Os::Windows, &st, Some(&l)), []);
+        // one direction at a time
+        Slot::InListen.set(&mut st, Endpoint::Default);
+        st.directions = Directions::TheirsOnly;
+        assert_eq!(route_notes(Os::Windows, &st, Some(&l)), []);
+        assert_eq!(call_routes(&st), (false, false));
+        assert_eq!(call_routes(&settings()), (true, true));
+    }
+
+    #[test]
+    fn meter_fill() {
+        assert_eq!(meter(None), (0.0, false));
+        assert_eq!(meter(Some(-100.0)), (0.0, false));
+        let (fill, heard) = meter(Some(-30.0));
+        assert!((fill - 0.5).abs() < 1e-6 && heard);
+        assert!(!meter(Some(-50.0)).1);
+        assert_eq!(meter(Some(3.0)).0, 1.0);
+    }
+
+    #[test]
+    fn meters_while_translating() {
+        let mut st = status(None, Phase::Running);
+        st.sessions[0].direction = Some(Direction::Outgoing);
+        st.sessions[0].input_level_dbfs = Some(-20.0);
+        let mut them = st.sessions[0].clone();
+        them.direction = Some(Direction::Incoming);
+        them.input_level_dbfs = None;
+        st.sessions.push(them);
+        let m = meters(Some(&st), Some(&settings()));
+        assert_eq!(m.len(), 2);
+        assert_eq!((m[0].label.as_str(), m[0].heard, m[0].text), (s::METER_ME, true, s::HEAR_YOU));
+        assert_eq!((m[1].label.as_str(), m[1].fill, m[1].text), (s::METER_THEM, 0.0, s::METER_QUIET));
+        // in person, "what they say" comes from a microphone
+        let mut person = settings();
+        Slot::InListen.set(&mut person, Endpoint::Default);
+        st.sessions[1].input_level_dbfs = Some(-10.0);
+        assert_eq!(meters(Some(&st), Some(&person))[1].text, s::HEAR_THEM);
+        assert_eq!(meters(Some(&st), None)[1].text, s::HEAR_CALL);
+        assert!(meters(Some(&status(None, Phase::Stopping)), None).is_empty());
+        assert!(meters(None, None).is_empty());
     }
 
     #[test]

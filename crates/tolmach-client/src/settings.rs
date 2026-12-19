@@ -31,6 +31,10 @@ pub struct AppFile {
     /// The last computer check, for the packages and processor it ran on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computer_check: Option<CheckRecord>,
+    /// The call app whose help the Sound step shows (an id of the app's
+    /// `data/call-apps.toml`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_app: Option<String>,
 }
 
 /// A computer check's report, kept with what it depends on ([`check_key`]).
@@ -222,6 +226,7 @@ mod tests {
             close_while_translating: Some(CloseChoice::Keep),
             settings: Some(s),
             computer_check: Some(CheckRecord { key: "k".into(), report: report() }),
+            call_app: Some("zoom".into()),
         };
         let dir = std::env::temp_dir().join(format!("tolmach-app-toml-{}", std::process::id()));
         let path = dir.join("app.toml");
@@ -336,7 +341,7 @@ mod tests {
         assert!(managed_by_app(Some(&app), &cfg, cat));
         assert!(!managed_by_app(None, &cfg, cat), "no app.toml");
         assert!(!managed_by_app(Some(&AppFile::default()), &cfg, cat));
-        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)), computer_check: None };
+        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)), computer_check: None, call_app: None };
         assert!(!managed_by_app(Some(&other), &cfg, cat), "other languages");
         assert!(!managed_by_app(Some(&app), &Config::example(), cat), "a hand-written config");
     }

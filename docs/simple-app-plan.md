@@ -1,8 +1,8 @@
 # Simple app: work plan
 
 Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
-on 2026-12-19. Phases 1–8 are built (Phase 8 on 2026-12-20; Phases 6–8 tried on
-Windows only); the rest is not.
+on 2026-12-19. Phases 1–9 are built (Phases 8 and 9 on 2026-12-20; Phases 6–9
+tried on Windows only); the rest is not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -669,8 +669,7 @@ Tests (no models), in `setup.rs`:
 
 ### Phase 4. Daemon and protocol for a friendly client, M
 
-**Done on 2026-12-19,** except input levels (item 5), which wait for
-Phase 9. What follows describes what was built. All protocol changes are
+**Done on 2026-12-19;** input levels (item 5) were added in Phase 9. What follows describes what was built. All protocol changes are
 additions with `serde(default)`: older clients keep working, and newer
 clients read older daemons (tests parse the old JSON shapes).
 
@@ -746,7 +745,8 @@ clients read older daemons (tests parse the old JSON shapes).
    of one thread (400 = four busy). RSS may not count GPU memory (Metal,
    Vulkan's shared memory on Iris Xe): compare with Activity Monitor or Task
    Manager on the first real run.
-5. **Input levels**: not built; Phase 9.
+5. **Input levels** (Phase 9): `SessionStatus.input_level_dbfs`, see
+   Phase 9.
 
 `tolmach-gui` shows the phase in its status line (starting with its step,
 failed with the hint).
@@ -1272,44 +1272,133 @@ Tests:
 
 ### Phase 9. Audio routing help and checks, M
 
-Help texts are stored as data, one per operating system and call app. They
-appear under *Listen to* and *Speak to* and cover:
+**Built on 2026-12-20; tried on Windows only.** What follows describes what
+was built.
 
-- Zoom;
-- Microsoft Teams;
-- Google Meet in Chrome or Edge (reload the page to see a new device);
-- Discord;
-- Telegram;
-- WhatsApp.
+**Input levels** (left over from Phase 4):
 
-Per operating system:
+- `tolmach_core::level`: `PeakMeter` holds the loudest chunk's RMS level
+  and lets it fall 20 dB/s. A client that asks twice a second still sees
+  a syllable said in between. The floor is -100 dBFS, never `-inf`, which
+  JSON cannot carry.
+- The capture stage measures every chunk it reads, before resampling, and
+  falls while the device delivers nothing.
+  `SessionHandle::input_level_dbfs()`; the daemon copies it into
+  `SessionStatus.input_level_dbfs` every 50 ms. Older daemons leave it
+  out (a test parses the old shape).
+- Tried: a scratch daemon on its own pipe, `synthetic` input and `null`
+  output, reported about -16 dBFS while the test speech played and fell
+  towards -33 in its pauses.
 
-- **macOS.**
-  - Detect the Tolmach audio plug-in in the device list ("Tolmach Mic",
-    "Tolmach Speaker"), and say how to install it when it is missing; until
-    it is installed only in-person use works. A user with another loopback
-    device (BlackHole) can pick it per direction.
-  - Explain choosing "Tolmach Mic" as the microphone in the call app, and the
-    call's output for *Listen to the call*: the virtual speaker, or a
-    Core Audio tap (see the prerequisites).
-  - Explain the microphone permission: System Settings › Privacy & Security
-    › Microphone.
-- **Windows.**
-  - Detect the driver (`\\.\TolmachVAD` opens, or the device list shows it)
-    and say what to do when it is missing.
-  - Warn when a Tolmach device is the Windows default input or output (from
-    the `DeviceList` default flags).
-  - Explain how to set an app's output: Settings › System › Sound › Volume
-    mixer.
-- **Linux** (later). The virtual devices exist only while translation runs.
-  The app says: "Start translation, then choose Tolmach Mic in the call app."
+**Tolmach's devices** in `tolmachd devices [--json]`:
+`DeviceList.virtual_devices { mic, speaker }`, each `ready`, `missing`,
+`broken { problem }` or `while_translating`; `None` when the build cannot
+tell (no device support, an older daemon), and then the app warns of
+nothing.
 
-Level meters for each direction while translating ("we hear you", "the
-call's sound reaches Tolmach"), from the Phase 4 input levels.
+- **Windows.** Both endpoints of the driver carry "Tolmach Virtual Audio
+  Device" in their name (`VirtualDevices::by_name`, told apart by
+  input/output: Windows may rename the first part). The microphone must
+  also open `\\.\TolmachVAD` and speak this build's protocol, else
+  `broken` with the reason ("reinstall the driver").
+- **macOS.** The plug-in's devices by their exact names, "Tolmach Mic" and
+  "Tolmach Speaker". Not tried: unit tests only.
+- **Linux.** `while_translating`: PipeWire makes them while the daemon
+  runs.
+- Tried on this computer, where the driver is installed: both `ready`.
+- Opening `\\.\TolmachVAD` for the check is harmless while a daemon feeds
+  the driver: the control device is not exclusive, and opening and
+  closing a handle does nothing in the driver (`tolmachctl.cpp`).
 
-Not handled: both directions in person with one microphone, because both
-directions would hear everything. In person the app offers one direction at
-a time, or two microphones.
+**Checks** (`flow::route_notes`, the operating system passed in, so all three
+are tested on Windows), shown on the Sound step and in Settings above the
+device choices:
+
+- the call is chosen but Tolmach's device is missing: say which way stops
+  working, how to install it, and that in-person use works until then;
+  the choices are not changed. "How to install" names the source folder
+  (`drivers/windows/tolmach-vad`, `drivers/macos/tolmach-audio`) for now:
+  a placeholder until the installer (a prerequisite, M4) ships the driver;
+- the device is there but cannot be used (`broken`), with the reason;
+- Linux: the devices appear while translating ("start translation, then
+  choose “Tolmach Mic (translated)” in the call app");
+- a choice is "the system default" while the system's default device is
+  Tolmach's own: Tolmach would hear itself, or speak into the call. This
+  is a loop, not a cosmetic issue, and is checked on every system;
+- on Windows also a Tolmach device as the system default when no choice
+  uses it (Windows makes newly installed devices the default): other
+  programs hear nothing, or play where nobody hears. On macOS a Tolmach
+  default can be on purpose (an app with no speaker setting), so it is
+  not reported;
+- **both directions listen to the same microphone** (the defaults, or the
+  default and the same device by name): each would translate everything
+  said; translate one direction at a time, or use a second microphone.
+  This is the "not handled" case of the original plan, now reported.
+
+**Help for the call app**, as data: `apps/tolmach/data/call-apps.toml`,
+compiled in (`src/routing.rs`). One text per app and system (`windows`,
+`macos`, `linux`, or `any`), with `{mic}` and `{speaker}` replaced by
+that system's names of Tolmach's devices. The apps are Zoom, Microsoft
+Teams, Google Meet (Chrome or Edge, "reload the page if it is not in the
+list"), Discord, Telegram, WhatsApp and "Another app".
+
+- A *Call app* choice on the Sound step and in Settings, shown when a
+  direction uses the call. It is kept in `app.toml` (`call_app`), not in
+  the config.
+- The app's text for the microphone is shown under *What I say*, and the
+  one for the speaker under *What they say*. On Windows the speaker text
+  of an app without its own speaker setting adds *Settings › System ›
+  Sound › Volume mixer*.
+- On macOS such an app needs the Mac's output set to Tolmach Speaker, so
+  the text also says to choose your headphones in *Speak to*. Otherwise
+  the default-device check above fires.
+- On macOS, *What I say* also explains the microphone permission (System
+  Settings › Privacy & Security › Microphone).
+- **The texts are not checked by hand** (`checked = ""` for every app). The
+  Zoom, Teams, Meet and Discord paths are what those apps have shown for
+  years. For Telegram and WhatsApp no reliable path was found, so their
+  texts are generic ("in its call settings"; "during a call, the menu
+  (…)") with the system-level fallback. Try them in the apps, then fill
+  in `checked`.
+
+**Level meters** on the main screen while translating (`flow::meters`), one
+per running session:
+
+- *What you say* shows "We hear you";
+- *What they say* shows "The call's sound reaches Tolmach", or "We hear
+  them" when it listens to a microphone;
+- each shows "Quiet" below the VAD's default threshold (-45 dBFS). The
+  generator does not write `min_level_dbfs`, so the meter and the VAD
+  agree, except in a config where it was changed by hand;
+- the bar spans -60 to 0 dBFS and moves smoothly between the 2 Hz
+  updates.
+
+Other changes:
+
+- The Sound step scrolls.
+- `TOLMACH_SHOT` adds the Sound step with made-up warnings and the main
+  screen with meters.
+- The snapshots of the real Sound step (devices of this computer) show the
+  help and no warnings, as expected.
+
+Not tried:
+
+- the meters in the live window with a real microphone;
+- a missing or old driver on a real computer (only unit tests and made-up
+  snapshots);
+- anything on macOS or Linux.
+
+Tests:
+
+- `level.rs`: dBFS, hold and fall.
+- `control.rs`: the old JSON shapes; matching by name on Windows and on
+  macOS.
+- `flow.rs`: route notes for a missing, broken or Linux device, only for
+  directions in use; Tolmach as the default for a choice and for the
+  system (Windows only); one microphone for both directions; meters.
+- `routing.rs`: every app has both texts for every system, with no
+  placeholder left.
+- `strings.rs`: the note texts.
 
 ### Phase 10. Polish, S or M each
 

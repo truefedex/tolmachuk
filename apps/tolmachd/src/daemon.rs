@@ -151,6 +151,7 @@ fn start_and_supervise(cfg: &Config, opts: &RunOptions, state: &Arc<DaemonState>
             direction: s.direction_or_guess(),
             source_lang: Some(s.source_lang.clone()),
             target_lang: Some(s.target_lang.clone()),
+            input_level_dbfs: None,
         });
         handles.push(spawn_session(spec, input, output, ev_tx.clone())?);
     }
@@ -171,6 +172,7 @@ fn start_and_supervise(cfg: &Config, opts: &RunOptions, state: &Arc<DaemonState>
             let mut st = state.sessions.lock();
             for (h, s) in handles.iter().zip(st.iter_mut()) {
                 s.running = !h.is_finished();
+                s.input_level_dbfs = h.input_level_dbfs();
             }
         }
         if handles.iter().all(SessionHandle::is_finished) {
