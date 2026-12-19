@@ -114,18 +114,26 @@ impl DaemonLink {
         });
     }
 
-    /// Launch `tolmachd -c <config> run` detached from the window.
+    /// Launch `tolmachd -c <config> run` detached from the window. What it
+    /// prints and logs goes to `tolmachd.log` beside the config, the last
+    /// run's only.
     pub fn launch(&self, config_path: &Path) {
         let exe = daemon_executable();
+        let log = config_path.with_file_name("tolmachd.log");
         let mut cmd = background_command(&exe);
-        cmd.arg("-c")
-            .arg(config_path)
-            .arg("run")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null());
-        let res = cmd.spawn();
-        self.view.lock().note = Some(match res {
-            Ok(child) => format!("started {} (pid {})", exe.display(), child.id()),
+        cmd.arg("-c").arg(config_path).arg("run").stdin(std::process::Stdio::null());
+        let log_note = match std::fs::File::create(&log).and_then(|f| Ok((f.try_clone()?, f))) {
+            Ok((out, err)) => {
+                cmd.stdout(out).stderr(err);
+                format!("log: {}", log.display())
+            }
+            Err(e) => {
+                cmd.stdout(std::process::Stdio::null());
+                format!("no log ({}: {e})", log.display())
+            }
+        };
+        self.view.lock().note = Some(match cmd.spawn() {
+            Ok(child) => format!("started {} (pid {}), {log_note}", exe.display(), child.id()),
             Err(e) => format!("could not start {}: {e}", exe.display()),
         });
     }

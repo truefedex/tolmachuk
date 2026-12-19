@@ -40,7 +40,7 @@ clap = { version = "4", features = ["derive"] }
 dirs = "6"
 hound = "3.5"
 ringbuf = "0.4"
-eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "accesskit"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland", "accesskit"] }
 
 [profile.release]
 lto = "thin"
