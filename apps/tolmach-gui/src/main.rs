@@ -6,8 +6,6 @@
 //! engine, and the same binary works on Linux, Windows and macOS.
 
 mod app;
-mod daemon;
-mod devices;
 mod langs;
 
 use std::path::PathBuf;

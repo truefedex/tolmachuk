@@ -55,14 +55,7 @@ struct Marker {
     sha256: Vec<String>,
 }
 
-/// The result of [`Installer::verify`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Verified {
-    pub id: String,
-    pub dir: PathBuf,
-    /// Empty when every file matches the catalogue.
-    pub problems: Vec<String>,
-}
+pub use tolmach_core::models::Verified;
 
 impl Installer {
     /// The models folder `dir`, with the legacy folder searched too (when it

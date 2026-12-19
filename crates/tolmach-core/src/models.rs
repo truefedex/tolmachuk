@@ -288,6 +288,15 @@ impl InstallState {
     }
 }
 
+/// What `tolmachd models verify --json` prints, one per line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Verified {
+    pub id: String,
+    pub dir: PathBuf,
+    /// Empty when every file matches the catalogue.
+    pub problems: Vec<String>,
+}
+
 /// What `tolmachd models list --json` prints.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelList {

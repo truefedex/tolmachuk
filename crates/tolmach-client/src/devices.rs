@@ -1,8 +1,7 @@
-//! Audio device list for the "Device" endpoint picker. The GUI has no audio
-//! backend of its own: it runs `tolmachd devices --json` in the background,
-//! which works whether or not the daemon is running.
+//! Audio device list for device pickers. The apps have no audio backend of
+//! their own: this runs `tolmachd devices --json` in the background, which
+//! works whether or not the daemon is running.
 
-use eframe::egui;
 use parking_lot::Mutex;
 use std::sync::Arc;
 use tolmach_core::control::DeviceList;
@@ -13,35 +12,41 @@ struct State {
     list: Option<Result<DeviceList, String>>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct DeviceCatalog {
     state: Arc<Mutex<State>>,
+    repaint: Arc<dyn Fn() + Send + Sync>,
 }
 
-pub enum View {
+pub enum DevicesView {
     Loading,
     Failed(String),
     Ready(DeviceList),
 }
 
 impl DeviceCatalog {
+    /// `repaint` is called (on another thread) when the list has loaded.
+    pub fn new(repaint: impl Fn() + Send + Sync + 'static) -> Self {
+        Self { state: Arc::default(), repaint: Arc::new(repaint) }
+    }
+
     /// Current list; the first call starts loading it.
-    pub fn view(&self, ctx: &egui::Context) -> View {
+    pub fn view(&self) -> DevicesView {
         let start = {
             let st = self.state.lock();
             match &st.list {
-                Some(Ok(l)) if !st.loading => return View::Ready(l.clone()),
-                Some(Err(e)) if !st.loading => return View::Failed(e.clone()),
+                Some(Ok(l)) if !st.loading => return DevicesView::Ready(l.clone()),
+                Some(Err(e)) if !st.loading => return DevicesView::Failed(e.clone()),
                 _ => !st.loading,
             }
         };
         if start {
-            self.refresh(ctx);
+            self.refresh();
         }
-        View::Loading
+        DevicesView::Loading
     }
 
-    pub fn refresh(&self, ctx: &egui::Context) {
+    pub fn refresh(&self) {
         {
             let mut st = self.state.lock();
             if st.loading {
@@ -50,14 +55,14 @@ impl DeviceCatalog {
             st.loading = true;
         }
         let state = self.state.clone();
-        let ctx = ctx.clone();
+        let repaint = self.repaint.clone();
         std::thread::spawn(move || {
             let list = load();
             let mut st = state.lock();
             st.list = Some(list);
             st.loading = false;
             drop(st);
-            ctx.request_repaint();
+            repaint();
         });
     }
 }

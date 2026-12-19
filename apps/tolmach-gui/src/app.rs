@@ -1,5 +1,5 @@
-use crate::daemon::DaemonLink;
-use crate::devices::{DeviceCatalog, View};
+use tolmach_client::daemon::{DaemonLink, LaunchOptions};
+use tolmach_client::devices::{DeviceCatalog, DevicesView as View};
 use eframe::egui::{self, Color32, RichText};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -48,6 +48,8 @@ pub struct TolmachApp {
     rename_engine: String,
     daemon: DaemonLink,
     devices: DeviceCatalog,
+    /// The simple app manages this config (its `app.toml` reads back).
+    managed: bool,
 }
 
 impl TolmachApp {
@@ -61,7 +63,9 @@ impl TolmachApp {
             ),
             Err(e) => (Config::default(), Some((false, format!("{e:#}")))),
         };
+        let repaint = ctx.clone();
         let daemon = DaemonLink::start(socket_for(&cfg), move || ctx.request_repaint());
+        let managed = managed_by_app(&path, &cfg);
         Self {
             path_edit: path.display().to_string(),
             path,
@@ -76,7 +80,8 @@ impl TolmachApp {
             new_engine_role: EngineRole::Mt,
             rename_engine: String::new(),
             daemon,
-            devices: DeviceCatalog::default(),
+            devices: DeviceCatalog::new(move || repaint.request_repaint()),
+            managed,
         }
     }
 
@@ -94,6 +99,7 @@ impl TolmachApp {
                 self.param_text.clear();
                 self.sel_session = 0;
                 self.sel_engine = None;
+                self.managed = managed_by_app(&self.path, &self.cfg);
                 self.message = Some((true, format!("loaded {}", self.path.display())));
             }
             Err(e) => self.message = Some((false, format!("{e:#}"))),
@@ -109,6 +115,7 @@ impl TolmachApp {
         match self.cfg.save(&self.path) {
             Ok(()) => {
                 self.saved = self.cfg.clone();
+                self.managed = managed_by_app(&self.path, &self.cfg);
                 self.message = Some((true, format!("saved {}", self.path.display())));
                 true
             }
@@ -118,6 +125,12 @@ impl TolmachApp {
             }
         }
     }
+}
+
+/// Whether the simple app's `app.toml` beside `path` describes `cfg`.
+fn managed_by_app(path: &std::path::Path, cfg: &Config) -> bool {
+    let app = tolmach_client::settings::AppFile::load(&tolmach_client::settings::AppFile::path_beside(path)).ok().flatten();
+    tolmach_client::settings::managed_by_app(app.as_ref(), cfg, tolmach_core::models::Catalogue::builtin())
 }
 
 fn socket_for(cfg: &Config) -> PathBuf {
@@ -189,7 +202,10 @@ impl TolmachApp {
                         };
                         (true, label, color)
                     }
-                    None => (false, "Daemon not running".to_string(), Color32::GRAY),
+                    None => match &v.exited {
+                        Some(e) => (false, format!("Daemon not running ({e})"), Color32::GRAY),
+                        None => (false, "Daemon not running".to_string(), Color32::GRAY),
+                    },
                 }
             };
             let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
@@ -200,9 +216,15 @@ impl TolmachApp {
                     self.daemon.shutdown();
                 }
             } else if ui.button("Save and start").clicked() && self.save() {
-                self.daemon.launch(&self.path);
+                let _ = self.daemon.launch(&LaunchOptions::capture_beside(&self.path));
             }
         });
+        if self.managed {
+            ui.label(
+                RichText::new("Languages, models and devices are set in Tolmach; other changes here are kept.")
+                    .color(Color32::from_rgb(220, 160, 40)),
+            );
+        }
         ui.horizontal(|ui| {
             for (tab, name) in [(Tab::Sessions, "Sessions"), (Tab::Engines, "Engines"), (Tab::Live, "Live"), (Tab::General, "General")] {
                 ui.selectable_value(&mut self.tab, tab, name);
@@ -806,7 +828,7 @@ fn rename_engine(cfg: &mut Config, old: &str, new: &str) {
 /// Device chooser: a list from `tolmachd devices --json`, plus the name as
 /// text (the daemon matches any part of it, case-insensitively).
 fn device_picker(ui: &mut egui::Ui, id: &str, name: &mut String, input: bool, devices: &DeviceCatalog) {
-    let view = devices.view(ui.ctx());
+    let view = devices.view();
     ui.horizontal(|ui| {
         let shown = if name.is_empty() { "choose a device…" } else { name.as_str() };
         egui::ComboBox::from_id_salt((id, "device")).selected_text(shown).width(300.0).show_ui(ui, |ui| match &view {
@@ -832,7 +854,7 @@ fn device_picker(ui: &mut egui::Ui, id: &str, name: &mut String, input: bool, de
             }
         });
         if ui.button("Refresh").on_hover_text("Read the device list again (after plugging in a headset)").clicked() {
-            devices.refresh(ui.ctx());
+            devices.refresh();
         }
     });
     ui.add(egui::TextEdit::singleline(name).hint_text("or type part of the device name").desired_width(300.0));

@@ -4132,6 +4132,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tolmach-client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "dirs",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tolmach-core",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "tolmach-cloud"
 version = "0.1.0"
 dependencies = [
@@ -4175,6 +4190,7 @@ dependencies = [
  "eframe",
  "parking_lot",
  "serde_json",
+ "tolmach-client",
  "tolmach-core",
  "toml 0.8.23",
 ]
@@ -4237,6 +4253,7 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "tolmach-audio",
+ "tolmach-client",
  "tolmach-cloud",
  "tolmach-core",
  "tolmach-ct2",

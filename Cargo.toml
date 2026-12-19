@@ -8,6 +8,7 @@ members = [
     "crates/tolmach-ct2",
     "crates/tolmach-cloud",
     "crates/tolmach-models",
+    "crates/tolmach-client",
     "apps/tolmachd",
     "apps/tolmach-gui",
 ]
@@ -28,6 +29,7 @@ tolmach-sherpa = { path = "crates/tolmach-sherpa", default-features = false }
 tolmach-ct2 = { path = "crates/tolmach-ct2", default-features = false }
 tolmach-cloud = { path = "crates/tolmach-cloud" }
 tolmach-models = { path = "crates/tolmach-models" }
+tolmach-client = { path = "crates/tolmach-client" }
 
 anyhow = "1"
 thiserror = "2"

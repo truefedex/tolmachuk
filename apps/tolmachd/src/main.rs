@@ -211,8 +211,13 @@ fn main() -> anyhow::Result<()> {
             println!("wrote {}", config_path.display());
         }
         Cmd::Run { .. } => {
-            let cfg = load()?;
-            daemon::run(cfg, Some(config_path), &daemon::RunOptions::daemon())?;
+            // logged too: an app runs the daemon with stderr to nowhere and
+            // reads why it exited from the log file
+            let result = load().and_then(|cfg| daemon::run(cfg, Some(config_path), &daemon::RunOptions::daemon()));
+            if let Err(e) = &result {
+                tracing::error!("{e:#}");
+            }
+            result?;
         }
         Cmd::DryRun { input, output, utterances, s2s, ast, realtime } => {
             let chain = match (s2s, ast) {

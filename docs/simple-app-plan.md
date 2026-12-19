@@ -1,7 +1,7 @@
 # Simple app: work plan
 
 Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
-on 2026-12-19. Phases 1–4 are built (2026-12-19); the rest is not.
+on 2026-12-19. Phases 1–5 are built (2026-12-19); the rest is not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -773,37 +773,104 @@ Tests:
 
 ### Phase 5. Shared client crate, S/M
 
-- Move `DaemonLink`, `background_command` and `daemon_executable`
-  (`daemon.rs`) and `DeviceCatalog` (`devices.rs`) out of `tolmach-gui` into
-  `crates/tolmach-client`. `tolmach-gui` uses them and behaves as before.
-- Add to the client:
-  - `launch` with `--log-file` and the app's config;
-  - `restart`: shut down, wait until the old daemon has exited and its
-    socket or pipe stops answering, then launch. A second daemon is refused
-    while the first still holds the pipe (`FILE_FLAG_FIRST_PIPE_INSTANCE`)
-    or answers on the socket;
-  - reading the new `phase`;
-  - `Conversation`: merges `Transcript` responses and partial events into
-    lines. It keeps lines across daemon restarts within one app run and
-    detects a new daemon by its pid;
-  - `ModelsRunner` and `SelftestRunner`: spawn `tolmachd … --json`, parse its
-    lines, cancel;
-  - loading and saving `AppSettings`;
-  - `text`: for each language, the font family to ask for (Chinese,
-    Japanese and Korean need their own, per OS) and its direction. The
-    simple app needs both (Phase 7).
-- The crate stays free of any toolkit. Each app keeps its own UI helpers:
-  egui ones in `tolmach-gui`, Slint ones in `tolmach`.
-- `tolmach-gui`:
-  - shows the new phase and errors;
-  - shows a banner when the config is managed by the app: "Languages, models
-    and devices are set in Tolmach; other changes here are kept."
+**Done on 2026-12-19.** What follows describes what was built.
+`crates/tolmach-client` depends on `tolmach-core`, serde, toml, dirs,
+parking_lot and sha2 only: no toolkit, no `tolmach-models`, no audio.
+
+- `daemon`: `DaemonLink`, `background_command` and `daemon_executable`, moved
+  from `tolmach-gui`.
+  - The poller also asks for changed lines (`Request::Transcript`, when
+    `Status.last_line_seq` moved) and feeds the view's `Conversation`.
+    `DaemonView::phase()` reads the new phase.
+  - `launch(&LaunchOptions)` keeps the `Child`. A daemon it started that
+    exits shows as `exited` ("tolmachd exited with code 1": another daemon
+    holds the socket, a bad config) instead of a silent "not running"; on
+    unix this also reaps it.
+  - `LaunchOptions::with_log_file(config)` is the simple app's: `--log-file`
+    in the local data folder (`tolmachd.log`), stdout and stderr to null, as
+    the Phase 4 privacy note asks. `LaunchOptions::capture_beside(config)` is
+    `tolmach-gui`'s and keeps today's behaviour (everything in
+    `tolmachd.log` beside the config, subtitles included).
+  - `restart_blocking(opts, timeout)` (and `restart`, on a thread): shutdown,
+    wait until the socket or pipe no longer answers and the child has
+    exited, then launch. A daemon still loading an engine stops after it,
+    hence the 40 s `restart` allows.
+- `devices`: `DeviceCatalog`, moved; it takes a repaint callback instead of
+  an `egui::Context` (`DeviceCatalog::new(|| ctx.request_repaint())`), and
+  its view is `DevicesView`.
+- `conversation::Conversation`, pure (no sockets):
+  `observe_status`, `observe_lines`, `observe_events`, `lines()` (in the
+  order heard), `revision()`, `clear()`.
+  - The daemon's lines win. Partial events fill only a part of a line the
+    daemon has no text for yet and never overwrite it, so the order of the
+    two polls does not matter.
+  - A new pid starts a new epoch: lines are keyed by (epoch, session,
+    utterance) and kept across restarts within one run of the app. The
+    events the daemon had before the client connected are history and
+    ignored (the lines carry it).
+  - A partial that never became a line (`ast` heard a phrase with nothing to
+    say) is dropped when its session moves on to a later utterance or stops.
+    A line with a source and no translation is kept.
+  - At most 5 000 lines.
+  - Not handled: a partial translation of a phrase that ends with nothing
+    to say stays on a line whose source is final. Revisit with Gemma.
+- `runner`: `JsonRunner<E>` spawns `tolmachd … --json`, parses each line,
+  drains stderr on its own thread (keeping the last 20 lines), and can be
+  cancelled (kills the child; a download resumes later). The outcome is
+  `Done`, `Failed(message)` (the last `error` event, else the end of stderr,
+  else the exit code) or `Cancelled`.
+  - `Models { exe }`: `list()` (one JSON document, not lines), `verify()`,
+    `remove()`, `download(ids)` and `import(path)` (both `ModelsRunner`).
+    `Verified` moved from `tolmach-models` into `tolmach_core::models` for
+    this.
+  - `SelftestRunner` is not written: `tolmachd selftest --json` arrives in
+    Phase 8, and the runner is then `JsonRunner` over its event type.
+- `settings::AppFile`: `app.toml` beside the config, `{ config_hash,
+  settings: AppSettings }`, every field optional, written atomically.
+  `config_hash()` (SHA-256 of the config's text) is for Phase 6's hand-edit
+  check. `managed_by_app(app, cfg, catalogue)`: `app.toml` has settings and
+  the config reads back to the same languages and directions.
+- `text`: `style(lang)` → script, direction, and font families to try in
+  order.
+  - Chinese goes by script, then region: `zh`, `zh-Hans`, `zh-CN` →
+    Simplified; `zh-Hant`, `zh-TW`, `zh-HK`, `yue` → Traditional. Japanese
+    and Korean have their own; anything else uses the default font.
+  - Right to left: `ar`, `he`, `fa`, `ur` and others, or an `Arab`/`Hebr`
+    script subtag.
+  - Windows names were checked against `C:\Windows\Fonts` (Microsoft
+    YaHei, JhengHei, Yu Gothic, Malgun Gothic). macOS (PingFang, Hiragino,
+    Apple SD Gothic Neo) and Linux (Noto Sans CJK) names are unchecked.
+- `tolmach-gui` uses the crate and behaves as before.
+  - It shows the phase (Phase 4) and why a daemon it started exited.
+  - It shows the banner "Languages, models and devices are set in Tolmach;
+    other changes here are kept." when `managed_by_app`. Nothing writes
+    `app.toml` before Phase 6, so the banner cannot appear yet.
 
 Tests:
 
-- The conversation builder, fed recorded event sequences: `ast` and S2S,
-  partials replaced, events arriving out of order, a daemon restart.
-- Parsing of the JSON progress lines.
+- `Conversation`, fed sequences recorded from stub sessions of each chain
+  (cascade, `ast`, S2S) run in the test, with lines from a `LineStore`:
+  - lines first and events first give the same three lines;
+  - partials grow, then the daemon's line replaces them, also against a
+    late partial;
+  - orphan partials are dropped; a line without translation is kept;
+  - a restarted daemon (new pid) adds its lines after the old ones, and its
+    replayed history is ignored.
+- `runner`: the JSON lines of `models download --json` (`start`,
+  `skipped`, `progress`, `verifying`, `unpacking`, `installed`, `done`, and
+  a `start` with no packages, an `error`, a line that is not JSON), checked
+  against what `ModelsEvent` serializes to; the failure message.
+- `app.toml` round trip; `managed_by_app`; fonts and direction; every
+  catalogue language uses the default font, left to right.
+- `apps/tolmachd/tests/restart.rs`, with the real `tolmachd` (stub engines,
+  null endpoints, its own pipe or socket): launch until `running`; a second
+  launch exits with code 1 while the first keeps running; `restart` gives a
+  new pid; a stop exits with 0; the log file is written. Run on Windows
+  only; on unix `control_server` connects to an existing socket first and
+  refuses when it answers (removing it only when stale), so the same is
+  expected there.
+- `tolmachd run` now also logs a fatal error before exiting, so an app that
+  sends stderr to null finds why in the log file.
 
 ### Phase 6. The simple app: setup, start and stop, close guard, L
 

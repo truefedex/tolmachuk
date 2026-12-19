@@ -245,6 +245,7 @@ llama context, its own recognizer state).
 | `crates/tolmach-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
 | `crates/tolmach-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
 | `apps/tolmachd` | Daemon and CLI, including `tolmachd bench` (latency of a session's engines on this computer). |
+| `crates/tolmach-client` | What the GUIs share, free of any toolkit: the link to the daemon (status, events, conversation lines), launching and restarting `tolmachd`, the device list, `tolmachd models … --json` runners, the simple app's `app.toml`, fonts and writing direction per language. |
 | `apps/tolmach-gui` | Settings window (eframe/egui, works on Linux, Windows, macOS). |
 
 ### Key design decisions

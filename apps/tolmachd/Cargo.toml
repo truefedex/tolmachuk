@@ -45,6 +45,7 @@ sysinfo = { version = "0.36.1", default-features = false, features = ["system"] 
 
 [dev-dependencies]
 toml.workspace = true
+tolmach-client.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Control named pipe (control_server.rs).
