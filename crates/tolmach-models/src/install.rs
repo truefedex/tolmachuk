@@ -24,7 +24,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tolmach_core::models::{
-    default_models_dir, legacy_models_dir, Catalogue, InstallState, InstalledPackage, ModelsEvent, Package,
+    default_models_dir, legacy_models_dir, other_models_dirs, Catalogue, InstallState, InstalledPackage, ModelsEvent, Package,
     PackageFile, PACKAGE_MARKER,
 };
 
@@ -40,6 +40,10 @@ pub struct Installer {
     pub dir: PathBuf,
     /// Also searched for installed packages; nothing is installed there.
     pub legacy: Option<PathBuf>,
+    /// Other Tolmach models folders, searched too (the system's own, when
+    /// `dir` is another one): packages there are used and can be removed,
+    /// but nothing new goes there.
+    pub also: Vec<PathBuf>,
     pub mirrors: Mirrors,
     pub retries: Retries,
     /// At most one progress event per file this often (and one at its end).
@@ -62,9 +66,11 @@ impl Installer {
     /// is another folder).
     pub fn new(dir: PathBuf) -> Installer {
         let legacy = legacy_models_dir().filter(|l| l != &dir);
+        let also = other_models_dirs(&dir).into_iter().filter(|s| Some(s) != legacy.as_ref()).collect();
         Installer {
             dir,
             legacy,
+            also,
             mirrors: Mirrors::default(),
             retries: Retries::default(),
             progress_every: Duration::from_millis(250),
@@ -83,6 +89,7 @@ impl Installer {
 
     fn bases(&self) -> Vec<(&Path, bool)> {
         let mut v = vec![(self.dir.as_path(), false)];
+        v.extend(self.also.iter().map(|d| (d.as_path(), false)));
         if let Some(l) = &self.legacy {
             v.push((l.as_path(), true));
         }
@@ -367,8 +374,8 @@ impl Installer {
         for f in p.files.iter().filter(|f| !f.sha256.is_empty()) {
             let _ = std::fs::remove_file(self.part_path(f));
         }
-        let ours = self.dir.join(&p.install_dir);
-        let dir = if ours.is_dir() {
+        let ours = std::iter::once(&self.dir).chain(&self.also).map(|d| d.join(&p.install_dir)).find(|d| d.is_dir());
+        let dir = if let Some(ours) = ours {
             ours
         } else {
             match self.legacy.as_ref().map(|l| l.join(&p.install_dir)).filter(|d| d.is_dir()) {
@@ -728,6 +735,7 @@ mod tests {
             Installer {
                 dir: self.models.clone(),
                 legacy: Some(self.legacy.clone()),
+                also: Vec::new(),
                 mirrors: Mirrors {
                     hf: Some(format!("{}/r", self.server.base)),
                     sherpa: Some(self.server.base.clone()),
@@ -882,6 +890,28 @@ mod tests {
         assert!(!voice.exists());
         // marked by verify: removed without --force
         assert_eq!(inst.remove(ast, false, true).unwrap().as_deref(), Some(dir.as_path()));
+        assert_eq!(inst.status(ast).state, InstallState::Absent);
+    }
+
+    #[test]
+    fn another_models_folder_keeps_what_was_installed() {
+        let f = fixture("move", None, None);
+        let old = f.installer();
+        old.download(&f.cat, &ids(&["ast-x"]), false, &mut |_| ControlFlow::Continue(())).unwrap();
+        let asked = f.server.requests().len();
+        // the models folder is now on another drive; the old one is searched too
+        let new_dir = f.models.parent().unwrap().join("other-drive");
+        let inst = Installer { dir: new_dir.clone(), also: vec![f.models.clone()], ..f.installer() };
+        let ast = f.cat.get("ast-x").unwrap();
+        let s = inst.status(ast);
+        assert_eq!((s.state, s.legacy), (InstallState::Installed, false));
+        assert!(s.dir.unwrap().starts_with(&f.models));
+        // not downloaded again; a new package goes to the new folder
+        inst.download(&f.cat, &ids(&["ast-x", "tts-v"]), false, &mut |_| ControlFlow::Continue(())).unwrap();
+        assert!(f.server.requests()[asked..].iter().all(|r| !r.contains("w.gguf")), "{:?}", f.server.requests());
+        assert!(inst.status(f.cat.get("tts-v").unwrap()).dir.unwrap().starts_with(&new_dir));
+        // and it can be removed where it is
+        assert!(inst.remove(ast, false, false).unwrap().unwrap().starts_with(&f.models));
         assert_eq!(inst.status(ast).state, InstallState::Absent);
     }
 

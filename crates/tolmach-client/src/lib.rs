@@ -1,6 +1,7 @@
 //! Code the Tolmach apps share, free of any GUI toolkit: the simple app
 //! (Slint) and `tolmach-gui` (egui) each keep their own UI helpers.
 //!
+//! * [`autostart`]    – start the app at sign-in, hidden in the tray.
 //! * [`daemon`]       – link to the daemon over the control socket; launch
 //!   and restart `tolmachd`.
 //! * [`devices`]      – the audio device list, from `tolmachd devices --json`.
@@ -13,6 +14,7 @@
 //!
 //! Like the GUIs, it holds no audio or model code: that runs in `tolmachd`.
 
+pub mod autostart;
 pub mod conversation;
 pub mod daemon;
 pub mod devices;

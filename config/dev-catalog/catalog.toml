@@ -33,6 +33,31 @@ model = "{dir}/stub-ast.bin"
 script = ["Hello, can you hear me?", "Let us start the meeting.", "Thank you, see you tomorrow."]
 
 [[package]]
+id = "ast-stub-big"
+name = "Stub translator (larger)"
+description = "A second speech translation stand-in, to try choosing a model"
+role = "ast"
+kind = "stub"
+source_languages = ["en", "ru", "uk"]
+target_languages = ["en", "ru", "uk"]
+quality = 2
+license = "none (test data)"
+license_url = "https://example.invalid/license"
+source_url = "https://example.invalid/source"
+tested = false
+ram_mb = 80
+install_dir = "dev-ast-stub-big"
+
+[[package.files]]
+url = "file://{here}/files/stub-ast.bin"
+size = 66
+sha256 = "c2f055ada13f09c1805664c0016f79ae8ce125892852c721218d504ab52c51cb"
+
+[package.engine]
+model = "{dir}/stub-ast.bin"
+script = ["Good afternoon, this is the larger stub.", "Shall we begin?", "Goodbye."]
+
+[[package]]
 id = "tts-stub-en"
 name = "Stub voice (English)"
 description = "Voice stand-in: beeps"

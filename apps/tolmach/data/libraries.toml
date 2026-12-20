@@ -1,0 +1,69 @@
+# The libraries and programs Tolmach ships with or runs, for the About page.
+# Licenses are taken from the license files of the sources the build uses
+# (cargo's checkouts, the driver folder); check them again when a version
+# changes. `os`: where it is used ("all", "windows", "macos", "linux").
+# `note`: shown under the name.
+
+[[library]]
+name = "llama.cpp"
+note = "Runs the speech translation model."
+license = "MIT"
+license_url = "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE"
+source_url = "https://github.com/ggml-org/llama.cpp"
+os = "all"
+
+[[library]]
+name = "sherpa-onnx"
+note = "Runs the voices."
+license = "Apache-2.0"
+license_url = "https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE"
+source_url = "https://github.com/k2-fsa/sherpa-onnx"
+os = "all"
+
+[[library]]
+name = "ONNX Runtime"
+note = "Used by sherpa-onnx."
+license = "MIT"
+license_url = "https://github.com/microsoft/onnxruntime/blob/main/LICENSE"
+source_url = "https://github.com/microsoft/onnxruntime"
+os = "all"
+
+[[library]]
+name = "CTranslate2"
+note = "Runs text translation models."
+license = "MIT"
+license_url = "https://github.com/OpenNMT/CTranslate2/blob/master/LICENSE"
+source_url = "https://github.com/OpenNMT/CTranslate2"
+os = "all"
+
+[[library]]
+name = "SentencePiece"
+note = "Used by CTranslate2."
+license = "Apache-2.0"
+license_url = "https://github.com/google/sentencepiece/blob/master/LICENSE"
+source_url = "https://github.com/google/sentencepiece"
+os = "all"
+
+[[library]]
+name = "Slint"
+note = "The user interface."
+license = "Slint Royalty-free License 2.0"
+license_url = "https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md"
+source_url = "https://github.com/slint-ui/slint"
+os = "all"
+
+[[library]]
+name = "eSpeak NG"
+note = "Not part of Tolmach: Tolmach runs the copy installed on this computer, as a separate program, to pronounce text for some voices."
+license = "GPL-3.0-or-later"
+license_url = "https://github.com/espeak-ng/espeak-ng/blob/master/COPYING"
+source_url = "https://github.com/espeak-ng/espeak-ng"
+os = "all"
+
+[[library]]
+name = "Microsoft Windows driver samples (simpleaudiosample)"
+note = "The Tolmach audio driver is based on it."
+license = "MS-PL"
+license_url = "https://github.com/microsoft/Windows-driver-samples/blob/main/LICENSE"
+source_url = "https://github.com/microsoft/Windows-driver-samples/tree/main/audio/simpleaudiosample"
+os = "windows"

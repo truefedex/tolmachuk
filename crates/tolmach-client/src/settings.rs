@@ -35,6 +35,14 @@ pub struct AppFile {
     /// `data/call-apps.toml`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call_app: Option<String>,
+    /// The models folder chosen in Settings (another drive); `None` = the
+    /// system's own. New downloads go there; what is installed elsewhere
+    /// stays and is used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models_dir: Option<PathBuf>,
+    /// The app's language ("en", "uk", "ru"); `None` = the system's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_language: Option<String>,
 }
 
 /// A computer check's report, kept with what it depends on ([`check_key`]).
@@ -227,6 +235,8 @@ mod tests {
             settings: Some(s),
             computer_check: Some(CheckRecord { key: "k".into(), report: report() }),
             call_app: Some("zoom".into()),
+            models_dir: Some(PathBuf::from("D:/Tolmach models")),
+            ui_language: Some("uk".into()),
         };
         let dir = std::env::temp_dir().join(format!("tolmach-app-toml-{}", std::process::id()));
         let path = dir.join("app.toml");
@@ -285,7 +295,7 @@ mod tests {
     }
 
     fn list(dir: &Path) -> ModelList {
-        ModelList { models_dir: dir.join("models"), legacy_dir: None, free_bytes: None, packages: Vec::new() }
+        ModelList { models_dir: dir.join("models"), legacy_dir: None, other_dirs: Vec::new(), free_bytes: None, packages: Vec::new() }
     }
 
     #[test]
@@ -341,7 +351,7 @@ mod tests {
         assert!(managed_by_app(Some(&app), &cfg, cat));
         assert!(!managed_by_app(None, &cfg, cat), "no app.toml");
         assert!(!managed_by_app(Some(&AppFile::default()), &cfg, cat));
-        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)), computer_check: None, call_app: None };
+        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)), computer_check: None, call_app: None, models_dir: None, ui_language: None };
         assert!(!managed_by_app(Some(&other), &cfg, cat), "other languages");
         assert!(!managed_by_app(Some(&app), &Config::example(), cat), "a hand-written config");
     }

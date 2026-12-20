@@ -6,7 +6,7 @@ use crate::strings as s;
 use std::path::Path;
 use tolmach_client::settings::{AppFile, CloseChoice, ConfigState};
 use tolmach_client::text::Os;
-use tolmach_core::config::{Config, Direction, Endpoint};
+use tolmach_core::config::{Config, Direction, EngineRole, Endpoint};
 use tolmach_core::control::{DeviceList, Phase, Status};
 use tolmach_core::lang::Lang;
 use tolmach_core::models::{Catalogue, Directions, RecommendOptions};
@@ -48,9 +48,9 @@ pub fn launch(app: Option<&AppFile>, state: ConfigState, cfg: Option<&Config>, c
 /// ours (the app then offers to restart it with its own settings).
 pub fn other_config_note(status: &Status, ours: &Path) -> Option<&'static str> {
     match &status.config_path {
-        None => Some(s::NO_CONFIG_PATH),
+        None => Some(s::NO_CONFIG_PATH()),
         Some(p) if same_path(p, ours) => None,
-        Some(_) => Some(s::OTHER_CONFIG),
+        Some(_) => Some(s::OTHER_CONFIG()),
     }
 }
 
@@ -155,7 +155,68 @@ pub fn fix_choice(cat: &Catalogue, s: &mut AppSettings) {
             s.directions = *d;
         }
     }
-    s.packages = None;
+    // chosen packages stay while they still fit the languages and directions
+    if s.packages.is_some() && s.chains(cat).is_err() {
+        s.packages = None;
+    }
+}
+
+/// A place of a direction with more than one package to choose from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackageChoice {
+    pub direction: Direction,
+    pub role: EngineRole,
+    /// Package ids, as [`Catalogue::alternatives`] orders them.
+    pub options: Vec<String>,
+    pub current: usize,
+    /// What the recommender picks for this place.
+    pub recommended: Option<String>,
+}
+
+/// The places of `st` where a person can choose another package.
+pub fn package_choices(cat: &Catalogue, st: &AppSettings) -> Vec<PackageChoice> {
+    let Ok(chains) = st.chains(cat) else { return Vec::new() };
+    let recommended = cat.recommend(&st.my_language, &st.their_language, st.directions, &RecommendOptions::default()).ok();
+    let mut v = Vec::new();
+    for (i, c) in chains.iter().enumerate() {
+        let rec = recommended.as_ref().and_then(|r| r.chains.get(i));
+        let places = [
+            (EngineRole::Ast, c.ast.clone(), rec.and_then(|r| r.ast.clone())),
+            (EngineRole::Tts, c.tts.clone(), rec.and_then(|r| r.tts.clone())),
+        ];
+        for (role, current, recommended) in places {
+            let Some(current) = current else { continue };
+            let options: Vec<String> = cat.alternatives(role, &c.source, &c.target).iter().map(|p| p.id.clone()).collect();
+            if options.len() < 2 {
+                continue;
+            }
+            let current = options.iter().position(|o| *o == current).unwrap_or(0);
+            v.push(PackageChoice { direction: c.direction, role, options, current, recommended });
+        }
+    }
+    v
+}
+
+/// Puts package `id` in `role`'s place of `direction`. One translation
+/// model serves both directions when it can: choosing it for one direction
+/// chooses it for the other too, so only one is loaded.
+pub fn choose_package(cat: &Catalogue, st: &mut AppSettings, direction: Direction, role: EngineRole, id: &str) {
+    let Ok(mut chains) = st.chains(cat) else { return };
+    for c in chains.iter_mut() {
+        let this = c.direction == direction;
+        let fits = cat.alternatives(role, &c.source, &c.target).iter().any(|p| p.id == id);
+        if !fits || !(this || role == EngineRole::Ast) {
+            continue;
+        }
+        match role {
+            EngineRole::Ast => c.ast = Some(id.to_string()),
+            EngineRole::Tts => c.tts = Some(id.to_string()),
+            _ => {}
+        }
+    }
+    let recommended = cat.recommend(&st.my_language, &st.their_language, st.directions, &RecommendOptions::default()).ok();
+    // back to what the recommender picks: no choice to keep
+    st.packages = if recommended.is_some_and(|r| r.chains == chains) { None } else { Some(chains) };
 }
 
 // -------------------------------------------------------------- apply ----
@@ -245,6 +306,25 @@ pub fn close(translating: bool, downloading: bool, remembered: Option<CloseChoic
     }
 }
 
+/// What the window's going away does to the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterClose {
+    Quit,
+    /// Hide in the tray / menu bar: the app stays.
+    Hide,
+}
+
+/// The tray is the place of a translation that keeps running with the
+/// window closed, and the app's home when it starts at sign-in. Otherwise
+/// closing the window quits, as without a tray.
+pub fn after_close(has_tray: bool, keeps_translating: bool, autostart: bool) -> AfterClose {
+    if has_tray && (keeps_translating || autostart) {
+        AfterClose::Hide
+    } else {
+        AfterClose::Quit
+    }
+}
+
 // ------------------------------------------------------------ devices ----
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -310,16 +390,16 @@ pub fn choices(slot: Slot, devices: Option<&DeviceList>, current: &Endpoint) -> 
     let call_mic = Route::outgoing_default().speak;
     let call_speaker = Route::incoming_default().listen;
     match slot {
-        Slot::OutListen => add(s::MIC_DEFAULT.into(), Endpoint::Default),
+        Slot::OutListen => add(s::MIC_DEFAULT().into(), Endpoint::Default),
         Slot::OutSpeak => {
-            add(s::CALL_MIC.into(), call_mic);
-            add(s::SPEAKERS_DEFAULT.into(), Endpoint::Default);
+            add(s::CALL_MIC().into(), call_mic);
+            add(s::SPEAKERS_DEFAULT().into(), Endpoint::Default);
         }
         Slot::InListen => {
-            add(s::CALL_SPEAKER.into(), call_speaker);
-            add(s::MIC_DEFAULT.into(), Endpoint::Default);
+            add(s::CALL_SPEAKER().into(), call_speaker);
+            add(s::MIC_DEFAULT().into(), Endpoint::Default);
         }
-        Slot::InSpeak => add(s::SPEAKERS_DEFAULT.into(), Endpoint::Default),
+        Slot::InSpeak => add(s::SPEAKERS_DEFAULT().into(), Endpoint::Default),
     }
     let mut names = Vec::new();
     for d in devices.map(|l| l.devices.as_slice()).unwrap_or_default() {
@@ -495,11 +575,11 @@ pub fn meters(status: Option<&Status>, settings: Option<&AppSettings>) -> Vec<Me
         .map(|x| {
             let (fill, heard) = meter(x.input_level_dbfs);
             let (label, hears) = match x.direction {
-                Some(Direction::Outgoing) => (s::METER_ME.to_string(), s::HEAR_YOU),
-                Some(Direction::Incoming) => (s::METER_THEM.to_string(), if from_call { s::HEAR_CALL } else { s::HEAR_THEM }),
-                None => (x.name.clone(), s::HEAR_THEM),
+                Some(Direction::Outgoing) => (s::METER_ME().to_string(), s::HEAR_YOU()),
+                Some(Direction::Incoming) => (s::METER_THEM().to_string(), if from_call { s::HEAR_CALL() } else { s::HEAR_THEM() }),
+                None => (x.name.clone(), s::HEAR_THEM()),
             };
-            Meter { label, fill, heard, text: if heard { hears } else { s::METER_QUIET } }
+            Meter { label, fill, heard, text: if heard { hears } else { s::METER_QUIET() } }
         })
         .collect()
 }
@@ -532,30 +612,32 @@ impl StateLine {
 pub fn state_line(status: Option<&Status>, exited: Option<&str>, restarting: bool) -> StateLine {
     let line = |kind, text: String, hint: String| StateLine { kind, text, hint };
     if restarting {
-        return line(StateKind::Busy, s::RESTARTING.into(), String::new());
+        return line(StateKind::Busy, s::RESTARTING().into(), String::new());
     }
     let Some(st) = status else {
         return match exited {
             Some(e) if e != "tolmachd exited" => line(StateKind::Stopped, s::exited(e), String::new()),
-            _ => line(StateKind::Stopped, s::STOPPED.into(), String::new()),
+            _ => line(StateKind::Stopped, s::STOPPED().into(), String::new()),
         };
     };
     match &st.phase {
-        Phase::Starting { step, .. } => line(StateKind::Busy, format!("{} {step}", s::LOADING), String::new()),
+        Phase::Starting { step, stage, package } => {
+            line(StateKind::Busy, format!("{} {}", s::LOADING(), s::start_step(*stage, package.as_deref(), step)), String::new())
+        }
         Phase::Running => {
             let langs: Vec<String> = st
                 .sessions
                 .iter()
-                .filter_map(|x| Some(format!("{} → {}", x.source_lang.as_ref()?.english_name(), x.target_lang.as_ref()?.english_name())))
+                .filter_map(|x| Some(s::route(x.source_lang.as_ref()?, x.target_lang.as_ref()?)))
                 .collect();
-            let text = if langs.is_empty() { s::TRANSLATING.to_string() } else { format!("{} · {}", s::TRANSLATING, langs.join(", ")) };
+            let text = if langs.is_empty() { s::TRANSLATING().to_string() } else { format!("{} · {}", s::TRANSLATING(), langs.join(", ")) };
             line(StateKind::Running, text, String::new())
         }
-        Phase::Stopping => line(StateKind::Busy, s::STOPPING.into(), String::new()),
+        Phase::Stopping => line(StateKind::Busy, s::STOPPING().into(), String::new()),
         Phase::Failed { error, hint } => line(
             StateKind::Failed,
-            format!("{}: {error}", s::FAILED),
-            hint.as_ref().map(|h| h.text.clone()).unwrap_or_default(),
+            format!("{}: {error}", s::FAILED()),
+            hint.as_ref().map(|h| s::hint(h.kind, &h.text)).unwrap_or_default(),
         ),
     }
 }
@@ -620,8 +702,8 @@ mod tests {
         std::fs::write(&ours, "").unwrap();
         let written_otherwise = dir.join("x").join("..").join(if cfg!(windows) { "CONFIG.toml" } else { "config.toml" });
         assert_eq!(other_config_note(&status(Some(&written_otherwise), Phase::Running), &ours), None);
-        assert_eq!(other_config_note(&status(Some(&dir.join("other.toml")), Phase::Running), &ours), Some(s::OTHER_CONFIG));
-        assert_eq!(other_config_note(&status(None, Phase::Running), &ours), Some(s::NO_CONFIG_PATH));
+        assert_eq!(other_config_note(&status(Some(&dir.join("other.toml")), Phase::Running), &ours), Some(s::OTHER_CONFIG()));
+        assert_eq!(other_config_note(&status(None, Phase::Running), &ours), Some(s::NO_CONFIG_PATH()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -660,6 +742,47 @@ mod tests {
         fix_choice(cat(), &mut s);
         assert_ne!(s.their_language, s.my_language);
         assert!(cat().recommend(&s.my_language, &s.their_language, s.directions, &Default::default()).is_ok());
+    }
+
+    #[test]
+    fn the_tray_keeps_only_what_has_a_reason_to_stay() {
+        use AfterClose::*;
+        // no tray (Linux): closing quits, translation or not
+        assert_eq!(after_close(false, true, true), Quit);
+        // a translation kept running: the tray shows it
+        assert_eq!(after_close(true, true, false), Hide);
+        // nothing running: quit, unless the app lives in the tray (autostart)
+        assert_eq!(after_close(true, false, false), Quit);
+        assert_eq!(after_close(true, false, true), Hide);
+    }
+
+    #[test]
+    fn a_package_can_be_chosen_and_is_kept() {
+        let mut s = settings(); // ru ⇄ en
+        let choices = package_choices(cat(), &s);
+        // today only the translation model has alternatives, in both directions
+        assert_eq!(choices.len(), 2, "{choices:?}");
+        assert!(choices.iter().all(|c| c.role == EngineRole::Ast));
+        assert_eq!(choices[0].options[choices[0].current], "ast-gemma-4-e2b");
+        assert_eq!(choices[0].recommended.as_deref(), Some("ast-gemma-4-e2b"));
+        assert!(choices[0].options.contains(&"ast-gemma-4-e4b".to_string()));
+        // E4B for one direction: both take it (one model loaded)
+        choose_package(cat(), &mut s, Direction::Outgoing, EngineRole::Ast, "ast-gemma-4-e4b");
+        let chains = s.packages.clone().expect("a choice is kept");
+        assert!(chains.iter().all(|c| c.ast.as_deref() == Some("ast-gemma-4-e4b")));
+        // a device change keeps it
+        Slot::InSpeak.set(&mut s, Endpoint::Device { name: "x".into() });
+        fix_choice(cat(), &mut s);
+        assert!(s.packages.is_some());
+        // another direction set: what was chosen no longer fits, so it goes
+        s.directions = Directions::MineOnly;
+        fix_choice(cat(), &mut s);
+        assert_eq!(s.packages, None);
+        // choosing the recommended one again keeps no choice
+        let mut s = settings();
+        choose_package(cat(), &mut s, Direction::Outgoing, EngineRole::Ast, "ast-gemma-4-e4b");
+        choose_package(cat(), &mut s, Direction::Incoming, EngineRole::Ast, "ast-gemma-4-e2b");
+        assert_eq!(s.packages, None);
     }
 
     #[test]
@@ -709,13 +832,13 @@ mod tests {
             virtual_devices: None,
         };
         let c = choices(Slot::InListen, Some(&list), &Endpoint::Default);
-        assert_eq!(c.labels, [s::CALL_SPEAKER, s::MIC_DEFAULT, "Headset Mic (default)"]);
+        assert_eq!(c.labels, [s::CALL_SPEAKER(), s::MIC_DEFAULT(), "Headset Mic (default)"]);
         assert_eq!(c.index_of(&Endpoint::Default), 1);
         assert_eq!(c.index_of(&Route::incoming_default().listen), 0);
         let c = choices(Slot::OutSpeak, Some(&list), &Endpoint::Device { name: "USB Speaker".into() });
         assert_eq!(c.labels.last().unwrap(), "USB Speaker (not connected)");
         assert_eq!(c.index_of(&Endpoint::Device { name: "Laptop Speakers".into() }), 2);
-        assert_eq!(choices(Slot::OutListen, None, &Endpoint::Default).labels, [s::MIC_DEFAULT]);
+        assert_eq!(choices(Slot::OutListen, None, &Endpoint::Default).labels, [s::MIC_DEFAULT()]);
         let mut st = settings();
         Slot::InSpeak.set(&mut st, Endpoint::Device { name: "x".into() });
         assert_eq!(Slot::InSpeak.get(&st), &Endpoint::Device { name: "x".into() });
@@ -819,14 +942,14 @@ mod tests {
         st.sessions.push(them);
         let m = meters(Some(&st), Some(&settings()));
         assert_eq!(m.len(), 2);
-        assert_eq!((m[0].label.as_str(), m[0].heard, m[0].text), (s::METER_ME, true, s::HEAR_YOU));
-        assert_eq!((m[1].label.as_str(), m[1].fill, m[1].text), (s::METER_THEM, 0.0, s::METER_QUIET));
+        assert_eq!((m[0].label.as_str(), m[0].heard, m[0].text), (s::METER_ME(), true, s::HEAR_YOU()));
+        assert_eq!((m[1].label.as_str(), m[1].fill, m[1].text), (s::METER_THEM(), 0.0, s::METER_QUIET()));
         // in person, "what they say" comes from a microphone
         let mut person = settings();
         Slot::InListen.set(&mut person, Endpoint::Default);
         st.sessions[1].input_level_dbfs = Some(-10.0);
-        assert_eq!(meters(Some(&st), Some(&person))[1].text, s::HEAR_THEM);
-        assert_eq!(meters(Some(&st), None)[1].text, s::HEAR_CALL);
+        assert_eq!(meters(Some(&st), Some(&person))[1].text, s::HEAR_THEM());
+        assert_eq!(meters(Some(&st), None)[1].text, s::HEAR_CALL());
         assert!(meters(Some(&status(None, Phase::Stopping)), None).is_empty());
         assert!(meters(None, None).is_empty());
     }
@@ -843,7 +966,15 @@ mod tests {
             hint: Some(Hint { kind: HintKind::ModelsMissing, text: "Download it".into() }),
         };
         let l = state_line(Some(&status(None, f)), None, false);
-        assert_eq!((l.kind, l.hint.as_str()), (StateKind::Failed, "Download it"));
+        // the app words a hint it knows in its own language
+        assert_eq!(l.kind, StateKind::Failed);
+        assert!(l.hint.starts_with("Model files are missing."), "{}", l.hint);
+        let starting = Phase::Starting {
+            step: "Loading the voice (x)".into(),
+            stage: Some(tolmach_core::control::StartStage::LoadingVoice),
+            package: Some("Kokoro".into()),
+        };
+        assert_eq!(state_line(Some(&status(None, starting)), None, false).text, "Loading models… Loading the voice (Kokoro)");
         assert!(!l.translating());
         assert_eq!(state_line(None, None, true).kind, StateKind::Busy);
     }

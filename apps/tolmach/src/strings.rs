@@ -1,87 +1,130 @@
 //! Every user-facing text the Rust side builds, in one place for
-//! translation (Phase 10). Texts written in `ui/app.slint` are marked with
-//! `@tr(...)` there.
+//! translation. Texts written in `ui/app.slint` are marked with `@tr(...)`
+//! there; both are translated from `translations/` ([`crate::i18n`]).
 
 use crate::flow::{RouteNote, Slot};
+use crate::i18n::{number, tr, trf};
 use tolmach_client::text::Os;
 use tolmach_core::check::{Level, Reason, StaticCheck, Suggestion, Verdict};
+use tolmach_core::control::{HintKind, StartStage};
 use tolmach_core::lang::Lang;
 use tolmach_core::setup::{INCOMING_SESSION, OUTGOING_SESSION};
 
-pub const STOPPED: &str = "Stopped";
-pub const LOADING: &str = "Loading models…";
-pub const TRANSLATING: &str = "Translating";
-pub const STOPPING: &str = "Stopping…";
-pub const FAILED: &str = "Failed";
-pub const RESTARTING: &str = "Restarting with the new settings…";
+/// Fixed texts: each is a function giving it in the current language.
+macro_rules! texts {
+    ($($(#[$m:meta])* $name:ident = $text:literal;)*) => {
+        $(
+            $(#[$m])*
+            #[allow(non_snake_case)]
+            pub fn $name() -> &'static str {
+                tr($text)
+            }
+        )*
+        /// Every fixed text, for the translation test.
+        #[allow(dead_code)]
+        pub const ALL_TEXTS: &[&str] = &[$($text),*];
+    };
+}
 
-pub const HEADPHONES: &str =
-    "Use headphones: Tolmach has no echo suppression, so your speakers would be translated again.";
-pub const DEVICES_LOADING: &str = "Looking for audio devices…";
+texts! {
+    STOPPED = "Stopped";
+    LOADING = "Loading models…";
+    TRANSLATING = "Translating";
+    STOPPING = "Stopping…";
+    FAILED = "Failed";
+    RESTARTING = "Restarting with the new settings…";
 
-pub const MIC_DEFAULT: &str = "My microphone (system default)";
-pub const SPEAKERS_DEFAULT: &str = "My speakers or headphones (system default)";
-pub const CALL_MIC: &str = "The call (Tolmach virtual microphone)";
-pub const CALL_SPEAKER: &str = "The call (Tolmach virtual speaker)";
+    HEADPHONES = "Use headphones: Tolmach has no echo suppression, so your speakers would be translated again.";
+    DEVICES_LOADING = "Looking for audio devices…";
 
-pub const MODELS_INSTALLED: &str = "All models are installed.";
-pub const ME: &str = "Me";
-pub const THEM: &str = "Them";
-pub const NOT_SPOKEN: &str = "not spoken";
-pub const PARTLY_SPOKEN: &str = "partly spoken";
-pub const NOT_TRANSLATED: &str = "not translated";
-pub const COPIED: &str = "Copied.";
-pub const SAVE_FILTER: &str = "Text";
-pub const DOWNLOAD_FIRST: &str = "Download the models first, then apply.";
-pub const DOWNLOAD_CANCELLED: &str = "Download stopped. It resumes where it stopped next time.";
-pub const DOWNLOAD_DONE: &str = "Downloaded.";
-pub const MODELS_LOADING: &str = "Reading the model list…";
+    MIC_DEFAULT = "My microphone (system default)";
+    SPEAKERS_DEFAULT = "My speakers or headphones (system default)";
+    CALL_MIC = "The call (Tolmach virtual microphone)";
+    CALL_SPEAKER = "The call (Tolmach virtual speaker)";
 
-pub const OTHER_CONFIG: &str = "Translation is running with settings from somewhere else (Advanced settings or the command line).";
-pub const NO_CONFIG_PATH: &str = "Translation is running, started from somewhere else.";
-pub const HAND_CONFIG_READONLY: &str =
-    "These settings were customized in Advanced settings. Use Reset to automatic setup to change them here.";
-pub const APPLIED: &str = "Settings saved.";
+    MODELS_INSTALLED = "All models are installed.";
+    ME = "Me";
+    THEM = "Them";
+    NOT_SPOKEN = "not spoken";
+    PARTLY_SPOKEN = "partly spoken";
+    NOT_TRANSLATED = "not translated";
+    COPIED = "Copied.";
+    SAVE_FILTER = "Text";
+    DOWNLOAD_FIRST = "Download the models first, then apply.";
+    DOWNLOAD_CANCELLED = "Download stopped. It resumes where it stopped next time.";
+    DOWNLOAD_DONE = "Downloaded.";
+    MODELS_LOADING = "Reading the model list…";
 
-pub const CHECK_LOADING: &str = "Loading the models…";
-pub const CHECK_CANCELLED: &str = "Check stopped.";
-pub const CHECK_NONE: &str = "Not checked yet.";
+    OTHER_CONFIG = "Translation is running with settings from somewhere else (Advanced settings or the command line).";
+    NO_CONFIG_PATH = "Translation is running, started from somewhere else.";
+    HAND_CONFIG_READONLY = "These settings were customized in Advanced settings. Use Reset to automatic setup to change them here.";
+    APPLIED = "Settings saved.";
+
+    CHECK_LOADING = "Loading the models…";
+    CHECK_CANCELLED = "Check stopped.";
+    CHECK_NONE = "Not checked yet.";
+
+    /// Under "What I say" on macOS.
+    MIC_PERMISSION_MACOS = "The first time, macOS asks to let Tolmach use the microphone. If you said no: System Settings › Privacy & Security › Microphone, turn Tolmach on.";
+
+    METER_ME = "What you say";
+    METER_THEM = "What they say";
+    METER_QUIET = "Quiet";
+    HEAR_YOU = "We hear you";
+    HEAR_CALL = "The call's sound reaches Tolmach";
+    HEAR_THEM = "We hear them";
+
+    MODELS_USED = "Tolmach uses these models. They stay on this computer.";
+    MODELS_FOLDER_NOTE = "New downloads go to this folder. Models downloaded before stay where they are and are still used.";
+    MODELS_FOLDER_ENV = "Set by TOLMACH_MODELS for this run.";
+
+    TRAY_SHOW = "Show Tolmach";
+    TRAY_STOP = "Stop translation";
+    TRAY_QUIT = "Quit Tolmach";
+    TRAY_IDLE = "Tolmach";
+    TRAY_TRANSLATING = "Tolmach: translating";
+
+    /// The choice of the system's language in Settings.
+    LANGUAGE_SYSTEM = "As the system";
+}
 
 /// A session as the user knows it.
 pub fn session_label(session: &str) -> String {
     match session {
-        OUTGOING_SESSION => "what you say".into(),
-        INCOMING_SESSION => "what they say".into(),
+        OUTGOING_SESSION => tr("what you say").into(),
+        INCOMING_SESSION => tr("what they say").into(),
         other => other.into(),
     }
 }
 
 pub fn check_measuring(session: &str, together: bool) -> String {
+    let session = session_label(session);
     if together {
-        format!("Translating {} with both directions at once…", session_label(session))
+        trf("Translating {session} with both directions at once…", &[("session", &session)])
     } else {
-        format!("Translating {}…", session_label(session))
+        trf("Translating {session}…", &[("session", &session)])
     }
 }
 
 pub fn check_failed(e: &str) -> String {
-    format!("The check did not finish: {e}")
+    trf("The check did not finish: {error}", &[("error", e)])
 }
 
 fn seconds(ms: f64) -> String {
-    format!("{:.1} s", ms / 1000.0)
+    trf("{n} s", &[("n", &number(ms / 1000.0, 1))])
 }
 
 /// The check's result in one sentence.
 pub fn verdict_headline(v: &Verdict) -> String {
     let delay = v.end_to_end_ms.map(seconds).unwrap_or_default();
     match v.level {
-        Level::Pass => format!("Fast enough: you hear the translation about {delay} after the speaker stops."),
-        Level::Borderline => format!(
-            "Borderline: you hear the translation about {delay} after the speaker stops, and it may fall behind when people talk for long."
+        Level::Pass => trf("Fast enough: you hear the translation about {delay} after the speaker stops.", &[("delay", &delay)]),
+        Level::Borderline => trf(
+            "Borderline: you hear the translation about {delay} after the speaker stops, and it may fall behind when people talk for long.",
+            &[("delay", &delay)],
         ),
-        Level::Fail => "Too slow: this computer cannot keep up with these models.".into(),
-        Level::Unknown => "The speed could not be measured.".into(),
+        Level::Fail => tr("Too slow: this computer cannot keep up with these models.").into(),
+        Level::Unknown => tr("The speed could not be measured.").into(),
     }
 }
 
@@ -91,30 +134,31 @@ pub fn verdict_details(v: &Verdict) -> Vec<String> {
         .reasons
         .iter()
         .map(|r| match r {
-            Reason::TooSlow { session, rtf } => format!(
-                "Translating {} takes {:.0}% of the time it is spoken in: it falls further and further behind.",
-                session_label(session),
-                rtf * 100.0
+            Reason::TooSlow { session, rtf } => trf(
+                "Translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind.",
+                &[("session", &session_label(session)), ("percent", &number(rtf * 100.0, 0))],
             ),
-            Reason::Slow { session, rtf } => format!(
-                "Translating {} takes {:.0}% of the time it is spoken in: little to spare.",
-                session_label(session),
-                rtf * 100.0
+            Reason::Slow { session, rtf } => trf(
+                "Translating {session} takes {percent}% of the time it is spoken in: little to spare.",
+                &[("session", &session_label(session)), ("percent", &number(rtf * 100.0, 0))],
             ),
-            Reason::LongDelay { session, end_to_end_ms } => {
-                format!("The translation of {} comes {} after speech ends.", session_label(session), seconds(*end_to_end_ms))
-            }
-            Reason::NotMeasured { session, problem } => {
-                format!("{} was not measured: {problem}.", capitalized(&session_label(session)))
-            }
+            Reason::LongDelay { session, end_to_end_ms } => trf(
+                "The translation of {session} comes {delay} after speech ends.",
+                &[("session", &session_label(session)), ("delay", &seconds(*end_to_end_ms))],
+            ),
+            Reason::NotMeasured { session, problem } => trf(
+                "{session} was not measured: {problem}.",
+                &[("session", &capitalized(&session_label(session))), ("problem", problem)],
+            ),
         })
         .collect();
     lines.extend(v.suggestions.iter().map(|s| match s {
-        Suggestion::OneDirection { session } => {
-            format!("Try translating one direction only ({}): on its own it is fast enough.", session_label(session))
-        }
-        Suggestion::CloseOtherPrograms => "Close other programs while you translate.".into(),
-        Suggestion::LighterModels => "Try a lighter model set.".into(),
+        Suggestion::OneDirection { session } => trf(
+            "Try translating one direction only ({session}): on its own it is fast enough.",
+            &[("session", &session_label(session))],
+        ),
+        Suggestion::CloseOtherPrograms => tr("Close other programs while you translate.").into(),
+        Suggestion::LighterModels => tr("Try a lighter model set.").into(),
     }));
     lines
 }
@@ -126,35 +170,63 @@ fn capitalized(s: &str) -> String {
 
 /// What the static check found before the download, one line each.
 pub fn static_warnings(c: &StaticCheck) -> Vec<String> {
-    let gb = |mb: u64| format!("{:.1} GB", mb as f64 / 1024.0);
+    let gb = |mb: u64| gigabytes(mb as f64 / 1024.0);
     let mut v = Vec::new();
     if let Some((need, free)) = c.disk_short {
-        v.push(format!("Not enough disk space: {} needed, {} free.", size(need), size(free)));
+        v.push(trf("Not enough disk space: {need} needed, {free} free.", &[("need", &size(need)), ("free", &size(free))]));
     }
     if let Some((need, total)) = c.ram_short {
-        v.push(format!(
-            "These models need about {} of memory, and this computer has {}. They may not start, or be very slow.",
-            gb(need),
-            gb(total)
+        v.push(trf(
+            "These models need about {need} of memory, and this computer has {total}. They may not start, or be very slow.",
+            &[("need", &gb(need)), ("total", &gb(total))],
         ));
     }
     if let Some((need, free)) = c.ram_busy {
-        v.push(format!(
-            "These models need about {} of memory, and {} is free now. Close other programs before you translate.",
-            gb(need),
-            gb(free)
+        v.push(trf(
+            "These models need about {need} of memory, and {free} is free now. Close other programs before you translate.",
+            &[("need", &gb(need)), ("free", &gb(free))],
         ));
     }
     for p in &c.missing {
-        v.push(format!("The voices need {p}, which is not installed: {}.", tolmach_core::check::how_to_get(p)));
+        v.push(trf(
+            "The voices need {program}, which is not installed: {how}.",
+            &[("program", p.as_str()), ("how", &how_to_get(p))],
+        ));
     }
     v
 }
 
+/// How to install a program the voices need (`check::how_to_get`, in the
+/// app's language).
+fn how_to_get(program: &str) -> String {
+    match program {
+        "espeak-ng" if cfg!(target_os = "macos") => "brew install espeak-ng".into(),
+        "espeak-ng" if cfg!(windows) => tr("install espeak-ng from github.com/espeak-ng/espeak-ng/releases and add it to PATH").into(),
+        "espeak-ng" => tr("sudo apt install espeak-ng (or your distribution's package)").into(),
+        _ => tolmach_core::check::how_to_get(program).into(),
+    }
+}
+
+/// A language's name in the app's language ("English", "англійська").
+pub fn lang_name(l: &Lang) -> &str {
+    match l.info() {
+        Some(i) => tr(i.english),
+        None => l.english_name(),
+    }
+}
+
+/// A language in the lists: its own name, then the name in the app's
+/// language when it differs ("Русский (Russian)", "English (англійська)").
 pub fn language_label(l: &Lang) -> String {
     match l.info() {
-        Some(i) if i.native != i.english => format!("{} ({})", i.native, i.english),
-        Some(i) => i.english.to_string(),
+        Some(i) => {
+            let here = tr(i.english);
+            if i.native.to_lowercase() == here.to_lowercase() {
+                i.native.to_string()
+            } else {
+                format!("{} ({})", i.native, here)
+            }
+        }
         None => l.to_string(),
     }
 }
@@ -162,135 +234,210 @@ pub fn language_label(l: &Lang) -> String {
 /// "For Russian: English, Ukrainian".
 pub fn partners_note(mine: &Lang, partners: &[Lang]) -> String {
     if partners.is_empty() {
-        return format!("No language can be translated with {} yet.", mine.english_name());
+        return trf("No language can be translated with {language} yet.", &[("language", lang_name(mine))]);
     }
-    let names: Vec<&str> = partners.iter().map(|l| l.english_name()).collect();
-    format!("For {}: {}", mine.english_name(), names.join(", "))
+    let names: Vec<&str> = partners.iter().map(lang_name).collect();
+    trf("For {language}: {list}", &[("language", lang_name(mine)), ("list", &names.join(", "))])
+}
+
+/// The state line's languages: "Russian → English".
+pub fn route(source: &Lang, target: &Lang) -> String {
+    format!("{} → {}", lang_name(source), lang_name(target))
+}
+
+/// What the daemon is doing while it starts, from its `stage` and the
+/// package's name; its own English `step` when it gives no stage.
+pub fn start_step(stage: Option<StartStage>, package: Option<&str>, step: &str) -> String {
+    let what = match stage {
+        Some(StartStage::LoadingTranslator) => tr("Loading the translation model"),
+        Some(StartStage::LoadingVoice) => tr("Loading the voice"),
+        Some(StartStage::LoadingEngine) => tr("Loading speech recognition"),
+        Some(StartStage::OpeningDevices) => return tr("Opening the audio devices").into(),
+        None => return step.to_string(),
+    };
+    match package {
+        Some(p) => format!("{what} ({p})"),
+        None => what.to_string(),
+    }
+}
+
+/// What to do about a failure, from the daemon's hint kind; its own
+/// English text for a kind this app does not know.
+pub fn hint(kind: HintKind, text: &str) -> String {
+    match kind {
+        HintKind::ModelsMissing => tr("Model files are missing. Download them in Settings › Models and storage, or set up again.").into(),
+        HintKind::EspeakMissing => tr("The voice needs espeak-ng, which is not installed. macOS: `brew install espeak-ng`; Windows: install espeak-ng and add it to PATH.").into(),
+        HintKind::MicPermission => tr("Tolmach may not use the microphone. macOS: System Settings › Privacy & Security › Microphone; Windows: Settings › Privacy & security › Microphone.").into(),
+        HintKind::AudioDriverMissing => tr("Tolmach's audio device is not installed: install the Tolmach audio driver (Windows) or plug-in (macOS), or choose other devices.").into(),
+        HintKind::DeviceUnavailable => tr("An audio device in the settings is missing or used by another program. Plug it in, or choose another device.").into(),
+        HintKind::OutOfMemory => tr("There is not enough memory for the models. Close other programs, or translate one way only.").into(),
+        #[allow(unreachable_patterns)]
+        _ => text.to_string(),
+    }
 }
 
 // ------------------------------------------------------------ routing ----
-
-/// Under "What I say" on macOS.
-pub const MIC_PERMISSION_MACOS: &str =
-    "The first time, macOS asks to let Tolmach use the microphone. If you said no: System Settings › Privacy & Security › Microphone, turn Tolmach on.";
 
 pub fn route_note(n: &RouteNote, os: Os) -> String {
     match n {
         RouteNote::Missing { mic, speaker } => {
             let what = match (mic, speaker) {
-                (true, true) => "call apps can neither hear the translation nor send their sound to Tolmach",
-                (true, false) => "call apps cannot hear the translation",
-                _ => "Tolmach cannot hear the call",
+                (true, true) => tr("call apps can neither hear the translation nor send their sound to Tolmach"),
+                (true, false) => tr("call apps cannot hear the translation"),
+                _ => tr("Tolmach cannot hear the call"),
             };
-            let (thing, source) = match os {
-                Os::MacOs => ("audio plug-in", "drivers/macos/tolmach-audio"),
-                _ => ("audio driver", "drivers/windows/tolmach-vad"),
-            };
-            format!(
-                "The Tolmach {thing} is not installed, so {what}. Install it ({source}), then press Refresh. \
-                 Until then Tolmach works in person: choose a microphone and your speakers here."
-            )
+            match os {
+                Os::MacOs => trf(
+                    "The Tolmach audio plug-in is not installed, so {what}. Install it ({source}), then press Refresh. \
+                     Until then Tolmach works in person: choose a microphone and your speakers here.",
+                    &[("what", what), ("source", "drivers/macos/tolmach-audio")],
+                ),
+                _ => trf(
+                    "The Tolmach audio driver is not installed, so {what}. Install it ({source}), then press Refresh. \
+                     Until then Tolmach works in person: choose a microphone and your speakers here.",
+                    &[("what", what), ("source", "drivers/windows/tolmach-vad")],
+                ),
+            }
         }
-        RouteNote::Broken(problem) => format!("Tolmach's audio driver cannot be used: {problem}"),
-        RouteNote::WhileTranslating => format!(
-            "Tolmach's devices appear while it translates: start translation, then choose “{}” in the call app.",
-            crate::routing::device_names(os).0
+        RouteNote::Broken(problem) => trf("Tolmach's audio driver cannot be used: {problem}", &[("problem", problem)]),
+        RouteNote::WhileTranslating => trf(
+            "Tolmach's devices appear while it translates: start translation, then choose “{mic}” in the call app.",
+            &[("mic", crate::routing::device_names(os).0)],
         ),
         RouteNote::DefaultIsTolmach(slot) => match slot {
-            Slot::OutListen | Slot::InListen => {
-                "The system's default microphone is Tolmach's own device, so Tolmach would hear itself. Choose your microphone here."
-                    .into()
-            }
-            Slot::OutSpeak | Slot::InSpeak => "The system's default output is Tolmach's own device, so the translation would go back \
-                 into the call. Choose your speakers or headphones here."
-                .into(),
+            Slot::OutListen | Slot::InListen => tr(
+                "The system's default microphone is Tolmach's own device, so Tolmach would hear itself. Choose your microphone here.",
+            )
+            .into(),
+            Slot::OutSpeak | Slot::InSpeak => tr("The system's default output is Tolmach's own device, so the translation would go back \
+                 into the call. Choose your speakers or headphones here.")
+            .into(),
         },
-        RouteNote::SystemDefaultIsTolmach { input: true } => "Windows made the Tolmach microphone its default microphone, so \
-             other programs hear nothing. Choose your own in Settings › System › Sound."
-            .into(),
-        RouteNote::SystemDefaultIsTolmach { input: false } => "Windows made the Tolmach speaker its default output, so other \
-             programs play where nobody hears them. Choose your own in Settings › System › Sound."
-            .into(),
-        RouteNote::SameMicrophone => "Both directions listen to the same microphone, so each would translate everything said. \
-             Translate one direction at a time, or use a second microphone for the other person."
-            .into(),
+        RouteNote::SystemDefaultIsTolmach { input: true } => tr("Windows made the Tolmach microphone its default microphone, so \
+             other programs hear nothing. Choose your own in Settings › System › Sound.")
+        .into(),
+        RouteNote::SystemDefaultIsTolmach { input: false } => tr("Windows made the Tolmach speaker its default output, so other \
+             programs play where nobody hears them. Choose your own in Settings › System › Sound.")
+        .into(),
+        RouteNote::SameMicrophone => tr("Both directions listen to the same microphone, so each would translate everything said. \
+             Translate one direction at a time, or use a second microphone for the other person.")
+        .into(),
     }
 }
 
 // ------------------------------------------------------------- meters ----
 
-pub const METER_ME: &str = "What you say";
-pub const METER_THEM: &str = "What they say";
-pub const METER_QUIET: &str = "Quiet";
-pub const HEAR_YOU: &str = "We hear you";
-pub const HEAR_CALL: &str = "The call's sound reaches Tolmach";
-pub const HEAR_THEM: &str = "We hear them";
-
 pub fn device(name: &str, default: bool) -> String {
     if default {
-        format!("{name} (default)")
+        trf("{name} (default)", &[("name", name)])
     } else {
         name.to_string()
     }
 }
 
 pub fn models_needed(total: &str) -> String {
-    format!("Tolmach needs these models ({total} to download). They stay on this computer.")
+    trf("Tolmach needs these models ({total} to download). They stay on this computer.", &[("total", total)])
 }
 
-pub const MODELS_USED: &str = "Tolmach uses these models. They stay on this computer.";
+/// "What you say: translation model".
+pub fn package_place(direction: tolmach_core::config::Direction, role: tolmach_core::config::EngineRole) -> String {
+    use tolmach_core::config::{Direction, EngineRole};
+    match (direction, role) {
+        (Direction::Outgoing, EngineRole::Tts) => tr("What you say: voice"),
+        (Direction::Incoming, EngineRole::Tts) => tr("What they say: voice"),
+        (Direction::Outgoing, _) => tr("What you say: translation model"),
+        (Direction::Incoming, _) => tr("What they say: translation model"),
+    }
+    .to_string()
+}
+
+/// "Gemma 4 E4B · about 5.3 GB of memory · not tested yet", from the
+/// catalogue's own fields.
+pub fn package_option(p: &tolmach_core::models::Package, recommended: bool) -> String {
+    let mut parts = vec![p.name.clone()];
+    if p.ram_mb > 0 {
+        parts.push(trf("about {size} of memory", &[("size", &gigabytes(p.ram_mb as f64 / 1000.0))]));
+    }
+    if recommended {
+        parts.push(tr("recommended").into());
+    }
+    if !p.tested {
+        parts.push(tr("not tested yet").into());
+    }
+    parts.join(" · ")
+}
+
+/// The models folder's note, when other folders are searched too.
+pub fn models_folder_also(dirs: &[String]) -> String {
+    format!("{} {}", MODELS_FOLDER_NOTE(), trf("Also used: {folders}.", &[("folders", &dirs.join(", "))]))
+}
 
 pub fn copy_failed(e: &str) -> String {
-    format!("Not copied: {e}")
+    trf("Not copied: {error}", &[("error", e)])
 }
 
 pub fn saved(path: &str) -> String {
-    format!("Saved to {path}")
+    trf("Saved to {path}", &[("path", path)])
 }
 
 pub fn not_saved(e: &str) -> String {
-    format!("Not saved: {e}")
+    trf("Not saved: {error}", &[("error", e)])
 }
 
 pub fn free_space(free: &str) -> String {
-    format!("Free disk space: {free}")
+    trf("Free disk space: {free}", &[("free", free)])
 }
 
 pub fn downloading(done: &str, total: &str) -> String {
-    format!("Downloading: {done} of {total}")
+    trf("Downloading: {done} of {total}", &[("done", done), ("total", total)])
 }
 
 pub fn exited(why: &str) -> String {
-    format!("{STOPPED} ({why})")
+    format!("{} ({why})", STOPPED())
 }
 
 pub fn role(role: tolmach_core::config::EngineRole) -> &'static str {
     use tolmach_core::config::EngineRole::*;
     match role {
-        Ast | S2s => "Speech translation",
-        Tts => "Voice",
-        Asr => "Speech recognition",
-        Mt => "Text translation",
+        Ast | S2s => tr("Speech translation"),
+        Tts => tr("Voice"),
+        Asr => tr("Speech recognition"),
+        Mt => tr("Text translation"),
     }
+}
+
+fn gigabytes(v: f64) -> String {
+    format!("{} {}", number(v, 1), tr("GB"))
 }
 
 /// Sizes as people read them: "4.75 GB", "82 MB".
 pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let units = [tr("B"), tr("KB"), tr("MB"), tr("GB"), tr("TB")];
     let mut v = bytes as f64;
     let mut u = 0;
-    while v >= 1000.0 && u < UNITS.len() - 1 {
+    while v >= 1000.0 && u < units.len() - 1 {
         v /= 1000.0;
         u += 1;
     }
     if u == 0 {
-        format!("{bytes} B")
+        format!("{bytes} {}", units[0])
     } else if v < 10.0 {
-        format!("{v:.2} {}", UNITS[u])
+        format!("{} {}", number(v, 2), units[u])
     } else if v < 100.0 {
-        format!("{v:.1} {}", UNITS[u])
+        format!("{} {}", number(v, 1), units[u])
     } else {
-        format!("{v:.0} {}", UNITS[u])
+        format!("{} {}", number(v, 0), units[u])
+    }
+}
+
+// --------------------------------------------------------------- tray ----
+
+/// Under "Start Tolmach when I sign in".
+pub fn autostart_note(os: Os) -> &'static str {
+    match os {
+        Os::MacOs => tr("It starts in the menu bar, without a window."),
+        Os::Windows => tr("It starts in the tray, by the clock, without a window."),
+        Os::Linux => tr("It opens its window."),
     }
 }
 

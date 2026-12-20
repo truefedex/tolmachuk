@@ -65,9 +65,17 @@ pub fn device_names(os: Os) -> (&'static str, &'static str) {
 
 impl CallApp {
     fn text(&self, texts: &Texts, os: Os) -> Option<String> {
-        let t = texts.get(os_key(os)).or_else(|| texts.get("any"))?;
+        let t = kept(texts.get(os_key(os)).or_else(|| texts.get("any"))?);
         let (mic, speaker) = device_names(os);
-        Some(t.replace("{mic}", mic).replace("{speaker}", speaker))
+        Some(crate::i18n::trf(t, &[("mic", mic), ("speaker", speaker)]))
+    }
+    /// The app's name: "Another app" is translated.
+    pub fn label(&self) -> String {
+        if self.id == OTHER {
+            crate::i18n::tr(kept(&self.name)).to_string()
+        } else {
+            self.name.clone()
+        }
     }
     /// Choosing Tolmach's microphone in this app.
     pub fn mic_help(&self, os: Os) -> String {
@@ -77,6 +85,30 @@ impl CallApp {
     pub fn speaker_help(&self, os: Os) -> String {
         self.text(&self.speaker, os).unwrap_or_default()
     }
+}
+
+/// The same text, borrowed from [`apps`], which is read once and kept for
+/// the app's life (translation looks texts up as `&'static str`).
+fn kept(s: &str) -> &'static str {
+    apps()
+        .iter()
+        .flat_map(|a| std::iter::once(&a.name).chain(a.mic.values()).chain(a.speaker.values()))
+        .find(|t| t.as_str() == s)
+        .map(String::as_str)
+        .expect("a text of the call apps")
+}
+
+/// Every text to translate, for the translation test.
+#[cfg(test)]
+pub fn all_texts() -> Vec<String> {
+    let mut v = Vec::new();
+    for a in apps() {
+        if a.id == OTHER {
+            v.push(a.name.clone());
+        }
+        v.extend(a.mic.values().chain(a.speaker.values()).cloned());
+    }
+    v
 }
 
 #[cfg(test)]

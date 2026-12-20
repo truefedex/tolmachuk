@@ -15,10 +15,13 @@
 
 slint::include_modules!();
 
+mod credits;
 mod flow;
+mod i18n;
 mod routing;
 mod strings;
 mod transcript;
+mod tray;
 
 use flow::{Close, Slot, Step};
 use transcript::{Mark, Show};
@@ -29,6 +32,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 use strings as s;
+use tolmach_client::autostart;
 use tolmach_client::conversation::ConvLine;
 use tolmach_client::daemon::{sibling_executable, DaemonLink, LaunchOptions};
 use tolmach_client::devices::{DeviceCatalog, DevicesView};
@@ -113,11 +117,21 @@ struct App {
     /// (session, with the others, step, steps) of each measuring phase.
     check_steps: Vec<(String, bool, usize, usize)>,
     check_status: String,
+    /// The tray / menu bar icon, where the system has one. With it, the
+    /// window's close button only hides the window.
+    tray: Option<tray::Tray>,
+    /// The app starts at sign-in: the tray is its home.
+    autostart: bool,
+    /// The close question came from the tray's Quit: the app quits after it.
+    quitting: bool,
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    let config = parse_args();
+    let (config, hidden) = parse_args();
     let ui = AppWindow::new()?;
+    // the language before any text is set (Slint's needs the window)
+    let chosen = AppFile::load(&AppFile::path_beside(&config)).ok().flatten().and_then(|a| a.ui_language);
+    i18n::set(app_language(chosen.as_deref()));
     let app = Rc::new(RefCell::new(App::new(&ui, config)));
     app.borrow_mut().open();
     wire(&ui, &app);
@@ -127,21 +141,51 @@ fn main() -> Result<(), slint::PlatformError> {
         let app = app.clone();
         timer.start(TimerMode::Repeated, Duration::from_millis(250), move || app.borrow_mut().tick());
     }
-    let _shots = std::env::var_os("TOLMACH_SHOT").map(|dir| shots(&ui, &app, dir.into()));
-    ui.run()
+    let shot_dir = std::env::var_os("TOLMACH_SHOT");
+    let with_tray = shot_dir.is_none();
+    let _shots = shot_dir.map(|dir| shots(&ui, &app, dir.into()));
+    // The tray icon is made once the event loop runs (macOS needs that).
+    // Without one, a hidden start would leave no way back to the window.
+    {
+        let (app, ui_weak) = (app.clone(), ui.as_weak());
+        Timer::single_shot(Duration::ZERO, move || {
+            let tray = if with_tray { tray::Tray::new().ok() } else { None };
+            let has = tray.is_some();
+            app.borrow_mut().tray = tray;
+            if !(hidden && has) {
+                if let Some(ui) = ui_weak.upgrade() {
+                    let _ = ui.show();
+                }
+            }
+        });
+    }
+    // Hiding the window does not end the app: it quits by `quit_event_loop`.
+    slint::run_event_loop_until_quit()
 }
 
-/// `tolmach [-c|--config PATH]`
-fn parse_args() -> PathBuf {
+/// The language to use, with `chosen` from Settings (`None`: the system's).
+fn app_language(chosen: Option<&str>) -> &'static str {
+    let env = std::env::var(i18n::LANG_ENV).ok();
+    i18n::pick(env.as_deref(), chosen, i18n::system_language().as_deref())
+}
+
+/// `tolmach [-c|--config PATH] [--hidden]`; `--hidden` (autostart) starts
+/// in the tray, where there is one.
+fn parse_args() -> (PathBuf, bool) {
+    let (mut config, mut hidden) = (None, false);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
-        if matches!(a.as_str(), "-c" | "--config") {
-            if let Some(p) = args.next() {
-                return std::path::absolute(&p).unwrap_or_else(|_| PathBuf::from(p));
+        match a.as_str() {
+            "-c" | "--config" => {
+                if let Some(p) = args.next() {
+                    config = Some(std::path::absolute(&p).unwrap_or_else(|_| PathBuf::from(p)));
+                }
             }
+            tolmach_client::autostart::HIDDEN_ARG => hidden = true,
+            _ => {}
         }
     }
-    Config::default_path()
+    (config.unwrap_or_else(Config::default_path), hidden)
 }
 
 fn socket_of(config: &std::path::Path) -> PathBuf {
@@ -157,6 +201,20 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 
 fn strings(v: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
     model(v.into_iter().map(SharedString::from).collect())
+}
+
+fn credit_items(v: Vec<credits::Credit>) -> ModelRc<CreditItem> {
+    model(
+        v.into_iter()
+            .map(|c| CreditItem {
+                title: c.title.into(),
+                detail: c.detail.into(),
+                license: c.license.into(),
+                license_url: c.license_url.into(),
+                source_url: c.source_url.into(),
+            })
+            .collect(),
+    )
 }
 
 /// Makes `m` hold `new`, row by row.
@@ -262,7 +320,6 @@ impl App {
         ui.set_lines(ModelRc::from(lines.clone()));
         let meters = Rc::new(VecModel::default());
         ui.set_meters(ModelRc::from(meters.clone()));
-        ui.set_call_apps(strings(routing::apps().iter().map(|a| a.name.clone())));
         App {
             lines,
             meters,
@@ -297,6 +354,9 @@ impl App {
             check_after_stop: false,
             check_steps: Vec::new(),
             check_status: String::new(),
+            tray: None,
+            autostart: false,
+            quitting: false,
         }
     }
 
@@ -309,6 +369,10 @@ impl App {
         let ui = self.ui();
         ui.set_version(env!("CARGO_PKG_VERSION").into());
         self.app_file = AppFile::load(&self.app_path).ok().flatten().unwrap_or_default();
+        self.models.models_dir = self.app_file.models_dir.clone();
+        self.autostart = std::env::current_exe().is_ok_and(|e| autostart::runs(&e));
+        ui.set_autostart(self.autostart);
+        self.show_texts();
         let state = cs::config_state(Some(&self.app_file), &self.config, self.cat);
         let cfg = Config::load(&self.config).ok();
         match flow::launch(Some(&self.app_file).filter(|a| *a != &AppFile::default()), state, cfg.as_ref(), self.cat) {
@@ -324,7 +388,7 @@ impl App {
         self.load_model_list();
         self.load_sysinfo();
         self.devices.refresh();
-        ui.set_devices_note(s::DEVICES_LOADING.into());
+        ui.set_devices_note(s::DEVICES_LOADING().into());
     }
 
     fn start_setup(&mut self) {
@@ -381,7 +445,7 @@ impl App {
         let state = self.config_state();
         let readonly = ui.get_screen() == 1 && (state == ConfigState::Foreign || self.app_file.settings.is_none());
         ui.set_settings_readonly(readonly);
-        ui.set_settings_note(if readonly { s::HAND_CONFIG_READONLY.into() } else { SharedString::new() });
+        ui.set_settings_note(if readonly { s::HAND_CONFIG_READONLY().into() } else { SharedString::new() });
         self.show_models();
         self.update_nav();
     }
@@ -424,7 +488,7 @@ impl App {
             out_help.push(app.mic_help(os));
         }
         if os == Os::MacOs {
-            out_help.push(s::MIC_PERMISSION_MACOS.to_string());
+            out_help.push(s::MIC_PERMISSION_MACOS().to_string());
         }
         ui.set_out_help(out_help.join("\n").into());
         ui.set_in_help(if speaker { app.speaker_help(os) } else { String::new() }.into());
@@ -485,6 +549,19 @@ impl App {
 
     fn show_models(&self) {
         let ui = self.ui();
+        let choices = flow::package_choices(self.cat, &self.draft);
+        ui.set_package_choices(model(
+            choices
+                .iter()
+                .map(|c| ChoiceRow {
+                    label: s::package_place(c.direction, c.role).into(),
+                    options: strings(c.options.iter().filter_map(|id| self.cat.get(id)).map(|p| {
+                        s::package_option(p, c.recommended.as_deref() == Some(p.id.as_str()))
+                    })),
+                    current: c.current as i32,
+                })
+                .collect(),
+        ));
         let Ok(chains) = self.draft.chains(self.cat) else {
             ui.set_model_rows(model(Vec::new()));
             return;
@@ -508,7 +585,7 @@ impl App {
                 .map(|f| if f.2 > 0 { f.1 as f32 / f.2 as f32 } else { 0.0 })
                 .next_back()
                 .unwrap_or(0.0);
-            let langs: Vec<&str> = p.hears().iter().chain(p.speaks()).map(|l| l.english_name()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+            let langs: Vec<&str> = p.hears().iter().chain(p.speaks()).map(s::lang_name).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
             rows.push(ModelRow {
                 role: s::role(p.role).into(),
                 name: p.name.clone().into(),
@@ -532,7 +609,7 @@ impl App {
         if !self.frozen {
             ui.set_models_warning(warnings.join("\n").into());
         }
-        ui.set_models_total(if ready { s::MODELS_USED.into() } else { s::models_needed(&s::size(to_download)).into() });
+        ui.set_models_total(if ready { s::MODELS_USED().into() } else { s::models_needed(&s::size(to_download)).into() });
         ui.set_models_ready(ready);
         if let Some(list) = &self.model_list {
             ui.set_free_space(list.free_bytes.map(|b| s::free_space(&s::size(b))).unwrap_or_default().into());
@@ -549,19 +626,29 @@ impl App {
                 })
                 .collect();
             ui.set_installed(model(installed));
-            ui.set_attributions(strings(
-                list.packages
-                    .iter()
-                    .filter(|l| l.status.state.is_usable())
-                    .map(|l| if l.package.attribution.is_empty() { format!("{}, {}", l.package.name, l.package.license) } else { l.package.attribution.clone() }),
-            ));
+            ui.set_model_credits(credit_items(credits::models(list)));
+            ui.set_models_folder(list.models_dir.display().to_string().into());
+            let by_env = std::env::var_os("TOLMACH_MODELS").is_some_and(|d| !d.is_empty());
+            ui.set_can_change_folder(!by_env);
+            ui.set_folder_chosen(self.app_file.models_dir.is_some());
+            let others: Vec<String> = list.other_dirs.iter().map(|d| d.display().to_string()).collect();
+            ui.set_models_folder_note(
+                if by_env {
+                    s::MODELS_FOLDER_ENV().to_string()
+                } else if others.is_empty() {
+                    s::MODELS_FOLDER_NOTE().to_string()
+                } else {
+                    s::models_folder_also(&others)
+                }
+                .into(),
+            );
         }
         self.show_check();
         if self.runner.is_none() {
             ui.set_download_status(if self.model_list.is_none() {
-                s::MODELS_LOADING.into()
+                s::MODELS_LOADING().into()
             } else if ready {
-                s::MODELS_INSTALLED.into()
+                s::MODELS_INSTALLED().into()
             } else {
                 self.download.last_error.clone().unwrap_or_default().into()
             });
@@ -606,8 +693,8 @@ impl App {
             self.runner = None;
             ui.set_downloading(false);
             self.download.last_error = match o {
-                Outcome::Done => Some(s::DOWNLOAD_DONE.into()),
-                Outcome::Cancelled => Some(s::DOWNLOAD_CANCELLED.into()),
+                Outcome::Done => Some(s::DOWNLOAD_DONE().into()),
+                Outcome::Cancelled => Some(s::DOWNLOAD_CANCELLED().into()),
                 Outcome::Failed(e) => Some(e),
             };
             self.load_model_list();
@@ -663,7 +750,7 @@ impl App {
 
     /// The draft becomes the app's settings and the daemon config.
     fn save_settings(&mut self, keep_changes: bool) -> anyhow::Result<()> {
-        let list = self.model_list.clone().ok_or_else(|| anyhow::anyhow!(s::MODELS_LOADING))?;
+        let list = self.model_list.clone().ok_or_else(|| anyhow::anyhow!(s::MODELS_LOADING()))?;
         let hash = cs::write_config(&self.config, &self.draft, &list, self.cat, keep_changes)?;
         self.app_file.config_hash = Some(hash);
         self.app_file.settings = Some(self.draft.clone());
@@ -728,12 +815,12 @@ impl App {
         let ui = self.ui();
         // A config naming models that are not there would only fail to start.
         if !self.missing().is_some_and(|m| m.is_empty()) {
-            ui.set_settings_note(s::DOWNLOAD_FIRST.into());
+            ui.set_settings_note(s::DOWNLOAD_FIRST().into());
             return;
         }
         match self.save_settings(keep_changes) {
             Ok(()) => {
-                ui.set_settings_note(s::APPLIED.into());
+                ui.set_settings_note(s::APPLIED().into());
                 let phase = self.link.view().phase().cloned();
                 if flow::apply(phase.as_ref()) == flow::Apply::SaveAndRestart {
                     self.restart();
@@ -758,6 +845,7 @@ impl App {
     // ------------------------------------------------------------- tick --
 
     fn tick(&mut self) {
+        self.tray_actions();
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 Msg::ModelList(Ok(l)) => {
@@ -792,12 +880,12 @@ impl App {
             match self.devices.view() {
                 DevicesView::Ready(l) => {
                     self.device_list = Some(l);
-                    self.ui().set_devices_note(s::HEADPHONES.into());
+                    self.ui().set_devices_note(s::HEADPHONES().into());
                     self.show_devices();
                 }
                 DevicesView::Failed(e) => {
                     self.device_list = Some(DeviceList::default());
-                    self.ui().set_devices_note(format!("{} {e}", s::HEADPHONES).into());
+                    self.ui().set_devices_note(format!("{} {e}", s::HEADPHONES()).into());
                 }
                 DevicesView::Loading => {}
             }
@@ -856,7 +944,7 @@ impl App {
     fn copy_all(&self) {
         let text = self.conversation_text();
         let note = match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
-            Ok(()) => s::COPIED.to_string(),
+            Ok(()) => s::COPIED().to_string(),
             Err(e) => s::copy_failed(&e.to_string()),
         };
         self.ui().set_conversation_note(note.into());
@@ -880,6 +968,75 @@ impl App {
 
     fn translating(&self) -> bool {
         flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating()
+    }
+
+    /// Texts set once from Rust, and the language list (again after the
+    /// language changes).
+    fn show_texts(&self) {
+        let ui = self.ui();
+        ui.set_call_apps(strings(routing::apps().iter().map(|a| a.label())));
+        ui.set_library_credits(credit_items(credits::libraries(Os::current())));
+        ui.set_autostart_note(s::autostart_note(Os::current()).into());
+        let system = i18n::LANGUAGES.iter().find(|(c, _)| *c == app_language(None)).map_or("English", |l| l.1);
+        let mut names = vec![format!("{} ({system})", s::LANGUAGE_SYSTEM())];
+        names.extend(i18n::LANGUAGES.iter().map(|(_, n)| n.to_string()));
+        ui.set_ui_languages(strings(names));
+        let chosen = self.app_file.ui_language.as_deref();
+        ui.set_ui_language(chosen.and_then(|c| i18n::LANGUAGES.iter().position(|(l, _)| *l == c)).map_or(0, |i| i as i32 + 1));
+    }
+
+    /// Settings › Language: 0 = the system's, else one of [`i18n::LANGUAGES`].
+    fn language_changed(&mut self, index: i32) {
+        let chosen = usize::try_from(index - 1).ok().and_then(|i| i18n::LANGUAGES.get(i)).map(|(c, _)| c.to_string());
+        if chosen == self.app_file.ui_language {
+            return;
+        }
+        self.app_file.ui_language = chosen;
+        let _ = self.app_file.save(&self.app_path);
+        i18n::set(app_language(self.app_file.ui_language.as_deref()));
+        // the texts set from Rust, in the new language
+        self.show_texts();
+        self.show_settings();
+        self.show_models();
+        self.devices.refresh();
+        self.ui().set_devices_note(s::DEVICES_LOADING().into());
+        self.conversation_rev = u64::MAX;
+        if let Some(t) = &mut self.tray {
+            t.retext();
+        }
+    }
+
+    fn set_autostart(&mut self, on: bool) {
+        let r = std::env::current_exe().map_err(anyhow::Error::from).and_then(|e| autostart::set(on, &e));
+        match r {
+            Ok(()) => self.autostart = on,
+            Err(e) => {
+                self.ui().set_autostart(!on);
+                self.ui().set_settings_note(format!("{e:#}").into());
+            }
+        }
+    }
+
+    /// The person chose option `k` of place `i` on the Models page.
+    fn choose_package(&mut self, i: usize, k: usize) {
+        let choices = flow::package_choices(self.cat, &self.draft);
+        if let Some(c) = choices.get(i) {
+            if let Some(id) = c.options.get(k) {
+                flow::choose_package(self.cat, &mut self.draft, c.direction, c.role, id);
+            }
+        }
+        self.show_settings();
+    }
+
+    /// Another models folder (`None`: the system's own). Nothing is moved.
+    fn set_models_dir(&mut self, dir: Option<PathBuf>) {
+        self.app_file.models_dir = dir.clone();
+        let _ = self.app_file.save(&self.app_path);
+        self.models.models_dir = dir;
+        self.model_list = None;
+        self.load_model_list();
+        self.load_sysinfo();
+        self.show_models();
     }
 
     fn load_sysinfo(&self) {
@@ -929,7 +1086,7 @@ impl App {
         ui.set_can_check(self.check_start() != flow::CheckStart::No);
         show_report(&ui, self.current_check());
         let status = if !checking && self.check_status.is_empty() && self.current_check().is_none() {
-            s::CHECK_NONE.to_string()
+            s::CHECK_NONE().to_string()
         } else {
             self.check_status.clone()
         };
@@ -957,7 +1114,7 @@ impl App {
         if choice == 0 {
             self.link.shutdown();
             self.check_after_stop = true;
-            self.check_status = s::STOPPING.into();
+            self.check_status = s::STOPPING().into();
             self.show_check();
         }
     }
@@ -981,7 +1138,7 @@ impl App {
             Ok(r) => {
                 self.check = Some(r);
                 self.check_running_key = self.check_key();
-                self.check_status = s::CHECK_LOADING.into();
+                self.check_status = s::CHECK_LOADING().into();
             }
             Err(e) => self.check_status = s::check_failed(&format!("{e:#}")),
         }
@@ -994,7 +1151,7 @@ impl App {
         for ev in r.take_events() {
             changed = true;
             match ev {
-                SelftestEvent::Loading { .. } => self.check_status = s::CHECK_LOADING.into(),
+                SelftestEvent::Loading { .. } => self.check_status = s::CHECK_LOADING().into(),
                 SelftestEvent::Measuring { session, together, step, steps } => {
                     self.check_status = s::check_measuring(&session, together);
                     match self.check_steps.iter_mut().find(|p| p.0 == session && p.1 == together) {
@@ -1019,7 +1176,7 @@ impl App {
             }
             self.check_status = match o {
                 Outcome::Done => String::new(),
-                Outcome::Cancelled => s::CHECK_CANCELLED.into(),
+                Outcome::Cancelled => s::CHECK_CANCELLED().into(),
                 Outcome::Failed(e) => s::check_failed(&e),
             };
             changed = true;
@@ -1050,23 +1207,81 @@ impl App {
         }
     }
 
+    /// The window's close button: asks first when something would stop,
+    /// then quits, or hides in the tray ([`flow::after_close`]).
     fn close_requested(&mut self) -> CloseRequestResponse {
+        if self.try_close(false) {
+            CloseRequestResponse::HideWindow
+        } else {
+            CloseRequestResponse::KeepWindowShown
+        }
+    }
+
+    /// The window goes: quit, or hide in the tray (never with `quit`, the
+    /// tray menu's Quit).
+    fn leave(&mut self, keeps_translating: bool, quit: bool) {
+        // A check nobody sees would only keep the processor busy.
+        self.end_check();
+        let has_tray = self.tray.is_some() && !quit;
+        match flow::after_close(has_tray, keeps_translating, self.autostart) {
+            flow::AfterClose::Quit => {
+                let _ = slint::quit_event_loop();
+            }
+            flow::AfterClose::Hide => {
+                let _ = self.ui().hide();
+            }
+        }
+    }
+
+    /// Closes the window (`quit`: and the app), or asks first: the question
+    /// shows in the window, which the caller keeps or makes visible.
+    /// `true`: closing.
+    fn try_close(&mut self, quit: bool) -> bool {
         let ui = self.ui();
+        self.quitting = quit;
         let translating = flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating();
         match flow::close(translating, self.runner.is_some(), self.app_file.close_while_translating) {
             Close::Now => {
-                self.end_check();
-                CloseRequestResponse::HideWindow
+                self.leave(translating, quit);
+                true
             }
             Close::StopFirst => {
-                self.end_check();
                 let _ = control::request(&self.link.socket(), &Request::Shutdown);
-                CloseRequestResponse::HideWindow
+                self.leave(false, quit);
+                true
             }
             Close::AskTranslating | Close::AskDownloading => {
                 ui.set_ask_close_download(self.runner.is_some());
                 ui.set_ask_close(true);
-                CloseRequestResponse::KeepWindowShown
+                false
+            }
+        }
+    }
+
+    fn show_window(&self) {
+        let ui = self.ui();
+        let _ = ui.show();
+        // bring it to the front: winit has no other way through Slint
+        ui.window().set_minimized(false);
+    }
+
+    fn tray_actions(&mut self) {
+        let Some(tray) = &mut self.tray else { return };
+        let translating = flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating();
+        tray.set_translating(translating);
+        for a in tray.poll() {
+            match a {
+                tray::TrayAction::Show => self.show_window(),
+                tray::TrayAction::Stop => {
+                    if translating {
+                        self.link.shutdown();
+                    }
+                }
+                tray::TrayAction::Quit => {
+                    if !self.try_close(true) {
+                        self.show_window();
+                    }
+                }
             }
         }
     }
@@ -1090,7 +1305,12 @@ impl App {
                         let _ = self.app_file.save(&self.app_path);
                     }
                 }
-                let _ = slint::quit_event_loop();
+                ui.set_ask_close(false);
+                let translating = flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating();
+                // a stopped download leaves translation as it was
+                let keeps = if downloading { translating } else { choice == 1 };
+                let quit = self.quitting;
+                self.leave(keeps, quit);
             }
             _ => ui.set_ask_close(false),
         }
@@ -1172,7 +1392,7 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         ui.on_save_conversation(move || {
             let Some(path) = rfd::FileDialog::new()
                 .set_file_name(transcript::file_name(&chrono::Local::now()))
-                .add_filter(s::SAVE_FILTER, &["txt"])
+                .add_filter(s::SAVE_FILTER(), &["txt"])
                 .save_file()
             else {
                 return;
@@ -1181,6 +1401,18 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         });
     }
     on!(on_clear_conversation, |a| a.clear_conversation());
+    on!(on_default_models_folder, |a| a.set_models_dir(None));
+    on!(on_autostart_toggled, |a, on| a.set_autostart(on));
+    on!(on_language_changed, |a, i| a.language_changed(i));
+    on!(on_choose_package, |a, i, k| a.choose_package(i.max(0) as usize, k.max(0) as usize));
+    {
+        // a dialog with its own event loop, as Save…
+        let app = app.clone();
+        ui.on_choose_models_folder(move || {
+            let Some(dir) = rfd::FileDialog::new().pick_folder() else { return };
+            app.borrow_mut().set_models_dir(Some(dir));
+        });
+    }
     on!(on_check_computer, |a| a.check_computer());
     on!(on_cancel_check, |a| a.cancel_check());
     on!(on_check_stop_choice, |a, c| a.check_stop_choice(c));
@@ -1373,14 +1605,72 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_hint_text(SharedString::new());
                 let item = |label: &str, db: f32, hears: &str| {
                     let (fill, heard) = flow::meter(Some(db));
-                    MeterItem { label: label.into(), fill, heard, text: if heard { hears } else { s::METER_QUIET }.into() }
+                    MeterItem { label: label.into(), fill, heard, text: if heard { hears } else { s::METER_QUIET() }.into() }
                 };
                 set_rows(
                     &app.borrow().meters,
-                    vec![item(s::METER_ME, -22.0, s::HEAR_YOU), item(s::METER_THEM, -70.0, s::HEAR_CALL)],
+                    vec![item(s::METER_ME(), -22.0, s::HEAR_YOU()), item(s::METER_THEM(), -70.0, s::HEAR_CALL())],
                 );
             }
             36 => snap("main-meters.png"),
+            37 => {
+                set_rows(&app.borrow().meters, Vec::new());
+                ui.set_translating(false);
+                ui.set_tab(1);
+                // tall, so the end of Settings (models folder, starting) shows
+                ui.window().set_size(slint::LogicalSize::new(760.0, 1500.0));
+            }
+            38 => snap("settings-tall.png"),
+            39 => {
+                ui.window().set_size(slint::LogicalSize::new(760.0, 900.0));
+                app.borrow().show_models();
+                ui.set_screen(0);
+                ui.set_step(Step::Models.index() as i32);
+            }
+            40 => snap("models-choice.png"),
+            41 => {
+                // the larger model chosen: not installed yet, so Download
+                let mut a = app.borrow_mut();
+                let i = flow::package_choices(a.cat, &a.draft)
+                    .first()
+                    .and_then(|c| c.options.iter().position(|o| o != &c.options[c.current]));
+                if let Some(k) = i {
+                    a.choose_package(0, k);
+                }
+                a.update_nav();
+            }
+            42 => snap("models-chosen.png"),
+            43 => {
+                let mut a = app.borrow_mut();
+                a.show_main();
+                ui.set_screen(1);
+                ui.set_tab(1);
+                // the same choice on the Settings page
+                let i = flow::package_choices(a.cat, &a.draft)
+                    .first()
+                    .and_then(|c| c.options.iter().position(|o| o != &c.options[c.current]));
+                if let Some(k) = i {
+                    a.choose_package(0, k);
+                }
+                ui.window().set_size(slint::LogicalSize::new(760.0, 1500.0));
+            }
+            44 => snap("settings-chosen.png"),
+            45 => {
+                // the language changed in Settings while the app runs
+                app.borrow_mut().language_changed(3);
+                ui.set_ui_language(3);
+            }
+            46 => snap("settings-switched.png"),
+            47 => {
+                // and back to English
+                app.borrow_mut().language_changed(1);
+                ui.set_ui_language(1);
+            }
+            48 => snap("settings-english.png"),
+            49 => {
+                app.borrow_mut().language_changed(0);
+                ui.set_ui_language(0);
+            }
             _ => {
                 let _ = slint::quit_event_loop();
             }

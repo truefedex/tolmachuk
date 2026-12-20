@@ -143,6 +143,7 @@ pub fn run(cmd: ModelsCmd) -> anyhow::Result<()> {
             let list = ModelList {
                 models_dir: inst.dir.clone(),
                 legacy_dir: inst.legacy.clone(),
+                other_dirs: inst.also.clone(),
                 free_bytes: tolmach_models::sys::free_space(&inst.dir).ok(),
                 packages: cat()
                     .packages
@@ -178,6 +179,9 @@ pub fn run(cmd: ModelsCmd) -> anyhow::Result<()> {
                 }
             }
             println!("models folder: {}", list.models_dir.display());
+            for d in &list.other_dirs {
+                println!("also searched: {}", d.display());
+            }
             if let Some(l) = &list.legacy_dir {
                 println!("also searched: {}", l.display());
             }

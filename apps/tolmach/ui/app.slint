@@ -22,6 +22,20 @@ export struct InstalledRow {
     used: bool,
 }
 
+export struct CreditItem {
+    title: string,
+    detail: string,
+    license: string,
+    license-url: string,
+    source-url: string,
+}
+
+export struct ChoiceRow {
+    label: string,
+    options: [string],
+    current: int,
+}
+
 export struct MeterItem {
     label: string,
     // 0..1
@@ -60,6 +74,7 @@ component Link inherits Rectangle {
     in property <string> url;
     callback open(string);
     min-height: t.preferred-height;
+    preferred-width: t.preferred-width;
     t := Text {
         x: 0;
         text: root.text;
@@ -68,6 +83,33 @@ component Link inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.open(root.url); }
+    }
+}
+
+// A model or library on the About page, with its license and source.
+component CreditRow inherits VerticalLayout {
+    in property <CreditItem> item;
+    callback open(string);
+    spacing: 2px;
+    Text {
+        text: root.item.title;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+    if root.item.detail != "": Note { text: root.item.detail; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 14px;
+        Link {
+            text: root.item.license;
+            url: root.item.license-url;
+            open(u) => { root.open(u); }
+        }
+        Link {
+            text: @tr("Source");
+            url: root.item.source-url;
+            open(u) => { root.open(u); }
+        }
     }
 }
 
@@ -243,6 +285,27 @@ component DevicesPage inherits VerticalLayout {
     }
 }
 
+// The places where another package can be chosen (the translation model).
+component PackageChoices inherits VerticalLayout {
+    in property <[ChoiceRow]> rows;
+    in property <bool> enabled: true;
+    callback choose(int, int);
+    spacing: 8px;
+    for r[i] in root.rows: VerticalLayout {
+        spacing: 4px;
+        Text {
+            text: r.label;
+            wrap: word-wrap;
+        }
+        ComboBox {
+            model: r.options;
+            current-index: r.current;
+            enabled: root.enabled;
+            selected => { root.choose(i, self.current-index); }
+        }
+    }
+}
+
 component ModelsPage inherits VerticalLayout {
     in property <[ModelRow]> rows;
     in property <string> total;
@@ -390,7 +453,14 @@ component CheckPanel inherits VerticalLayout {
 
 component Chip inherits Rectangle {
     in property <bool> me;
-    width: 56px;
+    // as wide as the longer label in every row, so the texts line up
+    width: max(56px, them.preferred-width + 16px);
+    them := Text {
+        text: @tr("Them");
+        font-size: 12px;
+        font-weight: 600;
+        visible: false;
+    }
     height: 22px;
     border-radius: 11px;
     background: root.me ? #2f6fde : #2e9d63;
@@ -554,7 +624,22 @@ export component AppWindow inherits Window {
     in property <string> settings-note;
     in property <[InstalledRow]> installed;
     in property <string> version;
-    in property <[string]> attributions;
+    in property <[CreditItem]> model-credits;
+    in property <[ChoiceRow]> package-choices;
+    in-out property <bool> autostart;
+    in property <[string]> ui-languages;
+    in-out property <int> ui-language;
+    callback language-changed(int);
+    in property <string> autostart-note;
+    callback autostart-toggled(bool);
+    callback choose-package(int, int);
+    in property <string> models-folder;
+    in property <string> models-folder-note;
+    in property <bool> can-change-folder: true;
+    in property <bool> folder-chosen;
+    callback choose-models-folder();
+    callback default-models-folder();
+    in property <[CreditItem]> library-credits;
 
     // modals
     in-out property <bool> ask-close;
@@ -655,6 +740,11 @@ export component AppWindow inherits Window {
                 alignment: start;
                 spacing: 12px;
                 Heading { text: @tr("Models"); }
+                PackageChoices {
+                    rows: root.package-choices;
+                    enabled: !root.downloading;
+                    choose(i, k) => { root.choose-package(i, k); }
+                }
                 ModelsPage {
                     rows: root.model-rows;
                     total: root.models-total;
@@ -786,7 +876,7 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Text {
                         text: m.label;
-                        width: 110px;
+                        width: 170px;
                         color: #888;
                         vertical-alignment: center;
                     }
@@ -859,25 +949,6 @@ export component AppWindow inherits Window {
                             }
                         }
                         Rectangle { horizontal-stretch: 1; }
-                        CheckBox {
-                            text: @tr("Both languages");
-                            checked <=> root.save-both;
-                        }
-                        Button {
-                            text: @tr("Copy all");
-                            enabled: root.lines.length > 0;
-                            clicked => { root.copy-all(); }
-                        }
-                        Button {
-                            text: @tr("Save…");
-                            enabled: root.lines.length > 0;
-                            clicked => { root.save-conversation(); }
-                        }
-                        Button {
-                            text: @tr("Clear");
-                            enabled: root.lines.length > 0;
-                            clicked => { root.ask-clear = true; }
-                        }
                     }
                     if root.conversation-note != "": Note {
                         text: root.conversation-note;
@@ -914,6 +985,31 @@ export component AppWindow inherits Window {
                                 root.follow = true;
                                 list.content-y = min(0px, list.visible-height - list.content-height);
                             }
+                        }
+                    }
+                    // Below the conversation, so the two rows of buttons fit
+                    // a narrow window in every language.
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle { horizontal-stretch: 1; }
+                        CheckBox {
+                            text: @tr("Both languages");
+                            checked <=> root.save-both;
+                        }
+                        Button {
+                            text: @tr("Copy all");
+                            enabled: root.lines.length > 0;
+                            clicked => { root.copy-all(); }
+                        }
+                        Button {
+                            text: @tr("Save…");
+                            enabled: root.lines.length > 0;
+                            clicked => { root.save-conversation(); }
+                        }
+                        Button {
+                            text: @tr("Clear");
+                            enabled: root.lines.length > 0;
+                            clicked => { root.ask-clear = true; }
                         }
                     }
                 }
@@ -967,6 +1063,11 @@ export component AppWindow inherits Window {
                             changed => { root.settings-changed(); }
                             call-app-changed => { root.call-app-changed(); }
                             refresh => { root.refresh-devices(); }
+                        }
+                        PackageChoices {
+                            rows: root.package-choices;
+                            enabled: !root.settings-readonly && !root.downloading;
+                            choose(i, k) => { root.choose-package(i, k); }
                         }
                         if !root.models-ready || root.downloading: ModelsPage {
                             rows: root.model-rows;
@@ -1034,7 +1135,7 @@ export component AppWindow inherits Window {
                             }
                             if m.used: Note {
                                 text: @tr("in use");
-                                width: 80px;
+                                width: 130px;
                                 vertical-alignment: center;
                             }
                             if !m.used: Button {
@@ -1044,6 +1145,54 @@ export component AppWindow inherits Window {
                             }
                         }
                         Note { text: root.free-space; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: @tr("Models folder");
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.models-folder;
+                                color: #888;
+                                horizontal-stretch: 1;
+                                // a path has no spaces: break it anywhere
+                                wrap: char-wrap;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                text: @tr("Change…");
+                                enabled: root.can-change-folder && !root.translating && !root.downloading && !root.checking;
+                                clicked => { root.choose-models-folder(); }
+                            }
+                            if root.folder-chosen: Button {
+                                text: @tr("Use the default");
+                                enabled: root.can-change-folder && !root.translating && !root.downloading && !root.checking;
+                                clicked => { root.default-models-folder(); }
+                            }
+                        }
+                        Note { text: root.models-folder-note; }
+                        Text {
+                            text: @tr("Language");
+                            font-weight: 600;
+                        }
+                        Labeled {
+                            label: @tr("Tolmach in");
+                            ComboBox {
+                                model: root.ui-languages;
+                                current-index <=> root.ui-language;
+                                selected => { root.language-changed(self.current-index); }
+                            }
+                        }
+                        Text {
+                            text: @tr("Starting");
+                            font-weight: 600;
+                        }
+                        CheckBox {
+                            text: @tr("Start Tolmach when I sign in");
+                            checked <=> root.autostart;
+                            toggled => { root.autostart-toggled(self.checked); }
+                        }
+                        Note { text: root.autostart-note; }
                     }
                 }
             }
@@ -1063,9 +1212,18 @@ export component AppWindow inherits Window {
                             text: @tr("Models");
                             font-weight: 600;
                         }
-                        for a in root.attributions: Text {
-                            text: a;
-                            wrap: word-wrap;
+                        if root.model-credits.length == 0: Note { text: @tr("No models installed yet."); }
+                        for c in root.model-credits: CreditRow {
+                            item: c;
+                            open(u) => { root.open-url(u); }
+                        }
+                        Text {
+                            text: @tr("Libraries and programs");
+                            font-weight: 600;
+                        }
+                        for c in root.library-credits: CreditRow {
+                            item: c;
+                            open(u) => { root.open-url(u); }
                         }
                         HorizontalLayout {
                             alignment: start;

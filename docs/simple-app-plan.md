@@ -1,8 +1,8 @@
 # Simple app: work plan
 
 Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
-on 2026-12-19. Phases 1–9 are built (Phases 8 and 9 on 2026-12-20; Phases 6–9
-tried on Windows only); the rest is not.
+on 2026-12-19. Phases 1–10 are built (Phases 8–10 on 2026-12-20; Phases 6–10
+tried on Windows only); the prerequisites outside the GUI are not.
 
 Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
 live in a TOML file. Users edit that file directly or through `tolmach-gui`,
@@ -1401,6 +1401,40 @@ Tests:
 - `strings.rs`: the note texts.
 
 ### Phase 10. Polish, S or M each
+
+**Built on 2026-12-20; tried on Windows only.** Summary of what was built
+(the plan follows it):
+
+- **About**: installed models with license and source links, libraries
+  from `apps/tolmach/data/libraries.toml` (`src/credits.rs`), Slint's
+  `AboutSlint`. No license is stated for Tolmach itself (undecided). Still
+  for the installer: the Rust crates' MIT/Apache notices, and eSpeak NG's
+  source offer if it is bundled.
+- **App translation**: English, Ukrainian, Russian. Slint's bundled
+  translations from `apps/tolmach/translations/<lang>/LC_MESSAGES/tolmach.po`
+  serve both `@tr` and the Rust texts (`src/i18n.rs`, `tr`/`trf` with named
+  placeholders, a decimal comma outside English). The choice is in
+  Settings › Language (`app.toml` `ui_language`), else `TOLMACH_LANG`, else
+  the system's language. A test checks that every text has both
+  translations with the same placeholders. The uk and ru texts are a
+  machine-written first draft, not yet reviewed. Daemon error texts stay
+  English.
+- **Tray icon** on Windows and macOS (`src/tray.rs`, `tray-icon`): Show,
+  Stop, Quit; the icon shows when translation runs. Closing the window
+  hides it only when translation keeps running or autostart is on
+  (`flow::after_close`), else the app quits. Not on Linux.
+- **Autostart** (`tolmach_client::autostart`): the Run key on Windows, a
+  LaunchAgent on macOS, an XDG autostart entry on Linux, each starting
+  `tolmach --hidden`. Not turned on in a live test.
+- **Model choice per slot** where the catalogue has two or more
+  (`Catalogue::alternatives`, `flow::package_choices`); a choice equal to
+  the recommendation is not kept.
+- **Models on another drive**: Settings › Models folder (`app.toml`
+  `models_dir`), passed to `tolmachd` as `TOLMACH_MODELS_CHOSEN`. The
+  system folder is still searched, so installed models stay usable.
+  `TOLMACH_MODELS` still overrides both and means that folder alone.
+- The conversation's export buttons moved below the list, so the window
+  fits its minimum width in every language.
 
 - **About and Licenses page.**
   - Installed models with license, link and attribution (required for

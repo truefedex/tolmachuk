@@ -16,5 +16,9 @@ parking_lot.workspace = true
 dirs.workspace = true
 sha2 = "0.11"
 
+[target.'cfg(windows)'.dependencies]
+# Autostart: the Run value under HKCU.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Registry"] }
+
 [dev-dependencies]
 crossbeam-channel.workspace = true

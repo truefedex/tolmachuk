@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 use tolmach_core::check::{SelftestEvent, SysInfo};
-use tolmach_core::models::{ModelList, ModelsEvent, Verified};
+use tolmach_core::models::{ModelList, ModelsEvent, Verified, CHOSEN_MODELS_ENV};
 
 /// An event type a command prints, one JSON object a line.
 pub trait JsonEvent: DeserializeOwned + Send + 'static {
@@ -82,8 +82,15 @@ impl<E: JsonEvent> JsonRunner<E> {
     /// Run `exe args…`; `notify` is called (on another thread) after each
     /// event and when the command ends.
     pub fn spawn(exe: &Path, args: &[String], notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Self> {
-        let mut child = background_command(exe)
-            .args(args)
+        let mut cmd = background_command(exe);
+        cmd.args(args);
+        Self::spawn_command(cmd, notify)
+    }
+
+    /// Runs `cmd` (its program and arguments set) the same way.
+    pub fn spawn_command(mut cmd: std::process::Command, notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Self> {
+        let exe = PathBuf::from(cmd.get_program());
+        let mut child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -204,11 +211,14 @@ fn failure_message(last_error: Option<&str>, stderr: &VecDeque<String>, code: &s
 #[derive(Debug, Clone)]
 pub struct Models {
     pub exe: PathBuf,
+    /// The models folder chosen in the app, passed on as
+    /// [`CHOSEN_MODELS_ENV`]; `None` = the system's own.
+    pub models_dir: Option<PathBuf>,
 }
 
 impl Default for Models {
     fn default() -> Self {
-        Models { exe: daemon_executable() }
+        Models { exe: daemon_executable(), models_dir: None }
     }
 }
 
@@ -216,6 +226,21 @@ pub type ModelsRunner = JsonRunner<ModelsEvent>;
 pub type SelftestRunner = JsonRunner<SelftestEvent>;
 
 impl Models {
+    /// `tolmachd` with the chosen models folder.
+    fn command(&self) -> std::process::Command {
+        let mut cmd = background_command(&self.exe);
+        if let Some(d) = &self.models_dir {
+            cmd.env(CHOSEN_MODELS_ENV, d);
+        }
+        cmd
+    }
+
+    fn spawn<E: JsonEvent>(&self, args: &[String], notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<JsonRunner<E>> {
+        let mut cmd = self.command();
+        cmd.args(args);
+        JsonRunner::spawn_command(cmd, notify)
+    }
+
     /// The catalogue and what is installed (`models list --json`). Blocks
     /// for a moment: call it off the UI thread.
     pub fn list(&self) -> anyhow::Result<ModelList> {
@@ -227,7 +252,7 @@ impl Models {
     pub fn verify(&self, ids: &[String]) -> anyhow::Result<Vec<Verified>> {
         let mut args = vec!["models".to_string(), "verify".into(), "--json".into()];
         args.extend(ids.iter().cloned());
-        let out = background_command(&self.exe).args(&args).stdin(Stdio::null()).output()?;
+        let out = self.command().args(&args).stdin(Stdio::null()).output()?;
         // exit code 1 when a package differs: the lines say which
         let mut v = Vec::new();
         read_events(&out.stdout[..], |r: Result<Verified, String>| v.extend(r.ok()));
@@ -246,12 +271,12 @@ impl Models {
     pub fn download(&self, ids: &[String], notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<ModelsRunner> {
         let mut args = vec!["models".to_string(), "download".into(), "--json".into()];
         args.extend(ids.iter().cloned());
-        JsonRunner::spawn(&self.exe, &args, notify)
+        self.spawn(&args, notify)
     }
 
     pub fn import(&self, path: &Path, notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<ModelsRunner> {
         let args = vec!["models".to_string(), "import".into(), "--json".into(), path.display().to_string()];
-        JsonRunner::spawn(&self.exe, &args, notify)
+        self.spawn(&args, notify)
     }
 
     /// This computer: memory, GPU, free space, programs (`sysinfo --json`).
@@ -266,11 +291,12 @@ impl Models {
     /// It loads the models: run it only while translation is stopped.
     pub fn selftest(&self, config: &Path, notify: impl Fn() + Send + Sync + 'static) -> anyhow::Result<SelftestRunner> {
         let args = vec!["-c".to_string(), config.display().to_string(), "selftest".into(), "--json".into()];
-        JsonRunner::spawn(&self.exe, &args, notify)
+        self.spawn(&args, notify)
     }
 
     fn output(&self, args: &[&str]) -> anyhow::Result<Vec<u8>> {
-        let out = background_command(&self.exe)
+        let out = self
+            .command()
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -285,6 +311,17 @@ impl Models {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chosen_models_folder_goes_to_every_command() {
+        let env = |m: &Models| {
+            m.command().get_envs().find(|(k, _)| *k == CHOSEN_MODELS_ENV).and_then(|(_, v)| v.map(PathBuf::from))
+        };
+        let mut m = Models { exe: PathBuf::from("tolmachd"), models_dir: None };
+        assert_eq!(env(&m), None);
+        m.models_dir = Some(PathBuf::from("D:/Tolmach models"));
+        assert_eq!(env(&m), Some(PathBuf::from("D:/Tolmach models")));
+    }
 
     /// Lines as `tolmachd models download --json` prints them.
     const DOWNLOAD: &str = r#"{"event":"start","packages":["tts-piper-uk"],"total":63201294}

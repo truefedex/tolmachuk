@@ -234,14 +234,41 @@ fn fill_dir(v: &mut toml::Value, dir: &str) {
     }
 }
 
-/// Where packages are installed: `$TOLMACH_MODELS`, else the system's local
+/// The models folder chosen in the app (another drive), as the app passes it
+/// to the `tolmachd` it runs: packages go there, and the system's own folder
+/// is still searched. `TOLMACH_MODELS` wins over it.
+pub const CHOSEN_MODELS_ENV: &str = "TOLMACH_MODELS_CHOSEN";
+
+/// Where packages are installed: `$TOLMACH_MODELS` (that folder alone, for
+/// development), else the folder chosen in the app ([`CHOSEN_MODELS_ENV`]),
+/// else the system's local
 /// data folder: `~/Library/Application Support/tolmach/models` (macOS),
 /// `%LOCALAPPDATA%\tolmach\models` (Windows), `~/.local/share/tolmach/models`
 /// (Linux).
 pub fn default_models_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("TOLMACH_MODELS").filter(|d| !d.is_empty()) {
-        return PathBuf::from(d);
+    let env = |k: &str| std::env::var_os(k).filter(|d| !d.is_empty()).map(PathBuf::from);
+    env("TOLMACH_MODELS").or_else(|| env(CHOSEN_MODELS_ENV)).unwrap_or_else(system_models_dir)
+}
+
+/// Other models folders searched besides `dir`: the system's own, when the
+/// app chose another folder. Not with `TOLMACH_MODELS`, which names the one
+/// folder to use (a scratch folder stays apart from the real one).
+pub fn other_models_dirs(dir: &Path) -> Vec<PathBuf> {
+    if std::env::var_os("TOLMACH_MODELS").is_some_and(|d| !d.is_empty()) {
+        return Vec::new();
     }
+    let system = system_models_dir();
+    if system.as_path() == dir {
+        Vec::new()
+    } else {
+        vec![system]
+    }
+}
+
+/// The system's own models folder ([`default_models_dir`] without
+/// `$TOLMACH_MODELS`). When the models folder is another one (another
+/// drive), packages here are still found.
+pub fn system_models_dir() -> PathBuf {
     dirs::data_local_dir()
         .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
         .unwrap_or_else(|| PathBuf::from("."))
@@ -313,6 +340,11 @@ pub struct ModelList {
     /// Also searched (the script's folder), when it is another one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_dir: Option<PathBuf>,
+    /// Other Tolmach models folders also searched: the system's own, when
+    /// the models folder is another one. Packages there are used where
+    /// they are; new ones go to `models_dir`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_dirs: Vec<PathBuf>,
     /// Free bytes on the models folder's volume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_bytes: Option<u64>,
@@ -633,6 +665,23 @@ impl Catalogue {
     /// fewest translation models (one serving both directions), the smallest
     /// download, the least memory. With `prefer_quality` the best
     /// translation comes first.
+    /// The packages that can take one place of a direction: a translator
+    /// (`ast` or `s2s`) for `source` → `target`, or a voice (`tts`) for
+    /// `target`. Tested ones first, then by quality (best first), then the
+    /// lighter. Untested ones are included: a person may choose them.
+    pub fn alternatives(&self, role: EngineRole, source: &Lang, target: &Lang) -> Vec<&Package> {
+        let mut v: Vec<&Package> = self
+            .packages
+            .iter()
+            .filter(|p| match role {
+                EngineRole::Tts => p.speaks_lang(target),
+                _ => p.translates(source, target, true),
+            })
+            .collect();
+        v.sort_by_key(|p| (!p.tested, u32::MAX - p.quality, p.ram_mb, p.id.clone()));
+        v
+    }
+
     pub fn recommend(
         &self,
         mine: &Lang,
@@ -909,6 +958,18 @@ mod tests {
         let theirs = cat.recommend(&l("ru"), &l("en"), Directions::TheirsOnly, &DEFAULT).unwrap();
         assert_eq!(theirs.packages, ["e2b", "piper-ru"]);
         assert_eq!(theirs.chains[0].direction, Direction::Incoming);
+    }
+
+    #[test]
+    fn alternatives_for_one_place() {
+        let cat = fixture();
+        let ids = |v: Vec<&Package>| v.into_iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        // tested first, the better before the lighter; untested last
+        let t = ids(cat.alternatives(EngineRole::Ast, &l("en"), &l("uk")));
+        assert_eq!(&t[..2], ["e4b", "e2b"]);
+        assert_eq!(t.last().unwrap(), "big-untested");
+        assert_eq!(ids(cat.alternatives(EngineRole::Tts, &l("en"), &l("ru"))), ["piper-ru"]);
+        assert!(cat.alternatives(EngineRole::Tts, &l("en"), &l("xx")).is_empty());
     }
 
     #[test]

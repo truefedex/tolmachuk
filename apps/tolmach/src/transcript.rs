@@ -102,14 +102,14 @@ where
         if r.text.is_empty() {
             continue;
         }
-        let who = if r.me { s::ME } else { s::THEM };
+        let who = if r.me { s::ME() } else { s::THEM() };
         out.push_str(&format!("[{}] {who}: {}", r.time, r.text));
         if r.original {
-            out.push_str(&format!(" [{}]", s::NOT_TRANSLATED));
+            out.push_str(&format!(" [{}]", s::NOT_TRANSLATED()));
         }
         match r.mark {
-            Mark::NotSpoken => out.push_str(&format!(" [{}]", s::NOT_SPOKEN)),
-            Mark::PartlySpoken => out.push_str(&format!(" [{}]", s::PARTLY_SPOKEN)),
+            Mark::NotSpoken => out.push_str(&format!(" [{}]", s::NOT_SPOKEN())),
+            Mark::PartlySpoken => out.push_str(&format!(" [{}]", s::PARTLY_SPOKEN())),
             Mark::None => {}
         }
         out.push('\n');
