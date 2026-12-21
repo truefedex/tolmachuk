@@ -81,6 +81,8 @@ struct App {
     choices: Vec<flow::Choices>,
     devices: DeviceCatalog,
     device_list: Option<DeviceList>,
+    /// Why the device list could not be read, if it could not.
+    devices_error: Option<String>,
     models: Models,
     model_list: Option<ModelList>,
     runner: Option<ModelsRunner>,
@@ -390,6 +392,7 @@ impl App {
             choices: Vec::new(),
             devices,
             device_list: None,
+            devices_error: None,
             models: Models::default(),
             model_list: None,
             runner: None,
@@ -505,6 +508,7 @@ impl App {
         let routes = self.draft.directions.routes(&self.draft.my_language, &self.draft.their_language);
         ui.set_show_out(routes.iter().any(|r| r.0 == Direction::Outgoing));
         ui.set_show_in(routes.iter().any(|r| r.0 == Direction::Incoming));
+        ui.set_show_echo(self.echo_applies());
         self.show_devices();
 
         let state = self.config_state();
@@ -527,8 +531,36 @@ impl App {
         ui.set_out_speak(idx(1));
         ui.set_in_listen(idx(2));
         ui.set_in_speak(idx(3));
+        ui.set_echo_cancel(self.draft.echo_cancel);
+        self.show_devices_note();
         self.show_routing();
         self.show_dirty();
+    }
+
+    /// Whether a microphone could hear Tolmach: some direction listens to a
+    /// microphone and some plays to speakers (as `Config::cancels_echo`).
+    fn echo_applies(&self) -> bool {
+        let routes: Vec<_> = self.draft.directions.routes(&self.draft.my_language, &self.draft.their_language).into_iter().map(|r| self.draft.route(r.0)).collect();
+        routes.iter().any(|r| r.listen.is_physical()) && routes.iter().any(|r| r.speak.is_physical())
+    }
+
+    /// Below the devices: headphones or not, and why the list is empty.
+    fn show_devices_note(&self) {
+        if self.device_list.is_none() {
+            return; // still looking (DEVICES_LOADING)
+        }
+        let headphones = if !self.echo_applies() {
+            ""
+        } else if self.draft.echo_cancel {
+            s::HEADPHONES_AEC()
+        } else {
+            s::HEADPHONES()
+        };
+        let note = match &self.devices_error {
+            Some(e) => format!("{headphones} {e}").trim_start().to_string(),
+            None => headphones.to_string(),
+        };
+        self.ui().set_devices_note(note.into());
     }
 
     /// The Sound step's warnings and where the devices go in the call app.
@@ -582,6 +614,7 @@ impl App {
                 slot.set(&mut self.draft, ep.clone());
             }
         }
+        self.draft.echo_cancel = ui.get_echo_cancel();
         flow::fix_choice(self.cat, &mut self.draft);
         self.show_settings();
     }
@@ -937,12 +970,13 @@ impl App {
             match self.devices.view() {
                 DevicesView::Ready(l) => {
                     self.device_list = Some(l);
-                    self.ui().set_devices_note(s::HEADPHONES().into());
+                    self.devices_error = None;
                     self.show_devices();
                 }
                 DevicesView::Failed(e) => {
                     self.device_list = Some(DeviceList::default());
-                    self.ui().set_devices_note(format!("{} {e}", s::HEADPHONES()).into());
+                    self.devices_error = Some(e.to_string());
+                    self.show_devices_note();
                 }
                 DevicesView::Loading => {}
             }

@@ -37,6 +37,14 @@ source_url = "https://github.com/OpenNMT/CTranslate2"
 os = "all"
 
 [[library]]
+name = "sonora"
+note = "Removes the echo of the speakers from the microphone (WebRTC's echo canceller)."
+license = "BSD-3-Clause"
+license_url = "https://github.com/dignifiedquire/sonora/blob/main/LICENSE"
+source_url = "https://github.com/dignifiedquire/sonora"
+os = "all"
+
+[[library]]
 name = "SentencePiece"
 note = "Used by CTranslate2."
 license = "Apache-2.0"

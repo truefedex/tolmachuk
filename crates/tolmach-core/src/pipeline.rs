@@ -21,12 +21,13 @@
 
 use crate::audio::{samples_to_duration, AudioInput, AudioOutput, LinearResampler, ReadResult};
 use crate::config::{CatchUpConfig, Chain, EarlySpeechConfig, SessionConfig};
+use crate::echo::{CaptureChain, EchoSetup};
 use crate::engine::*;
 use crate::event::{Event, EventKind, EventSender};
 use crate::level::{PeakMeter, SharedLevel};
 use crate::registry::EngineSet;
 use crate::stretch::TimeStretch;
-use crate::vad::{VadConfig, VadEvent, VadSegmenter};
+use crate::vad::{VadConfig, VadEvent};
 use anyhow::anyhow;
 use crossbeam_channel::{bounded, Receiver, Sender};
 use parking_lot::Mutex;
@@ -97,6 +98,9 @@ pub struct SessionSpec {
     pub catch_up: CatchUpConfig,
     pub early_speech: EarlySpeechConfig,
     pub processor: Processor,
+    /// Echo cancellation of the input (set by whoever opens the devices:
+    /// it needs to know where sound is played).
+    pub echo: Option<EchoSetup>,
 }
 
 impl SessionSpec {
@@ -110,6 +114,7 @@ impl SessionSpec {
             catch_up: cfg.catch_up.clone(),
             early_speech: cfg.early_speech.clone(),
             processor: Processor::from_session(cfg, engines)?,
+            echo: None,
         })
     }
 }
@@ -340,15 +345,18 @@ pub fn spawn_session(
     let (play_tx, play_rx) = bounded::<Play>(QUEUE);
     let mut threads = Vec::new();
 
-    // capture: input -> resample -> VAD -> segments
+    // capture: input -> (echo cancellation) -> resample -> VAD -> segments
     let vad_cfg = spec.vad.clone();
+    let echo = spec.echo;
     let level = SharedLevel::default();
     let capture_level = level.clone();
     threads.push(ctx.spawn("capture", move |ctx| {
         let mut meter = PeakMeter::default();
-        let mut rs = LinearResampler::new(input.sample_rate(), proc_rate);
-        let mut vad = VadSegmenter::new(vad_cfg, proc_rate);
-        let mut buf = Vec::new();
+        let mut chain = CaptureChain::new(input.sample_rate(), proc_rate, vad_cfg, echo);
+        if chain.cancels_echo() {
+            tracing::info!(session = %ctx.name, "echo cancellation on");
+        }
+        let mut stats_told = Instant::now();
         let mut ev = Vec::new();
         let forward = |ev: &mut Vec<VadEvent>| -> bool {
             for e in ev.drain(..) {
@@ -379,12 +387,16 @@ pub fn spawn_session(
                 ctx.emit(EventKind::InputDropped { ms });
                 (dropped, dropped_told) = (now_dropped, Instant::now());
             }
+            if stats_told.elapsed() >= Duration::from_secs(10) {
+                if let Some(s) = chain.echo_stats() {
+                    tracing::debug!(session = %ctx.name, "echo cancellation: {s}");
+                }
+                stats_told = Instant::now();
+            }
             match input.read(Duration::from_millis(50))? {
                 ReadResult::Audio(chunk) => {
                     capture_level.set(meter.push(&chunk.samples, chunk.sample_rate));
-                    buf.clear();
-                    rs.process(&chunk.samples, &mut buf);
-                    vad.push(&buf, &mut ev);
+                    chain.push(&chunk.samples, &mut ev);
                     if !forward(&mut ev) {
                         break;
                     }
@@ -393,7 +405,7 @@ pub fn spawn_session(
                 ReadResult::Eof => break,
             }
         }
-        vad.flush(&mut ev);
+        chain.flush(&mut ev);
         forward(&mut ev);
         Ok(())
     })?);
@@ -1326,6 +1338,7 @@ mod tests {
             catch_up: Default::default(),
             early_speech: Default::default(),
             processor: Processor::Ast { ast: Arc::new(Silent), tts: Arc::new(crate::stub::StubTts::new(16_000)) },
+            echo: None,
         };
         let input = MemoryInput::new(16_000, speech_like_signal(16_000, 2), false, "synthetic");
         let output = MemoryOutput::new(16_000);
@@ -1395,6 +1408,7 @@ mod tests {
             catch_up: Default::default(),
             early_speech: Default::default(),
             processor: Processor::Ast { ast: Arc::new(Slow), tts: Arc::new(crate::stub::StubTts::new(16_000)) },
+            echo: None,
         };
         let input = MemoryInput::new(16_000, speech_like_signal(16_000, 2), false, "synthetic");
         let (tx, rx) = crossbeam_channel::unbounded();

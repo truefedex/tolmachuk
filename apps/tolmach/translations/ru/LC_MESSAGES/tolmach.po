@@ -39,6 +39,9 @@ msgstr "Говорить в"
 msgid "What they say"
 msgstr "Что говорит собеседник"
 
+msgid "Suppress echo (headphones are not needed)"
+msgstr "Подавлять эхо (наушники не обязательны)"
+
 msgid "Refresh"
 msgstr "Обновить"
 
@@ -570,8 +573,11 @@ msgstr "Ошибка"
 msgid "Restarting with the new settings…"
 msgstr "Перезапуск с новыми настройками…"
 
-msgid "Use headphones: Tolmach has no echo suppression, so your speakers would be translated again."
-msgstr "Пользуйтесь наушниками: Tolmach не подавляет эхо, так что звук из динамиков переводился бы снова."
+msgid "Echo suppression is off: use headphones, or your speakers would be translated again."
+msgstr "Подавление эха выключено: пользуйтесь наушниками, иначе звук из динамиков переводился бы снова."
+
+msgid "Tolmach removes the echo of your speakers from your microphone. Headphones still give the cleanest sound."
+msgstr "Tolmach убирает из микрофона эхо ваших динамиков. С наушниками звук всё равно чище всего."
 
 msgid "Looking for audio devices…"
 msgstr "Поиск аудиоустройств…"
@@ -686,6 +692,9 @@ msgstr "Ещё не проверено: перевод и голос для эт
 
 msgid "Runs the speech translation model."
 msgstr "Запускает модель перевода речи."
+
+msgid "Removes the echo of the speakers from the microphone (WebRTC's echo canceller)."
+msgstr "Убирает из микрофона эхо динамиков (подавитель эха WebRTC)."
 
 msgid "Runs the voices."
 msgstr "Запускает голоса."

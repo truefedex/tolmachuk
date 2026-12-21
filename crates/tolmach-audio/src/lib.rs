@@ -12,7 +12,9 @@
 
 use anyhow::bail;
 use tolmach_core::audio::{AudioInput, AudioOutput};
+use std::sync::Arc;
 use tolmach_core::config::{Endpoint, GeneralConfig};
+use tolmach_core::echo::EchoBus;
 use tolmach_core::testing::{speech_like_signal, MemoryInput};
 
 mod file;
@@ -116,12 +118,19 @@ pub fn open_input(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Resul
     })
 }
 
-pub fn open_output(ep: &Endpoint, general: &GeneralConfig) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+/// `echo`: for speakers (`default`, `device`), what they play also goes to
+/// this bus, for echo cancellation (`tolmach_core::echo`). Ignored for
+/// other endpoints: a virtual mic plays into the call, not into the room.
+pub fn open_output(
+    ep: &Endpoint,
+    general: &GeneralConfig,
+    echo: Option<&Arc<EchoBus>>,
+) -> tolmach_core::Result<Box<dyn AudioOutput>> {
     let rate = general.device_sample_rate;
     Ok(match ep {
         Endpoint::WavFile { path, realtime } => Box::new(WavOutput::create(path, rate, *realtime)?),
         Endpoint::Null => Box::new(NullOutput::new(rate)),
-        Endpoint::Default | Endpoint::Device { .. } => open_device_output(ep, rate)?,
+        Endpoint::Default | Endpoint::Device { .. } => open_device_output(ep, rate, echo.cloned())?,
         Endpoint::VirtualMic { name, description, .. } => {
             open_virtual_mic(name, description.as_deref(), ep.macos_device(), rate)?
         }
@@ -144,10 +153,10 @@ fn open_device_input(ep: &Endpoint, rate: u32) -> tolmach_core::Result<Box<dyn A
 }
 
 #[allow(unused_variables)]
-fn open_device_output(ep: &Endpoint, rate: u32) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+fn open_device_output(ep: &Endpoint, rate: u32, echo: Option<Arc<EchoBus>>) -> tolmach_core::Result<Box<dyn AudioOutput>> {
     #[cfg(feature = "cpal")]
     {
-        return device::open_output(device_name(ep), rate);
+        return device::open_output(device_name(ep), rate, echo);
     }
     #[allow(unreachable_code)]
     {

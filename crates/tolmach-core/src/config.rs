@@ -171,6 +171,11 @@ impl Endpoint {
             Endpoint::Null => "null",
         }
     }
+    /// A real device (`default` or `device`): sound in a room, where a
+    /// microphone can hear speakers.
+    pub fn is_physical(&self) -> bool {
+        matches!(self, Endpoint::Default | Endpoint::Device { .. })
+    }
     pub fn usable_as_input(&self) -> bool {
         !matches!(self, Endpoint::VirtualMic { .. })
     }
@@ -208,6 +213,28 @@ pub struct SessionConfig {
     pub vad: VadConfig,
     pub catch_up: CatchUpConfig,
     pub early_speech: EarlySpeechConfig,
+    pub echo: EchoConfig,
+}
+
+/// Echo cancellation: what Tolmach plays to speakers is removed from a
+/// microphone that hears it, so a session does not translate Tolmach's own
+/// voice (`crate::echo`). Applies to a session that listens to a microphone
+/// (`default` or `device`) while some session speaks into a `default` or
+/// `device` output.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EchoConfig {
+    pub cancel: bool,
+    /// While Tolmach plays, a phrase starts only if the microphone (after
+    /// cancellation) is this many dB louder than the VAD otherwise needs:
+    /// what is left of the echo must not start one. 0..=30.
+    pub guard_db: f32,
+}
+
+impl Default for EchoConfig {
+    fn default() -> Self {
+        Self { cancel: true, guard_db: 6.0 }
+    }
 }
 
 /// Speaking a translation while it is still being generated: the MT engine
@@ -313,6 +340,11 @@ impl SessionConfig {
         })
     }
 
+    /// Whether echo cancellation can apply to its input: a microphone.
+    pub fn listens_to_microphone(&self) -> bool {
+        self.input.is_physical()
+    }
+
     /// Every engine id the session refers to.
     pub fn engine_ids(&self) -> impl Iterator<Item = &String> {
         [&self.asr, &self.mt, &self.ast, &self.tts, &self.s2s].into_iter().flatten()
@@ -339,6 +371,7 @@ impl Default for SessionConfig {
             vad: VadConfig::default(),
             catch_up: CatchUpConfig::default(),
             early_speech: EarlySpeechConfig::default(),
+            echo: EchoConfig::default(),
         }
     }
 }
@@ -379,6 +412,15 @@ impl Config {
         Self::from_toml_str(EXAMPLE_TOML).expect("built-in example config is valid")
     }
 
+    /// Whether echo cancellation applies to session `s`: it wants it,
+    /// listens to a microphone, and some enabled session plays to speakers.
+    pub fn cancels_echo(&self, s: &SessionConfig) -> bool {
+        s.enabled
+            && s.echo.cancel
+            && s.listens_to_microphone()
+            && self.sessions.iter().any(|o| o.enabled && o.output.is_physical())
+    }
+
     /// Structural validation (engine references, roles, endpoint directions).
     /// Whether a `kind` exists is checked later by the [`crate::registry::Registry`].
     pub fn validate(&self) -> crate::Result<()> {
@@ -402,6 +444,9 @@ impl Config {
             }
             if c.skip_after_ms != 0 && c.skip_after_ms <= c.allowed_delay_ms {
                 bail!("session {:?}: catch_up.skip_after_ms must be 0 or above allowed_delay_ms", s.name);
+            }
+            if !(0.0..=30.0).contains(&s.echo.guard_db) {
+                bail!("session {:?}: echo.guard_db must be between 0 and 30", s.name);
             }
             let check = |id: &Option<String>, role: EngineRole| -> crate::Result<()> {
                 if let Some(id) = id {
@@ -473,6 +518,40 @@ mod tests {
         assert!(cfg.validate().is_err());
         cfg.sessions[0].catch_up.skip_after_ms = 20_000;
         cfg.validate().unwrap();
+    }
+
+    /// Echo cancellation is on unless a config says otherwise.
+    #[test]
+    fn echo_defaults_and_validation() {
+        let cfg = Config::example();
+        assert!(cfg.sessions.iter().all(|s| s.echo == EchoConfig { cancel: true, guard_db: 6.0 }));
+        let s: SessionConfig = toml::from_str("name = 'x'\n[echo]\ncancel = false").unwrap();
+        assert_eq!(s.echo, EchoConfig { cancel: false, guard_db: 6.0 });
+        let mut cfg = Config::example();
+        cfg.sessions[0].echo.guard_db = 31.0;
+        assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn echo_is_cancelled_where_a_mic_hears_speakers() {
+        let toml = "[engines.s2s]\nrole='s2s'\nkind='stub'\n\
+                    [[sessions]]\nname='out'\ns2s='s2s'\ninput={kind='default'}\noutput={kind='virtual_mic',name='m'}\n\
+                    [[sessions]]\nname='in'\ns2s='s2s'\ninput={kind='virtual_speaker',name='c'}\noutput={kind='default'}\n";
+        let mut cfg = Config::from_toml_str(toml).unwrap();
+        cfg.validate().unwrap();
+        assert!(cfg.cancels_echo(&cfg.sessions[0]));
+        assert!(!cfg.cancels_echo(&cfg.sessions[1]), "the call is no microphone");
+        // nothing plays to speakers: nothing to cancel
+        cfg.sessions[1].enabled = false;
+        assert!(!cfg.cancels_echo(&cfg.sessions[0]));
+        cfg.sessions[1].enabled = true;
+        cfg.sessions[0].echo.cancel = false;
+        assert!(!cfg.cancels_echo(&cfg.sessions[0]));
+        // in person: one session hears its own speakers
+        cfg.sessions[0].echo.cancel = true;
+        cfg.sessions[0].output = Endpoint::Device { name: "Speakers".into() };
+        cfg.sessions[1].enabled = false;
+        assert!(cfg.cancels_echo(&cfg.sessions[0]));
     }
 
     /// Configs written before the speed was planned still load: the old

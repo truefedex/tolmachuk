@@ -6,6 +6,7 @@
 //!
 //! * [`audio`]    – PCM chunk type, audio endpoint traits, streaming resampler.
 //! * [`vad`]      – voice activity detection / utterance segmentation.
+//! * [`echo`]     – echo cancellation plumbing: what Tolmach plays, removed from a microphone.
 //! * [`engine`]   – ASR / MT / TTS / direct speech-to-speech engine traits.
 //! * [`registry`] – maps `kind = "..."` strings from the config to engine factories
 //!   (this is the open-core extension point: closed crates register more kinds).
@@ -23,6 +24,7 @@ pub mod catalog;
 pub mod check;
 pub mod config;
 pub mod control;
+pub mod echo;
 pub mod engine;
 pub mod event;
 pub mod lang;

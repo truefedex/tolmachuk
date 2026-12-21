@@ -87,6 +87,15 @@ pub struct AppSettings {
     /// [`Catalogue::recommend`] picks with default options.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packages: Option<Vec<ChainPlan>>,
+    /// Echo cancellation (`[sessions.echo] cancel`, written to every
+    /// session; it acts where a microphone hears speakers). Settings saved
+    /// before it existed load with it on.
+    #[serde(default = "yes")]
+    pub echo_cancel: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl AppSettings {
@@ -98,6 +107,7 @@ impl AppSettings {
             outgoing: Route::outgoing_default(),
             incoming: Route::incoming_default(),
             packages: None,
+            echo_cancel: true,
         }
     }
 
@@ -332,6 +342,7 @@ pub fn generate(s: &AppSettings, cat: &Catalogue, m: &Machine, previous: Option<
         session.ast = ast;
         session.tts = tts;
         session.s2s = s2s;
+        session.echo.cancel = s.echo_cancel;
         sessions.push(session);
     }
 
@@ -416,7 +427,17 @@ pub fn read_back(cfg: &Config, cat: &Catalogue) -> Option<AppSettings> {
         }
     }
     let [outgoing, incoming] = routes;
-    let mut s = AppSettings { my_language: mine, their_language: theirs, directions, outgoing, incoming, packages: Some(chains) };
+    // written to every session; the one that hears a microphone tells
+    let echo_cancel = cfg.sessions.iter().find(|s| s.listens_to_microphone()).or(cfg.sessions.first()).is_none_or(|s| s.echo.cancel);
+    let mut s = AppSettings {
+        my_language: mine,
+        their_language: theirs,
+        directions,
+        outgoing,
+        incoming,
+        packages: Some(chains),
+        echo_cancel,
+    };
     // the generator must be able to write it
     let chosen = s.chains(cat).ok()?;
     let recommended = cat.recommend(&s.my_language, &s.their_language, directions, &RecommendOptions::OFFERED).ok();
@@ -614,6 +635,27 @@ mod tests {
         let back = read_back(&cfg, cat()).unwrap();
         assert_eq!(back.outgoing, one.outgoing);
         assert_eq!(back.incoming, Route::incoming_default());
+    }
+
+    #[test]
+    fn echo_cancellation_round_trips() {
+        let mut s = settings("ru", "en", Directions::Both);
+        assert!(s.echo_cancel);
+        let cfg = generate(&s, cat(), &machine(), None).unwrap();
+        assert!(cfg.sessions.iter().all(|x| x.echo.cancel));
+        assert_eq!(read_back(&cfg, cat()), Some(s.clone()));
+        s.echo_cancel = false;
+        let mut prev = cfg.clone();
+        prev.sessions[0].echo.guard_db = 9.0; // tuning stays
+        let cfg = generate(&s, cat(), &machine(), Some(&prev)).unwrap();
+        assert!(cfg.sessions.iter().all(|x| !x.echo.cancel));
+        assert_eq!(cfg.sessions[0].echo.guard_db, 9.0);
+        assert_eq!(read_back(&cfg, cat()), Some(s.clone()));
+        // settings saved before echo cancellation existed
+        let mut json = serde_json::to_value(&s).unwrap();
+        json.as_object_mut().unwrap().remove("echo_cancel");
+        let old: AppSettings = serde_json::from_value(json).unwrap();
+        assert!(old.echo_cancel);
     }
 
     #[test]

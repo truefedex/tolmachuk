@@ -78,6 +78,8 @@ pub struct VadSegmenter {
     pre_roll: VecDeque<f32>,
     pre_roll_len: usize,
     noise_floor_db: f32,
+    /// Added to `threshold_db` for now (see [`VadSegmenter::set_extra_threshold_db`]).
+    extra_db: f32,
     state: State,
 }
 
@@ -91,6 +93,7 @@ impl VadSegmenter {
         let pre_roll_len = sample_rate as usize * cfg.pre_roll_ms as usize / 1000;
         Self {
             noise_floor_db: -70.0,
+            extra_db: 0.0,
             frame_len,
             pending: Vec::with_capacity(frame_len),
             pre_roll: VecDeque::with_capacity(pre_roll_len + frame_len),
@@ -106,6 +109,14 @@ impl VadSegmenter {
 
     pub fn noise_floor_db(&self) -> f32 {
         self.noise_floor_db
+    }
+
+    /// From now on a frame must be this much louder to count as voiced
+    /// (0 = as configured), and the noise floor is not learned meanwhile.
+    /// Echo cancellation raises it while Tolmach is playing, so what is
+    /// left of the echo does not start a phrase.
+    pub fn set_extra_threshold_db(&mut self, db: f32) {
+        self.extra_db = db.max(0.0);
     }
 
     pub fn push(&mut self, mut samples: &[f32], out: &mut Vec<VadEvent>) {
@@ -139,7 +150,7 @@ impl VadSegmenter {
     fn process_frame(&mut self, frame: &[f32], out: &mut Vec<VadEvent>) {
         let level = to_db(crate::audio::rms(frame));
         let voiced = level > self.cfg.min_level_dbfs
-            && level > self.noise_floor_db + self.cfg.threshold_db;
+            && level > self.noise_floor_db + self.cfg.threshold_db + self.extra_db;
         let fm = self.cfg.frame_ms;
 
         match &mut self.state {
@@ -148,8 +159,11 @@ impl VadSegmenter {
                     *voiced_ms += fm;
                 } else {
                     *voiced_ms = 0;
-                    // Track the noise floor only while nobody talks.
-                    self.noise_floor_db = 0.95 * self.noise_floor_db + 0.05 * level;
+                    // Track the noise floor only while nobody talks (and
+                    // no echo plays).
+                    if self.extra_db == 0.0 {
+                        self.noise_floor_db = 0.95 * self.noise_floor_db + 0.05 * level;
+                    }
                 }
                 self.pre_roll.extend(frame.iter().copied());
                 // keep pre-roll plus the not-yet-confirmed onset

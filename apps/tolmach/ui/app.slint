@@ -229,6 +229,10 @@ component DevicesPage inherits VerticalLayout {
     in-out property <int> out-speak;
     in-out property <int> in-listen;
     in-out property <int> in-speak;
+    // remove what Tolmach plays to speakers from the microphone (shown
+    // when a direction listens to a microphone)
+    in property <bool> show-echo;
+    in-out property <bool> echo-cancel;
     in property <string> note;
     in property <bool> enabled: true;
     // warnings about the routing, and where the devices go in the call app
@@ -300,6 +304,12 @@ component DevicesPage inherits VerticalLayout {
             }
         }
         if root.in-help != "": Note { text: root.in-help; }
+    }
+    if root.show-echo: CheckBox {
+        text: @tr("Suppress echo (headphones are not needed)");
+        checked <=> root.echo-cancel;
+        enabled: root.enabled;
+        toggled => { root.changed(); }
     }
     HorizontalLayout {
         spacing: 10px;
@@ -608,6 +618,8 @@ export component AppWindow inherits Window {
     in-out property <int> in-listen;
     in-out property <int> in-speak;
     in property <string> devices-note;
+    in property <bool> show-echo;
+    in-out property <bool> echo-cancel: true;
     in property <[string]> route-warnings;
     in property <string> out-help;
     in property <string> in-help;
@@ -752,6 +764,8 @@ export component AppWindow inherits Window {
                 out-speak <=> root.out-speak;
                 in-listen <=> root.in-listen;
                 in-speak <=> root.in-speak;
+                show-echo: root.show-echo;
+                echo-cancel <=> root.echo-cancel;
                 note: root.devices-note;
                 warnings: root.route-warnings;
                 out-help: root.out-help;
@@ -1080,6 +1094,8 @@ export component AppWindow inherits Window {
                             out-speak <=> root.out-speak;
                             in-listen <=> root.in-listen;
                             in-speak <=> root.in-speak;
+                            show-echo: root.show-echo;
+                            echo-cancel <=> root.echo-cancel;
                             note: root.devices-note;
                             warnings: root.route-warnings;
                             out-help: root.out-help;

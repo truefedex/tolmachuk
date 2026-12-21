@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tolmach_core::audio::{AudioInput, AudioOutput};
+use tolmach_core::echo::EchoBus;
 
 fn device_label(d: &cpal::Device) -> String {
     d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| "<unknown>".into())
@@ -124,7 +125,8 @@ pub fn open_loopback_device_input(name: &str) -> tolmach_core::Result<Box<dyn Au
 /// Plays into the output side of a loopback device (macOS `virtual_mic`).
 #[cfg(target_os = "macos")]
 pub fn open_loopback_device_output(name: &str) -> tolmach_core::Result<Box<dyn AudioOutput>> {
-    open_output_with(Some(name), true)
+    // never an echo reference: this goes into the call, not into the room
+    open_output_with(Some(name), true, None)
 }
 
 fn open_input_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Box<dyn AudioInput>> {
@@ -202,11 +204,22 @@ fn open_capture(
     Ok(Box::new(RingInput { cons, rate, label: desc, guard, dropped }))
 }
 
-pub fn open_output(name: Option<&str>, _preferred_rate: u32) -> tolmach_core::Result<Box<dyn AudioOutput>> {
-    open_output_with(name, false)
+/// `echo`: every sample the device is given, silence included, also goes
+/// to this bus, as the reference for echo cancellation. Only for speakers
+/// in a room.
+pub fn open_output(
+    name: Option<&str>,
+    _preferred_rate: u32,
+    echo: Option<Arc<EchoBus>>,
+) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+    open_output_with(name, false, echo)
 }
 
-fn open_output_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Box<dyn AudioOutput>> {
+fn open_output_with(
+    name: Option<&str>,
+    unique: bool,
+    echo: Option<Arc<EchoBus>>,
+) -> tolmach_core::Result<Box<dyn AudioOutput>> {
     let name = name.map(str::to_string);
     let label = name.clone().unwrap_or_else(|| "default".into());
     let ((prod, rate, desc), guard) = run_device(label, move |alive| {
@@ -217,13 +230,18 @@ fn open_output_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Bo
         };
         let cfg = dev.default_output_config()?;
         let (rate, ch) = (cfg.sample_rate(), cfg.channels() as usize);
+        let mut echo = echo.map(|bus| bus.add_source(rate));
         let (prod, mut cons) = ring(rate as usize * 60);
         let stream = match cfg.sample_format() {
             cpal::SampleFormat::F32 => dev.build_output_stream::<f32, _, _>(
                 cfg.config(),
                 move |data: &mut [f32], _| {
                     for f in data.chunks_exact_mut(ch) {
-                        f.fill(cons.try_pop().unwrap_or(0.0));
+                        let s = cons.try_pop().unwrap_or(0.0);
+                        f.fill(s);
+                        if let Some(e) = echo.as_mut() {
+                            e.push(s);
+                        }
                     }
                 },
                 err_fn(alive),
@@ -235,6 +253,9 @@ fn open_output_with(name: Option<&str>, unique: bool) -> tolmach_core::Result<Bo
                     for f in data.chunks_exact_mut(ch) {
                         let s = cons.try_pop().unwrap_or(0.0).clamp(-1.0, 1.0);
                         f.fill((s * 32767.0) as i16);
+                        if let Some(e) = echo.as_mut() {
+                            e.push(s);
+                        }
                     }
                 },
                 err_fn(alive),
@@ -295,7 +316,7 @@ mod tests {
     #[ignore]
     fn real_virtual_speaker_loopback() {
         let input = open_loopback_input(WINDOWS_VIRTUAL_SPEAKER, 48_000).unwrap();
-        let output = open_output(Some(WINDOWS_VIRTUAL_SPEAKER), 48_000).unwrap();
+        let output = open_output(Some(WINDOWS_VIRTUAL_SPEAKER), 48_000, None).unwrap();
         tone_comes_back(output, input);
     }
 

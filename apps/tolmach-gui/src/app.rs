@@ -644,6 +644,24 @@ fn session_editor(
             ui.end_row();
         });
     });
+    ui.collapsing("Echo", |ui| {
+        ui.label(
+            RichText::new(
+                "What Tolmach plays to speakers is removed from a microphone that hears it, so it is \
+                 not translated again. Acts when this session listens to a microphone and some \
+                 session speaks to a device.",
+            )
+            .small(),
+        );
+        let e = &mut s.echo;
+        ui.checkbox(&mut e.cancel, "Cancel the echo of the speakers");
+        egui::Grid::new("echo_grid").num_columns(2).show(ui, |ui| {
+            ui.label("Guard while playing");
+            ui.add(egui::DragValue::new(&mut e.guard_db).range(0.0..=30.0).speed(0.5).suffix(" dB"))
+                .on_hover_text("While Tolmach plays, a phrase starts only if the microphone is this much louder (0 = off)");
+            ui.end_row();
+        });
+    });
     ui.collapsing("Keeping up", |ui| {
         ui.label(
             RichText::new(

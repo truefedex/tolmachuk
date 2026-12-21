@@ -131,6 +131,7 @@ mkdir -p ~/.config/tolmach && cp config/models.example.toml ~/.config/tolmach/co
 
 # Other commands
 tolmachd devices      # audio backends and devices in this build (--json for scripts and the GUI)
+tolmachd echo-test    # play test speech to the speakers: how much echo cancellation removes
 tolmachd engines      # engine kinds compiled in, languages of the configured engines
 tolmachd status       # ask the running daemon
 tolmachd translate -e mt_ru_en --from ru --to en "Добрый день"
@@ -202,7 +203,10 @@ Commands below are for PowerShell, from the repository root.
 6. In the call app (or Chrome for Meet) choose **Tolmach Virtual Microphone** as
    the microphone. Send the app's sound to **Tolmach Virtual Speaker**: Settings >
    System > Sound > Volume mixer, the app's output device (Windows remembers it).
-   Use headphones: from speakers your real mic hears the translation.
+   Speakers work too: Tolmach removes the translation it plays from your real
+   microphone (echo cancellation, `[sessions.echo]`; `tolmachd echo-test`
+   shows how much it removes on your computer). Headphones still sound
+   cleanest.
 
 The daemon and the GUI talk over a named pipe, `\\.\pipe\tolmach-<user>`
 (the Windows counterpart of the Unix socket).
@@ -243,6 +247,7 @@ llama context, its own recognizer state).
 | `crates/tolmach-llama` | On llama.cpp through the `llama-cpp-2` crate: `kind = "llama_ast"`, speech straight to translated text (Gemma 4), and the `kind = "llama"` translator. |
 | `crates/tolmach-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
 | `crates/tolmach-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
+| `crates/tolmach-aec` | Echo cancellation: WebRTC's AEC3 through the pure-Rust `sonora` crate (BSD-3-Clause), behind `tolmach_core::echo::EchoCanceller`. |
 | `crates/tolmach-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
 | `apps/tolmachd` | Daemon and CLI, including `tolmachd bench` (latency of a session's engines on this computer) and the computer check: `tolmachd sysinfo` (memory, GPU, disk, programs) and `tolmachd selftest` (every enabled session on test speech, alone and all at once, then a verdict). |
 | `crates/tolmach-client` | What the GUIs share, free of any toolkit: the link to the daemon (status, events, conversation lines), launching and restarting `tolmachd`, the device list, `tolmachd models … --json` runners, the simple app's `app.toml`, autostart at sign-in, fonts and writing direction per language. |
@@ -298,6 +303,19 @@ llama context, its own recognizer state).
   Skipping phrases far behind (subtitles only) is optional
   (`[sessions.catch_up]`). Audio a live input had to drop because the
   session fell behind is reported (`input lost N ms`).
+* **Echo cancellation against what Tolmach plays.** A session that
+  listens to a microphone while some session plays to speakers would
+  translate Tolmach's own voice. The output device's callback copies every
+  sample it plays (silence too) to an echo bus (`tolmach_core::echo`); the
+  capture stage of a microphone session resamples it to 16 kHz and runs
+  WebRTC's AEC3 (`tolmach-aec`, pure Rust) with that reference, then the
+  VAD. The reference is taken in the callback, not where the pipeline
+  writes, because a device buffer may hold seconds of speech ahead of what
+  is heard. While Tolmach plays, a phrase must also be `guard_db` louder
+  to start (more in the first seconds, while AEC3 learns the room). Only
+  Tolmach's own sound is removed: the call's original played through
+  speakers, or other programs, are not. On by default (`[sessions.echo]
+  cancel`); `tolmachd echo-test` measures it on a real computer.
 * **Virtual devices are native PipeWire streams** (`media.class =
   Audio/Source` / `Audio/Sink`), not PulseAudio null-sink modules: they appear
   when the daemon starts and disappear when it stops, need no root and no
@@ -340,6 +358,7 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 |------|-------|
 | Pipeline, threading, graceful stop, events, latency | working, unit-tested |
 | Energy VAD with adaptive noise floor, resampler | working, simple (to be replaced by Silero VAD) |
+| Echo cancellation (`tolmach-aec`: WebRTC AEC3 in pure Rust, reference from the output device callback) | implemented; on a simulated room (80 ms, reflections, clock drift) it removes 34 dB and no phrase starts from the echo, speech over it still does; `tolmachd echo-test` for real hardware; not yet tried in a live call |
 | PipeWire virtual mic and speaker | working; checked on a headless PipeWire that the nodes appear with the right class |
 | Physical devices (cpal) | working, not tested against real hardware here |
 | Config, validation, control socket, CLI | working |
@@ -373,7 +392,7 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
 
 ## Building
 
-* Rust 1.85+ (developed with 1.97).
+* Rust 1.91+ (`sonora`, the echo canceller, needs it; developed with 1.100).
 * `tolmach-llama` builds llama.cpp from source: needs `cmake`, a C++ compiler
   and `libclang` (bindgen). First build takes a few minutes.
 * `tolmach-ct2` builds CTranslate2 from source (cmake, C++17); the first
@@ -387,8 +406,9 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
   Ship those two libraries with the binary.
 * Piper voices need the `espeak-ng` program at run time (GPL-3.0; Tolmach
   runs it as a separate process and does not link it).
-* Features of `tolmachd`: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire` (all
-  default), `sherpa-static` (link sherpa-onnx statically instead of `sherpa`),
+* Features of `tolmachd`: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire`,
+  `aec` (all default), `sherpa-static` (link sherpa-onnx statically instead
+  of `sherpa`),
   `vulkan` (GPU offload for llama.cpp; see "GPU" in `docs/models.md`; on
   Windows build it with `scripts\build-vulkan.ps1`). Example:
   `cargo build --release -p tolmachd --features vulkan`. Without features
@@ -405,8 +425,9 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
 2. Start TTS on the MT partial (first sentence) instead of the whole
    translation, and translate committed ASR segments before the utterance
    ends, to cut the end-to-end delay further.
-3. **Silero VAD** (ONNX) instead of the energy VAD; echo suppression for the
-   "them-to-me" direction so Tolmach does not translate its own voice.
+3. **Silero VAD** (ONNX) instead of the energy VAD. Echo cancellation is in
+   (removes only Tolmach's own sound); try it in live calls and tune
+   `guard_db` from `tolmachd echo-test`.
 4. GPU, vendor-neutral: llama.cpp through Vulkan works (see `docs/models.md`);
    sherpa-onnx with DirectML/CoreML still to build; measure on a mid-range GPU.
 5. Windows (branch `feature/windows-vmic`, in progress): our own WaveRT driver

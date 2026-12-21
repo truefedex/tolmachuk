@@ -57,7 +57,9 @@ Settings.
      device).
    - **Help text** for each operating system: which of Tolmach's devices
      to choose in the call app (no help per call app: see phase 9).
-   - **Warnings.** Use headphones, because there is no echo suppression.
+   - **Warnings.** Headphones: a soft hint while echo cancellation is on
+     (the *Suppress echo* checkbox, on by default), the old warning when
+     it is off.
      - On macOS: the microphone permission is not granted, or the Tolmach
        audio device is not installed.
      - On Windows: the Tolmach driver is missing, or a Tolmach device is the
@@ -1639,8 +1641,10 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
   a phrase ends.
 - **Startup time.** Models take seconds to load. Without the Phase 4
   progress, users will click Start again.
-- **Echo.** There is no echo suppression (README, Next steps), so the
-  headphones warning stays until there is.
+- **Echo.** Echo cancellation removes Tolmach's own sound from the
+  microphone (`tolmach-aec`, on by default); the call's original or other
+  programs played through speakers are not removed. Not yet tried in a
+  live call: until it is, the hint still recommends headphones.
 
 ## 8. Docs to update along the way
 

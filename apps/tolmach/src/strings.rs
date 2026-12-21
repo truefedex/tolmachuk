@@ -34,7 +34,8 @@ texts! {
     FAILED = "Failed";
     RESTARTING = "Restarting with the new settings…";
 
-    HEADPHONES = "Use headphones: Tolmach has no echo suppression, so your speakers would be translated again.";
+    HEADPHONES = "Echo suppression is off: use headphones, or your speakers would be translated again.";
+    HEADPHONES_AEC = "Tolmach removes the echo of your speakers from your microphone. Headphones still give the cleanest sound.";
     DEVICES_LOADING = "Looking for audio devices…";
 
     MIC_DEFAULT = "My microphone (system default)";

@@ -39,6 +39,9 @@ msgstr "Говорити в"
 msgid "What they say"
 msgstr "Що каже співрозмовник"
 
+msgid "Suppress echo (headphones are not needed)"
+msgstr "Пригнічувати луну (навушники не обов'язкові)"
+
 msgid "Refresh"
 msgstr "Оновити"
 
@@ -570,8 +573,11 @@ msgstr "Помилка"
 msgid "Restarting with the new settings…"
 msgstr "Перезапуск із новими налаштуваннями…"
 
-msgid "Use headphones: Tolmach has no echo suppression, so your speakers would be translated again."
-msgstr "Користуйтеся навушниками: Tolmach не пригнічує луну, тож звук із динаміків перекладався б знову."
+msgid "Echo suppression is off: use headphones, or your speakers would be translated again."
+msgstr "Пригнічення луни вимкнено: користуйтеся навушниками, інакше звук із динаміків перекладався б знову."
+
+msgid "Tolmach removes the echo of your speakers from your microphone. Headphones still give the cleanest sound."
+msgstr "Tolmach прибирає з мікрофона луну ваших динаміків. З навушниками звук усе одно найчистіший."
 
 msgid "Looking for audio devices…"
 msgstr "Пошук аудіопристроїв…"
@@ -686,6 +692,9 @@ msgstr "Ще не перевірено: переклад і голос для ц
 
 msgid "Runs the speech translation model."
 msgstr "Запускає модель перекладу мовлення."
+
+msgid "Removes the echo of the speakers from the microphone (WebRTC's echo canceller)."
+msgstr "Прибирає з мікрофона луну динаміків (пригнічувач луни WebRTC)."
 
 msgid "Runs the voices."
 msgstr "Запускає голоси."

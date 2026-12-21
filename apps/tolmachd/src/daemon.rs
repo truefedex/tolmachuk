@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tolmach_core::config::{Chain, Config, EngineConfig, EngineRole, Endpoint};
 use tolmach_core::control::{Phase, Resources, SessionStatus, StartStage};
+use tolmach_core::echo::{EchoBus, EchoSetup};
 use tolmach_core::event::{Event, EventKind};
 use tolmach_core::models::{Catalogue, PACKAGE_KEY};
 use tolmach_core::pipeline::{spawn_session, SessionHandle, SessionSpec};
@@ -134,13 +135,19 @@ fn start_and_supervise(cfg: &Config, opts: &RunOptions, state: &Arc<DaemonState>
         }
     });
 
+    // What sessions play to speakers, for those whose microphone hears it.
+    // Made before any device opens: the session that listens may open first.
+    let echo_bus = enabled.iter().any(|s| cfg.cancels_echo(s)).then(EchoBus::new);
     let mut handles: Vec<SessionHandle> = Vec::new();
     for s in &enabled {
-        let spec = SessionSpec::from_config(s, &engines)?;
+        let mut spec = SessionSpec::from_config(s, &engines)?;
+        if let Some(bus) = echo_bus.as_ref().filter(|_| cfg.cancels_echo(s)) {
+            spec.echo = echo_setup(bus, s.echo.guard_db);
+        }
         let engines_desc = spec.processor.describe();
         let input = tolmach_audio::open_input(&s.input, &cfg.general)
             .with_context(|| format!("session {:?}: opening input", s.name))?;
-        let output = tolmach_audio::open_output(&s.output, &cfg.general)
+        let output = tolmach_audio::open_output(&s.output, &cfg.general, echo_bus.as_ref())
             .with_context(|| format!("session {:?}: opening output", s.name))?;
         state.sessions.lock().push(SessionStatus {
             name: s.name.clone(),
@@ -199,6 +206,20 @@ fn start_and_supervise(cfg: &Config, opts: &RunOptions, state: &Arc<DaemonState>
     }
     let _ = printer.join();
     first_err.map_or(Ok(()), Err)
+}
+
+/// Echo cancellation reading from `bus`, if this build has a canceller.
+pub fn echo_setup(bus: &std::sync::Arc<EchoBus>, guard_db: f32) -> Option<EchoSetup> {
+    #[cfg(feature = "aec")]
+    {
+        Some(EchoSetup { reader: bus.reader(), canceller: tolmach_aec::new_canceller(), guard_db })
+    }
+    #[cfg(not(feature = "aec"))]
+    {
+        let _ = (bus, guard_db);
+        tracing::warn!("echo cancellation is on in the config, but this build has none (feature `aec`)");
+        None
+    }
 }
 
 /// Samples the daemon's memory and CPU once a second.

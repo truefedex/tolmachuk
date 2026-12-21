@@ -8,6 +8,7 @@
 //! tolmachd bench --wav F.wav    measure ASR/MT/TTS latency of a session on this computer
 //! tolmachd sysinfo | selftest   the computer check: memory, GPU, disk; then speed on test speech
 //! tolmachd devices | engines    list audio devices / engine kinds compiled into this build
+//! tolmachd echo-test            how much echo cancellation removes on this computer
 //! tolmachd models …             the model catalogue, recommended packages, pinning
 //! tolmachd status               ask a running daemon over the control socket
 //! ```
@@ -15,6 +16,7 @@
 mod bench;
 mod control_server;
 mod daemon;
+mod echo_test;
 mod hints;
 mod logfile;
 mod models_cmd;
@@ -149,6 +151,9 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Play test speech to the speakers and record the microphone: how loud
+    /// the echo is, and how much echo cancellation removes.
+    EchoTest(echo_test::EchoTestArgs),
     /// List engine kinds compiled into this build, and the configured
     /// engines with the languages they handle.
     Engines,
@@ -378,10 +383,15 @@ fn main() -> anyhow::Result<()> {
                     }
                 );
             }
+            for s in cfg.sessions.iter().filter(|s| cfg.cancels_echo(s)) {
+                let build = if cfg!(feature = "aec") { "" } else { " (not in this build: feature `aec`)" };
+                println!("  {:12} cancels the echo of what Tolmach plays to speakers{build}", s.name);
+            }
             for p in tolmach_core::catalog::language_problems(&cfg) {
                 println!("warning: session {:?}: {p}", p.session);
             }
         }
+        Cmd::EchoTest(args) => echo_test::run(args)?,
         Cmd::Models(cmd) => models_cmd::run(cmd)?,
         Cmd::Setup(args) => setup_cmd::run(args, &config_path)?,
         Cmd::Status => {

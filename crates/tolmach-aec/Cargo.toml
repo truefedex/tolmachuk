@@ -1,0 +1,12 @@
+[package]
+name = "tolmach-aec"
+description = "Acoustic echo cancellation for Tolmach: WebRTC AEC3 through the pure-Rust sonora crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tolmach-core.workspace = true
+# BSD-3-Clause, pure Rust port of WebRTC's audio processing (AEC3)
+sonora = "0.3"

@@ -9,6 +9,7 @@ members = [
     "crates/tolmach-cloud",
     "crates/tolmach-models",
     "crates/tolmach-client",
+    "crates/tolmach-aec",
     "apps/tolmachd",
     "apps/tolmach-gui",
     "apps/tolmach",
@@ -17,7 +18,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.91"
 authors = ["Fedir"]
 # License is intentionally not decided yet (open-core: see README "Licensing").
 publish = false
@@ -31,6 +32,7 @@ tolmach-ct2 = { path = "crates/tolmach-ct2", default-features = false }
 tolmach-cloud = { path = "crates/tolmach-cloud" }
 tolmach-models = { path = "crates/tolmach-models" }
 tolmach-client = { path = "crates/tolmach-client" }
+tolmach-aec = { path = "crates/tolmach-aec" }
 
 anyhow = "1"
 thiserror = "2"

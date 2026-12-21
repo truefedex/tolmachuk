@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = ["llama", "sherpa", "ct2", "cpal", "pipewire", "windows-vmic"]
+default = ["llama", "sherpa", "ct2", "cpal", "pipewire", "windows-vmic", "aec"]
 llama = ["dep:tolmach-llama"]
 # Speech recognition and synthesis through sherpa-onnx (ONNX Runtime), linked
 # as shared libraries (downloaded by the build; see docs/models.md).
@@ -20,6 +20,9 @@ cpal = ["tolmach-audio/cpal"]
 pipewire = ["tolmach-audio/pipewire"]
 # Windows only (no-op elsewhere): `virtual_mic` through the TolmachVAD driver.
 windows-vmic = ["tolmach-audio/windows-vmic"]
+# Echo cancellation (WebRTC AEC3 in pure Rust): a microphone does not hear
+# what Tolmach plays to speakers.
+aec = ["dep:tolmach-aec"]
 # GPU offload for llama.cpp on any vendor's GPU (needs the Vulkan SDK to build).
 vulkan = ["llama", "tolmach-llama/vulkan"]
 
@@ -31,6 +34,7 @@ tolmach-models.workspace = true
 tolmach-llama = { workspace = true, optional = true }
 tolmach-sherpa = { workspace = true, optional = true }
 tolmach-ct2 = { workspace = true, optional = true }
+tolmach-aec = { workspace = true, optional = true }
 hound.workspace = true
 serde.workspace = true
 anyhow.workspace = true

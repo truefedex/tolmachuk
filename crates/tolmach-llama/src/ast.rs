@@ -947,6 +947,7 @@ mod tests {
             catch_up: Default::default(),
             early_speech: Default::default(),
             processor: Processor::Ast { ast: Arc::new(e), tts: Arc::new(tolmach_core::stub::StubTts::new(16_000)) },
+            echo: None,
         };
         let output = MemoryOutput::new(16_000);
         let (tx, rx) = crossbeam_channel::unbounded();
