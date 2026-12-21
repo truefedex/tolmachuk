@@ -62,6 +62,10 @@ pub struct Package {
     /// tested yet.
     #[serde(default)]
     pub untested_pairs: Vec<(Lang, Lang)>,
+    /// `ast`, `s2s`: languages among its source and target languages that
+    /// are claimed but not tested: every pair with one is untested.
+    #[serde(default)]
+    pub untested_languages: Vec<Lang>,
     /// Higher translates better.
     #[serde(default)]
     pub quality: u32,
@@ -147,8 +151,21 @@ impl PackageFile {
         path.rsplit('/').next().unwrap_or(path)
     }
     /// Size and SHA-256 known, and the contents of an archive.
+    /// Size and SHA-256 known: it can be downloaded and checked. An
+    /// archive's `contents` may still be missing: the installer then records
+    /// what it unpacked to (see [`PackageFile::contents_pinned`]).
     pub fn is_pinned(&self) -> bool {
-        self.size > 0 && is_sha256(&self.sha256) && (self.unpack.is_none() || self.contents.is_some())
+        self.size > 0 && is_sha256(&self.sha256)
+    }
+    /// Pinned, and for an archive its unpacked files too.
+    pub fn contents_pinned(&self) -> bool {
+        self.is_pinned() && (self.unpack.is_none() || self.contents.is_some())
+    }
+    /// Bytes an archive unpacks to: pinned, or else a generous guess (the
+    /// pinned Piper voices unpack to 1.2 times their archive).
+    pub fn unpacked_size(&self) -> Option<u64> {
+        self.unpack?;
+        Some(self.contents.as_ref().map_or(self.size + self.size / 4, |c| c.size))
     }
 }
 
@@ -183,7 +200,10 @@ impl Package {
             && (include_untested || !self.is_untested_pair(from, to))
     }
     pub fn is_untested_pair(&self, from: &Lang, to: &Lang) -> bool {
-        self.untested_pairs.iter().any(|(a, b)| a.same_language(from) && b.same_language(to))
+        let untested = |l: &Lang| self.untested_languages.iter().any(|x| x.same_language(l));
+        untested(from)
+            || untested(to)
+            || self.untested_pairs.iter().any(|(a, b)| a.same_language(from) && b.same_language(to))
     }
     /// Whether it speaks `lang` (TTS).
     pub fn speaks_lang(&self, lang: &Lang) -> bool {
@@ -195,7 +215,7 @@ impl Package {
     }
     /// Bytes on disk once installed: unpacked archives, plain files.
     pub fn installed_size(&self) -> u64 {
-        self.files.iter().map(|f| f.contents.as_ref().map_or(f.size, |c| c.size)).sum()
+        self.files.iter().map(|f| f.unpacked_size().unwrap_or(f.size)).sum()
     }
     pub fn is_pinned(&self) -> bool {
         !self.files.is_empty() && self.files.iter().all(PackageFile::is_pinned)
@@ -203,7 +223,7 @@ impl Package {
     /// Bytes of disk the install needs at its peak: the downloads, plus
     /// what archives unpack to before they are deleted.
     pub fn space_to_install(&self) -> u64 {
-        self.download_size() + self.files.iter().filter_map(|f| f.contents.as_ref()).map(|c| c.size).sum::<u64>()
+        self.download_size() + self.files.iter().filter_map(PackageFile::unpacked_size).sum::<u64>()
     }
     /// Memory with `sessions` sessions on the engine.
     pub fn ram_for(&self, sessions: u32) -> u32 {
@@ -428,6 +448,13 @@ pub struct RecommendOptions {
     pub include_untested: bool,
 }
 
+impl RecommendOptions {
+    /// What the simple app offers: untested languages and packages too
+    /// (it marks them); among the packages that fit, tested ones still come
+    /// first.
+    pub const OFFERED: Self = Self { prefer_quality: false, include_untested: true };
+}
+
 /// The engines of one direction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChainPlan {
@@ -572,12 +599,23 @@ impl Catalogue {
                     if !p.languages.is_empty() {
                         bail!("model catalogue: {id}: `languages` is for TTS; use source_ / target_languages");
                     }
+                    let has = |v: &[Lang], l: &Lang| v.iter().any(|x| x.same_language(l));
+                    if let Some(l) = p
+                        .untested_languages
+                        .iter()
+                        .find(|l| !has(&p.source_languages, l) && !has(&p.target_languages, l))
+                    {
+                        bail!("model catalogue: {id}: untested language {l} is neither a source nor a target language");
+                    }
                 }
                 EngineRole::Tts => {
                     if p.languages.is_empty() {
                         bail!("model catalogue: {id}: needs languages");
                     }
-                    if !(p.source_languages.is_empty() && p.target_languages.is_empty() && p.untested_pairs.is_empty())
+                    if !(p.source_languages.is_empty()
+                        && p.target_languages.is_empty()
+                        && p.untested_pairs.is_empty()
+                        && p.untested_languages.is_empty())
                     {
                         bail!("model catalogue: {id}: a TTS has `languages` only");
                     }
@@ -651,13 +689,32 @@ impl Catalogue {
     pub fn partners(&self, mine: &Lang, directions: Directions, opts: &RecommendOptions) -> Vec<Lang> {
         self.languages()
             .into_iter()
-            .filter(|theirs| !theirs.same_language(mine) && self.recommend(mine, theirs, directions, opts).is_ok())
+            .filter(|theirs| !theirs.same_language(mine) && self.works(mine, theirs, directions, opts))
             .collect()
     }
 
     /// The choices of directions that work for this pair.
     pub fn directions_for(&self, mine: &Lang, theirs: &Lang, opts: &RecommendOptions) -> Vec<Directions> {
-        Directions::ALL.into_iter().filter(|d| self.recommend(mine, theirs, *d, opts).is_ok()).collect()
+        Directions::ALL.into_iter().filter(|d| self.works(mine, theirs, *d, opts)).collect()
+    }
+
+    /// Whether [`Catalogue::recommend`] would find packages, without
+    /// weighing them: the language lists ask this of every pair.
+    pub fn works(&self, mine: &Lang, theirs: &Lang, directions: Directions, opts: &RecommendOptions) -> bool {
+        directions.routes(mine, theirs).iter().all(|(_, source, target)| self.route_works(source, target, opts))
+    }
+
+    /// A translator for `source` → `target`, and a voice for `target`
+    /// unless the translator speaks itself; as `recommend` chooses them.
+    fn route_works(&self, source: &Lang, target: &Lang, opts: &RecommendOptions) -> bool {
+        if source.same_language(target) {
+            return false;
+        }
+        let allowed = |p: &&Package| p.tested || opts.include_untested;
+        let mut translators =
+            self.packages.iter().filter(allowed).filter(|p| p.translates(source, target, opts.include_untested));
+        let voice = || self.packages.iter().filter(allowed).any(|p| p.speaks_lang(target));
+        translators.any(|t| t.role == EngineRole::S2s || voice())
     }
 
     /// The packages for translating between `mine` and `theirs` (see the
@@ -746,7 +803,8 @@ impl Catalogue {
             let quality =
                 translators.iter().filter_map(|id| self.get(id)).map(|p| p.quality).min().unwrap_or(0);
             let quality_first = if opts.prefer_quality { u32::MAX - quality } else { 0 };
-            (quality_first, translators.len(), s.download_bytes, s.ram_mb, s.packages.clone())
+            // tested sets first, unless the better translation was asked for
+            (quality_first, !s.tested, translators.len(), s.download_bytes, s.ram_mb, s.packages.clone())
         };
         Ok(sets.into_iter().min_by_key(key).expect("at least one combination"))
     }
@@ -865,8 +923,12 @@ mod tests {
     fn builtin_catalogue_parses_and_tested_packages_are_complete() {
         let cat = Catalogue::builtin();
         assert!(cat.get("ast-gemma-4-e2b").is_some());
-        for p in cat.packages.iter().filter(|p| p.tested) {
+        for p in &cat.packages {
             assert!(p.is_pinned(), "{}: not pinned", p.id);
+            assert!(!p.license.is_empty() && !p.license_url.is_empty(), "{}: no license", p.id);
+        }
+        for p in cat.packages.iter().filter(|p| p.tested) {
+            assert!(p.files.iter().all(PackageFile::contents_pinned), "{}: unpacked files not pinned", p.id);
             assert!(!p.license.is_empty() && !p.license_url.is_empty(), "{}: no license", p.id);
             assert!(p.source_url.starts_with("https://"), "{}: no source", p.id);
             assert!(p.ram_mb > 0, "{}: no memory estimate", p.id);
@@ -909,6 +971,50 @@ mod tests {
             for lang in p.hears() {
                 assert!(matches!(by_name.hears, LangSet::Only(_)) && by_name.hears.allows(lang), "{}: {lang}", p.id);
             }
+        }
+    }
+
+    #[test]
+    fn works_agrees_with_recommend() {
+        let cat = Catalogue::builtin();
+        let langs: Vec<Lang> = ["en", "ru", "uk", "fr", "de", "zh", "ar", "ja"].map(l).to_vec();
+        for opts in [DEFAULT, RecommendOptions::OFFERED] {
+            for mine in &langs {
+                for theirs in &langs {
+                    for d in Directions::ALL {
+                        assert_eq!(
+                            cat.works(mine, theirs, d, &opts),
+                            cat.recommend(mine, theirs, d, &opts).is_ok(),
+                            "{mine} {theirs} {d:?} {opts:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn untested_languages_are_offered_only_on_request() {
+        let cat = Catalogue::builtin();
+        let (de, en, ru) = (l("de"), l("en"), l("ru"));
+        // German has a voice and Gemma claims it, untested
+        assert!(cat.recommend(&de, &en, Directions::Both, &DEFAULT).is_err());
+        let set = cat.recommend(&de, &en, Directions::Both, &RecommendOptions::OFFERED).unwrap();
+        assert!(!set.tested);
+        assert!(set.packages.contains(&"ast-gemma-4-e2b".to_string()));
+        assert!(set.packages.contains(&"tts-piper-de".to_string()));
+        assert!(cat.my_languages(&RecommendOptions::OFFERED).contains(&de));
+        // a tested pair stays tested, with the tested packages
+        let offered = cat.recommend(&ru, &en, Directions::Both, &RecommendOptions::OFFERED).unwrap();
+        assert_eq!(offered, cat.recommend(&ru, &en, Directions::Both, &DEFAULT).unwrap());
+        assert!(offered.tested);
+        // French is heard (tested), not yet spoken into
+        let gemma = cat.get("ast-gemma-4-e2b").unwrap();
+        assert!(!gemma.is_untested_pair(&l("fr"), &en));
+        assert!(gemma.is_untested_pair(&en, &l("fr")));
+        // every voice is pinned, untested ones without their unpacked files
+        for p in cat.packages.iter().filter(|p| p.role == EngineRole::Tts && !p.tested) {
+            assert!(p.is_pinned(), "{}", p.id);
         }
     }
 

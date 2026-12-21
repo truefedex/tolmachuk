@@ -1209,6 +1209,18 @@ export component AppWindow inherits Window {
                             wrap: word-wrap;
                         }
                         Text {
+                            text: @tr("Tolmach is free. If it is useful to you, you can support its development.");
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Link {
+                                text: @tr("Support Tolmach") + " (donatello.to/truefedex)";
+                                url: "https://donatello.to/truefedex";
+                                open(u) => { root.open-url(u); }
+                            }
+                        }
+                        Text {
                             text: @tr("Models");
                             font-weight: 600;
                         }

@@ -156,6 +156,12 @@ msgstr "Моєю мовою"
 msgid "Their language"
 msgstr "Мовою співрозмовника"
 
+msgid "The conversation appears here once translation runs."
+msgstr "Розмова з’явиться тут, щойно почнеться переклад."
+
+msgid "Jump to latest"
+msgstr "До останнього"
+
 msgid "Both languages"
 msgstr "Обома мовами"
 
@@ -167,12 +173,6 @@ msgstr "Зберегти…"
 
 msgid "Clear"
 msgstr "Очистити"
-
-msgid "The conversation appears here once translation runs."
-msgstr "Розмова з’явиться тут, щойно почнеться переклад."
-
-msgid "Jump to latest"
-msgstr "До останнього"
 
 msgid "Settings"
 msgstr "Налаштування"
@@ -224,6 +224,12 @@ msgstr "Про програму"
 
 msgid "Offline speech translation. Nothing you say leaves this computer."
 msgstr "Офлайн-переклад мовлення. Ніщо з вашої розмови не покидає цей комп’ютер."
+
+msgid "Tolmach is free. If it is useful to you, you can support its development."
+msgstr "Tolmach безкоштовний. Якщо він вам корисний, ви можете підтримати його розробку."
+
+msgid "Support Tolmach"
+msgstr "Підтримати Tolmach"
 
 msgid "No models installed yet."
 msgstr "Моделі ще не встановлено."
@@ -465,8 +471,20 @@ msgstr "Голосам потрібен {program}, а його не встано
 msgid "No language can be translated with {language} yet."
 msgstr "З мовою «{language}» поки що не перекладається жодна мова."
 
+msgid "For {language}: {count} languages, none of them tested yet"
+msgstr "Для мови «{language}»: мов — {count}, жодну ще не перевірено"
+
 msgid "For {language}: {list}"
 msgstr "Для мови «{language}»: {list}"
+
+msgid "{tested}; {count} more, not tested yet"
+msgstr "{tested}; ще {count}, не перевірені"
+
+msgid "{list} and {count} more"
+msgstr "{list} і ще {count}"
+
+msgid "{language} · not tested"
+msgstr "{language} · не перевірено"
 
 msgid "The Tolmach audio plug-in is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmach works in person: choose a microphone and your speakers here."
 msgstr "Аудіоплагін Tolmach не встановлено, тому {what}. Встановіть його ({source}) і натисніть «Оновити». Доти Tolmach працює для розмови наживо: виберіть тут мікрофон і свої динаміки."
@@ -632,6 +650,9 @@ msgstr "Tolmach: перекладає"
 
 msgid "As the system"
 msgstr "Як у системі"
+
+msgid "Not tested yet: the translation and the voice for these languages may be poor or fail."
+msgstr "Ще не перевірено: переклад і голос для цих мов можуть бути поганими або не працювати."
 
 msgid "In Zoom: Settings › Audio, choose “{mic}” as the microphone. In a meeting, the arrow next to Mute has the same list."
 msgstr "У Zoom: Налаштування › Аудіо, виберіть «{mic}» як мікрофон. Під час зустрічі такий самий список відкриває стрілка біля кнопки вимкнення звуку."
@@ -830,6 +851,9 @@ msgstr "казахська"
 
 msgid "Korean"
 msgstr "корейська"
+
+msgid "Kurdish"
+msgstr "курдська"
 
 msgid "Latvian"
 msgstr "латиська"

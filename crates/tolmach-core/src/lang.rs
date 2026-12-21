@@ -61,6 +61,7 @@ pub const LANGUAGES: &[LangInfo] = &[
     l("kn", "Kannada", "ಕನ್ನಡ"),
     l("kk", "Kazakh", "Қазақ тілі"),
     l("ko", "Korean", "한국어"),
+    l("ku", "Kurdish", "Kurdî"),
     l("lv", "Latvian", "Latviešu"),
     l("lt", "Lithuanian", "Lietuvių"),
     l("lb", "Luxembourgish", "Lëtzebuergesch"),

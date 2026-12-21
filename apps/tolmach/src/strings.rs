@@ -86,6 +86,7 @@ texts! {
 
     /// The choice of the system's language in Settings.
     LANGUAGE_SYSTEM = "As the system";
+    NOT_TESTED_PAIR = "Not tested yet: the translation and the voice for these languages may be poor or fail.";
 }
 
 /// A session as the user knows it.
@@ -232,12 +233,44 @@ pub fn language_label(l: &Lang) -> String {
 }
 
 /// "For Russian: English, Ukrainian".
-pub fn partners_note(mine: &Lang, partners: &[Lang]) -> String {
-    if partners.is_empty() {
+/// The tested partners are named; the untested ones only counted.
+pub fn partners_note(mine: &Lang, tested: &[Lang], untested: usize) -> String {
+    if tested.is_empty() && untested == 0 {
         return trf("No language can be translated with {language} yet.", &[("language", lang_name(mine))]);
     }
-    let names: Vec<&str> = partners.iter().map(lang_name).collect();
-    trf("For {language}: {list}", &[("language", lang_name(mine)), ("list", &names.join(", "))])
+    let count = untested.to_string();
+    if tested.is_empty() {
+        return trf(
+            "For {language}: {count} languages, none of them tested yet",
+            &[("language", lang_name(mine)), ("count", &count)],
+        );
+    }
+    let names: Vec<&str> = tested.iter().map(lang_name).collect();
+    let tested = trf("For {language}: {list}", &[("language", lang_name(mine)), ("list", &names.join(", "))]);
+    if untested == 0 {
+        return tested;
+    }
+    trf("{tested}; {count} more, not tested yet", &[("tested", &tested), ("count", &count)])
+}
+
+/// A package's languages; a long list as the chosen ones and a count.
+pub fn language_list(all: &[&str], chosen: &[&str]) -> String {
+    const LONG: usize = 6;
+    if all.len() <= LONG {
+        return all.join(", ");
+    }
+    let named: Vec<&str> = all.iter().copied().filter(|l| chosen.contains(l)).collect();
+    let count = (all.len() - named.len()).to_string();
+    trf("{list} and {count} more", &[("list", &named.join(", ")), ("count", &count)])
+}
+
+/// A language in a list, marked when the team has not tried it.
+pub fn language_option(l: &Lang, tested: bool) -> String {
+    if tested {
+        language_label(l)
+    } else {
+        trf("{language} · not tested", &[("language", &language_label(l))])
+    }
 }
 
 /// The state line's languages: "Russian → English".
@@ -526,6 +559,15 @@ mod tests {
     fn labels() {
         assert_eq!(language_label(&Lang::new("ru")), "Русский (Russian)");
         assert_eq!(language_label(&Lang::new("en")), "English");
-        assert_eq!(partners_note(&Lang::new("ru"), &[Lang::new("en"), Lang::new("uk")]), "For Russian: English, Ukrainian");
+        assert_eq!(partners_note(&Lang::new("ru"), &[Lang::new("en"), Lang::new("uk")], 0), "For Russian: English, Ukrainian");
+        assert_eq!(
+            partners_note(&Lang::new("ru"), &[Lang::new("en")], 40),
+            "For Russian: English; 40 more, not tested yet"
+        );
+        assert_eq!(partners_note(&Lang::new("de"), &[], 42), "For German: 42 languages, none of them tested yet");
+        assert_eq!(language_option(&Lang::new("de"), false), "Deutsch (German) · not tested");
+        assert_eq!(language_list(&["English", "Russian"], &["Russian"]), "English, Russian");
+        let many = ["A", "B", "C", "D", "E", "F", "G", "H"];
+        assert_eq!(language_list(&many, &["B", "H"]), "B, H and 6 more");
     }
 }

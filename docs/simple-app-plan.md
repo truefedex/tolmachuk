@@ -382,6 +382,23 @@ French only one way, from them: Ukrainian into English, French into English
 or Russian. Nothing else. Once en ↔ uk has a call,
 `tts-piper-uk` is marked tested.
 
+**More languages, untested (2026-12-21).** At the team's request the app
+also offers every language that Gemma 4 and a Piper voice both claim,
+without testing them. Gemma's card says "35+ languages" without a list, so
+every language with a Piper voice counts: 40 more voices, one per language
+(`tts-piper-<code>`), and Gemma's `untested_languages`. The app offers them
+(`RecommendOptions::OFFERED`), marks each untested language "not tested" in
+the lists, and warns under the languages when the chosen pair is untested.
+Among the packages that fit, the recommender still picks tested ones first.
+The voices are pinned by the SHA-256 GitHub publishes for each archive,
+without downloading them: their unpacked files are not pinned, so the
+installer records them in the folder's marker after checking the archive.
+Each archive was checked to start downloading; none was installed or heard.
+Five of them have non-commercial terms (id, ku, lb, sr, tr: CC-BY-NC), and
+several give no license in their card's summary: read each `MODEL_CARD`
+before shipping. The computer check's test sentences in these languages
+are machine-written and unchecked.
+
 **Piper ru's license.** The voice's `MODEL_CARD` gives its dataset
 (RHVoice's irina) as "License: Unknown", and it was fine-tuned from a Hi-Fi
 TTS voice (CC-BY-4.0). It is fine for our tests, but before shipping the

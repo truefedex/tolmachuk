@@ -109,15 +109,34 @@ impl Step {
     }
 }
 
-/// Languages for "I speak".
+/// Languages for "I speak", by name.
 pub fn my_languages(cat: &Catalogue) -> Vec<Lang> {
+    let mut v = cat.my_languages(&RecommendOptions::OFFERED);
+    v.sort_by(|a, b| a.english_name().cmp(b.english_name()));
+    v
+}
+
+/// The languages the team has tried in some pair: tested packages and
+/// pairs only.
+pub fn tested_languages(cat: &Catalogue) -> Vec<Lang> {
     cat.my_languages(&RecommendOptions::default())
+}
+
+/// Whether `mine` and `theirs` were tried together, in some direction.
+pub fn pair_tested(cat: &Catalogue, mine: &Lang, theirs: &Lang) -> bool {
+    Directions::ALL.iter().any(|d| cat.works(mine, theirs, *d, &RecommendOptions::default()))
+}
+
+/// Whether everything the settings would run was tried: the pair, the
+/// directions and the chosen packages.
+pub fn settings_tested(cat: &Catalogue, st: &AppSettings) -> bool {
+    st.chains(cat).is_ok_and(|c| cat.model_set(c).tested)
 }
 
 /// Languages for "They speak" next to `mine`, for any choice of directions
 /// (the directions step then offers only the choices that work).
 pub fn partners(cat: &Catalogue, mine: &Lang) -> Vec<Lang> {
-    let opts = RecommendOptions::default();
+    let opts = RecommendOptions::OFFERED;
     let mut v: Vec<Lang> = Vec::new();
     for d in Directions::ALL {
         for l in cat.partners(mine, d, &opts) {
@@ -133,23 +152,47 @@ pub fn partners(cat: &Catalogue, mine: &Lang) -> Vec<Lang> {
 /// The first settings offered: the first language, and English for them
 /// if it can be (else the first partner).
 pub fn first_settings(cat: &Catalogue) -> Option<AppSettings> {
-    let mine = my_languages(cat).into_iter().find(|l| l.as_str() != "en").or_else(|| my_languages(cat).into_iter().next())?;
-    let ps = partners(cat, &mine);
-    let theirs = ps.iter().find(|l| l.as_str() == "en").or(ps.first())?.clone();
-    let dirs = cat.directions_for(&mine, &theirs, &RecommendOptions::default());
+    // a tested pair both ways first: the lists are by name, untested ones
+    // included
+    let langs = my_languages(cat);
+    let tested_both = |mine: &Lang| {
+        partner_for(cat, mine).filter(|theirs| {
+            cat.directions_for(mine, theirs, &RecommendOptions::default()).contains(&Directions::Both)
+        })
+    };
+    if let Some((mine, theirs)) =
+        langs.iter().filter(|l| l.as_str() != "en").find_map(|l| tested_both(l).map(|t| (l.clone(), t)))
+    {
+        return Some(AppSettings::new(mine, theirs, Directions::Both));
+    }
+    let mine = langs.iter().find(|l| l.as_str() != "en").or(langs.first())?.clone();
+    let theirs = partner_for(cat, &mine)?;
+    let dirs = cat.directions_for(&mine, &theirs, &RecommendOptions::OFFERED);
     Some(AppSettings::new(mine, theirs, dirs.first().copied().unwrap_or_default()))
+}
+
+/// The partner to start with: English, else the first pair tested both
+/// ways, else one way, else the first.
+fn partner_for(cat: &Catalogue, mine: &Lang) -> Option<Lang> {
+    let ps = partners(cat, mine);
+    let both = |l: &&Lang| cat.works(mine, l, Directions::Both, &RecommendOptions::default());
+    ps.iter()
+        .find(|l| l.as_str() == "en")
+        .or_else(|| ps.iter().find(both))
+        .or_else(|| ps.iter().find(|l| pair_tested(cat, mine, l)))
+        .or(ps.first())
+        .cloned()
 }
 
 /// After the languages change: keep the partner and directions if they
 /// still work, else the first that do.
 pub fn fix_choice(cat: &Catalogue, s: &mut AppSettings) {
-    let ps = partners(cat, &s.my_language);
-    if !ps.contains(&s.their_language) {
-        if let Some(l) = ps.iter().find(|l| l.as_str() == "en").or(ps.first()) {
-            s.their_language = l.clone();
+    if !partners(cat, &s.my_language).contains(&s.their_language) {
+        if let Some(l) = partner_for(cat, &s.my_language) {
+            s.their_language = l;
         }
     }
-    let dirs = cat.directions_for(&s.my_language, &s.their_language, &RecommendOptions::default());
+    let dirs = cat.directions_for(&s.my_language, &s.their_language, &RecommendOptions::OFFERED);
     if !dirs.contains(&s.directions) {
         if let Some(d) = dirs.first() {
             s.directions = *d;
@@ -176,7 +219,7 @@ pub struct PackageChoice {
 /// The places of `st` where a person can choose another package.
 pub fn package_choices(cat: &Catalogue, st: &AppSettings) -> Vec<PackageChoice> {
     let Ok(chains) = st.chains(cat) else { return Vec::new() };
-    let recommended = cat.recommend(&st.my_language, &st.their_language, st.directions, &RecommendOptions::default()).ok();
+    let recommended = cat.recommend(&st.my_language, &st.their_language, st.directions, &RecommendOptions::OFFERED).ok();
     let mut v = Vec::new();
     for (i, c) in chains.iter().enumerate() {
         let rec = recommended.as_ref().and_then(|r| r.chains.get(i));
@@ -214,7 +257,7 @@ pub fn choose_package(cat: &Catalogue, st: &mut AppSettings, direction: Directio
             _ => {}
         }
     }
-    let recommended = cat.recommend(&st.my_language, &st.their_language, st.directions, &RecommendOptions::default()).ok();
+    let recommended = cat.recommend(&st.my_language, &st.their_language, st.directions, &RecommendOptions::OFFERED).ok();
     // back to what the recommender picks: no choice to keep
     st.packages = if recommended.is_some_and(|r| r.chains == chains) { None } else { Some(chains) };
 }
@@ -742,6 +785,13 @@ mod tests {
         fix_choice(cat(), &mut s);
         assert_ne!(s.their_language, s.my_language);
         assert!(cat().recommend(&s.my_language, &s.their_language, s.directions, &Default::default()).is_ok());
+        // untested languages are offered and keep a partner
+        assert!(my_languages(cat()).contains(&Lang::new("de")));
+        let mut de = AppSettings::new(Lang::new("de"), Lang::new("de"), Directions::Both);
+        fix_choice(cat(), &mut de);
+        assert_eq!(de.their_language, Lang::new("en"));
+        assert!(!settings_tested(cat(), &de));
+        assert!(settings_tested(cat(), &first));
     }
 
     #[test]

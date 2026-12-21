@@ -182,12 +182,17 @@ mod tests {
         }
     }
 
-    /// The languages the catalogue offers today need nothing special.
+    /// A catalogue language with a script of its own has fonts on every OS;
+    /// Arabic-script ones are written right to left.
     #[test]
-    fn catalogue_languages_use_the_default_font() {
+    fn catalogue_languages_have_fonts_and_direction() {
         for l in Catalogue::builtin().languages() {
             let st = style(&l);
-            assert_eq!((st.script, st.direction), (Script::Default, Direction::LeftToRight), "{l}");
+            for os in [Os::Windows, Os::MacOs, Os::Linux] {
+                assert!(st.script == Script::Default || !fonts(st.script, os).is_empty(), "{l} on {os:?}");
+            }
+            let rtl = ["ar", "fa", "ur"].contains(&l.as_str());
+            assert_eq!(st.direction == Direction::RightToLeft, rtl, "{l}");
         }
     }
 }

@@ -89,11 +89,15 @@ const KOKORO_ESPEAK: &[&str] = &["en", "es", "fr", "hi", "it", "ja", "pt", "zh"]
 const KOKORO_LEXICON: &[&str] = &["en", "zh"];
 
 /// Gemma 4 E2B and E4B (`llama_ast`). Their card says "35+ languages"
-/// without a list, so these are the languages we have tested
-/// (`docs/s2s-evaluation.md`, section 6): speech in four, translations into
-/// three. A config adds more with `languages = [...]`.
-const GEMMA_4_HEARS: &[&str] = &["en", "fr", "ru", "uk"];
-const GEMMA_4_SPEAKS: &[&str] = &["en", "ru", "uk"];
+/// without a list; these are the languages the model catalogue offers for
+/// them (every language with a Piper voice), most of them untested there.
+/// A config changes them with `languages = [...]`.
+const GEMMA_4_HEARS: &[&str] = &[
+    "ar", "ca", "cs", "cy", "da", "de", "el", "en", "es", "eu", "fa", "fi", "fr", "hi", "hu", "id",
+    "is", "it", "ka", "kk", "ku", "lb", "lt", "lv", "ml", "nb", "ne", "nl", "pl", "pt", "ro", "ru",
+    "sk", "sl", "sq", "sr", "sv", "sw", "tr", "uk", "ur", "vi", "zh",
+];
+const GEMMA_4_SPEAKS: &[&str] = GEMMA_4_HEARS;
 
 /// Known speech -> translated text models: (name fragment, source languages,
 /// target languages). The fragments name the size, so `translategemma-4b`
@@ -412,10 +416,12 @@ mod tests {
         let e2b = engine_languages(&engine(
             "role='ast'\nkind='llama_ast'\nmodel='~/m/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B_q4_0-it.gguf'\nmmproj='x.gguf'",
         ));
-        assert_eq!((codes(&e2b.hears), codes(&e2b.speaks)), (vec!["en", "fr", "ru", "uk"], vec!["en", "ru", "uk"]));
+        assert_eq!(codes(&e2b.hears), GEMMA_4_HEARS);
+        assert_eq!(codes(&e2b.speaks), GEMMA_4_SPEAKS);
+        assert!(["en", "fr", "ru", "uk", "de", "zh"].iter().all(|l| GEMMA_4_SPEAKS.contains(l)));
         assert_eq!(e2b.detects, Some(false));
         let e4b = engine_languages(&engine("role='ast'\nkind='llama_ast'\nmodel='C:\\m\\gemma-4-E4B_q4_0-it.gguf'"));
-        assert_eq!(codes(&e4b.speaks), ["en", "ru", "uk"]);
+        assert_eq!(codes(&e4b.speaks), GEMMA_4_SPEAKS);
         let tg = engine_languages(&engine("role='ast'\nkind='llama_ast'\nmodel='translategemma-4b-it.Q4_K_M.gguf'"));
         assert_eq!((tg.hears, tg.detects), (LangSet::Unknown, Some(false)));
 

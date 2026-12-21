@@ -11,7 +11,10 @@
 //! folder); `app.toml` sits beside it. For development:
 //! `TOLMACH_CATALOG=config/dev-catalog/catalog.toml` (stub models) and
 //! `TOLMACH_SHOT=<dir>` (saves a PNG of each screen, then quits).
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// A window program on Windows, debug builds too: started from Explorer it
+// opens no console. Started from a terminal, it writes to that one
+// (`attach_console`).
+#![windows_subsystem = "windows"]
 
 slint::include_modules!();
 
@@ -130,6 +133,7 @@ struct App {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    attach_console();
     let (config, hidden) = parse_args();
     let shot_dir = std::env::var_os("TOLMACH_SHOT");
     // One app per user: a second start shows the first one's window.
@@ -180,6 +184,18 @@ fn main() -> Result<(), slint::PlatformError> {
     // Hiding the window does not end the app: it quits by `quit_event_loop`.
     slint::run_event_loop_until_quit()
 }
+
+/// Messages go to the terminal the app was started from, if any. Output
+/// redirected to a file or pipe keeps going there.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    // SAFETY: no arguments to check; it fails harmlessly without a parent console.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
 
 /// The language to use, with `chosen` from Settings (`None`: the system's).
 fn app_language(chosen: Option<&str>) -> &'static str {
@@ -461,13 +477,23 @@ impl App {
         if !self.partners.contains(&self.draft.their_language) {
             self.partners.push(self.draft.their_language.clone());
         }
-        ui.set_my_languages(strings(self.my_langs.iter().map(s::language_label)));
+        let cat = self.cat;
+        let tested = flow::tested_languages(cat);
+        let option = |l: &Lang| s::language_option(l, tested.iter().any(|t| t.same_language(l)));
+        ui.set_my_languages(strings(self.my_langs.iter().map(option)));
         ui.set_my_index(self.my_langs.iter().position(|l| *l == self.draft.my_language).unwrap_or(0) as i32);
-        ui.set_their_languages(strings(self.partners.iter().map(s::language_label)));
+        let mine = &self.draft.my_language;
+        ui.set_their_languages(strings(self.partners.iter().map(option)));
         ui.set_their_index(self.partners.iter().position(|l| *l == self.draft.their_language).unwrap_or(0) as i32);
-        ui.set_partners_note(s::partners_note(&self.draft.my_language, &flow::partners(self.cat, &self.draft.my_language)).into());
+        let (tested, untested): (Vec<Lang>, Vec<Lang>) =
+            flow::partners(cat, mine).into_iter().partition(|l| flow::pair_tested(cat, mine, l));
+        let mut note = s::partners_note(mine, &tested, untested.len());
+        if !flow::settings_tested(cat, &self.draft) {
+            note = format!("{note}\n{}", s::NOT_TESTED_PAIR());
+        }
+        ui.set_partners_note(note.into());
 
-        let ok = self.cat.directions_for(&self.draft.my_language, &self.draft.their_language, &RecommendOptions::default());
+        let ok = self.cat.directions_for(&self.draft.my_language, &self.draft.their_language, &RecommendOptions::OFFERED);
         ui.set_direction_ok(model(Directions::ALL.iter().map(|d| ok.contains(d)).collect()));
         ui.set_directions(Directions::ALL.iter().position(|d| *d == self.draft.directions).unwrap_or(0) as i32);
         let routes = self.draft.directions.routes(&self.draft.my_language, &self.draft.their_language);
@@ -619,10 +645,11 @@ impl App {
                 .next_back()
                 .unwrap_or(0.0);
             let langs: Vec<&str> = p.hears().iter().chain(p.speaks()).map(s::lang_name).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+            let chosen = [s::lang_name(&self.draft.my_language), s::lang_name(&self.draft.their_language)];
             rows.push(ModelRow {
                 role: s::role(p.role).into(),
                 name: p.name.clone().into(),
-                languages: langs.join(", ").into(),
+                languages: s::language_list(&langs, &chosen).into(),
                 size: s::size(bytes).into(),
                 license: p.license.clone().into(),
                 license_url: p.license_url.clone().into(),

@@ -24,8 +24,8 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tolmach_core::models::{
-    default_models_dir, legacy_models_dir, other_models_dirs, Catalogue, InstallState, InstalledPackage, ModelsEvent, Package,
-    PackageFile, PACKAGE_MARKER,
+    default_models_dir, legacy_models_dir, other_models_dirs, Catalogue, Contents, InstallState, InstalledPackage, ModelsEvent,
+    Package, PackageFile, PACKAGE_MARKER,
 };
 
 pub const DOWNLOADS: &str = ".downloads";
@@ -57,6 +57,10 @@ struct Marker {
     id: String,
     /// The pinned SHA-256 of the package's files, in catalogue order.
     sha256: Vec<String>,
+    /// What its archive unpacked to, when the catalogue does not pin that:
+    /// later checks compare against it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contents: Option<Contents>,
 }
 
 pub use tolmach_core::models::Verified;
@@ -214,7 +218,7 @@ impl Installer {
         let have = |f: &PackageFile| std::fs::metadata(self.part_path(f)).map(|m| m.len().min(f.size)).unwrap_or(0);
         let files = || todo.iter().flat_map(|p| p.files.iter());
         let remaining: u64 = files().map(|f| f.size - have(f)).sum();
-        let unpacked: u64 = files().filter_map(|f| f.contents.as_ref()).map(|c| c.size).sum();
+        let unpacked: u64 = files().filter_map(PackageFile::unpacked_size).sum();
         self.check_space(remaining + unpacked)?;
         emit(events, ModelsEvent::Start { packages: todo.iter().map(|p| p.id.clone()).collect(), total: remaining })?;
         let overall_total: u64 = files().map(|f| f.size).sum();
@@ -303,6 +307,7 @@ impl Installer {
     fn stage(&self, p: &Package, tmp: &Path, events: Events) -> anyhow::Result<PathBuf> {
         let stage = tmp.join(&p.install_dir);
         std::fs::create_dir_all(&stage)?;
+        let mut recorded = None;
         for f in &p.files {
             let part = self.part_path(f);
             match (&f.unpack, &f.contents) {
@@ -325,11 +330,20 @@ impl Installer {
                         );
                     }
                 }
-                (Some(_), None) => bail!("{}: {} has no pinned contents", p.id, f.file_name()),
+                // the archive's SHA-256 was checked; what it unpacks to is
+                // recorded for later checks
+                (Some(_), None) => {
+                    emit(events, ModelsEvent::Unpacking { package: p.id.clone(), file: f.file_name().into() })?;
+                    let top = unpack_tar_bz2(&part, tmp)?;
+                    if top != [p.install_dir.as_str()] {
+                        bail!("{}: {} unpacks to {top:?}, not into one folder {:?}", p.id, f.file_name(), p.install_dir);
+                    }
+                    recorded = Some(contents_of(&stage)?);
+                }
                 (None, _) => rename_retry(&part, &stage.join(f.file_name()))?,
             }
         }
-        write_marker(&stage, p)?;
+        write_marker(&stage, p, recorded)?;
         let target = self.dir.join(&p.install_dir);
         let old = self.dir.join(format!(".old-{}", p.id));
         if target.exists() {
@@ -356,7 +370,7 @@ impl Installer {
         let dir = self.status(p).dir.with_context(|| format!("{} is not installed", p.id))?;
         let problems = check_files(p, &dir)?;
         if problems.is_empty() {
-            write_marker(&dir, p)?;
+            write_marker(&dir, p, read_marker(&dir).and_then(|m| m.contents))?;
         } else if read_marker(&dir).is_some() {
             // no longer what was installed
             let _ = std::fs::remove_file(dir.join(PACKAGE_MARKER));
@@ -455,7 +469,7 @@ impl Installer {
             }
             match (sources, unpacked) {
                 (Some(sources), _) => {
-                    let unpacked_size: u64 = p.files.iter().filter_map(|f| f.contents.as_ref()).map(|c| c.size).sum();
+                    let unpacked_size: u64 = p.files.iter().filter_map(PackageFile::unpacked_size).sum();
                     self.check_space(p.download_size() + unpacked_size)?;
                     let mut fill = |f: &PackageFile, part: &Path, events: Events| -> anyhow::Result<()> {
                         let i = p.files.iter().position(|x| x.url == f.url).expect("own file");
@@ -496,7 +510,10 @@ impl Installer {
     /// Copies an unpacked package folder into place, if its files are the
     /// package's.
     fn import_unpacked(&self, p: &Package, src: &Path, events: Events) -> anyhow::Result<()> {
-        let expected = p.files[0].contents.as_ref().context("no pinned contents")?;
+        let expected = p.files[0]
+            .contents
+            .as_ref()
+            .with_context(|| format!("{}: its unpacked files are not pinned, so a folder cannot be checked: download it", p.id))?;
         let got = contents_of(src)?;
         if &got != expected {
             bail!("{}: {} is not the package: its files differ from the catalogue's", p.id, src.display());
@@ -509,7 +526,7 @@ impl Installer {
             if &contents_of(&stage)? != expected {
                 bail!("{}: the copy of {} differs from it", p.id, src.display());
             }
-            write_marker(&stage, p)?;
+            write_marker(&stage, p, None)?;
             let target = self.dir.join(&p.install_dir);
             if target.exists() {
                 bail!("{} exists; remove it first (tolmachd models remove {})", target.display(), p.id);
@@ -539,8 +556,8 @@ fn read_marker(dir: &Path) -> Option<Marker> {
     serde_json::from_str(&std::fs::read_to_string(dir.join(PACKAGE_MARKER)).ok()?).ok()
 }
 
-fn write_marker(dir: &Path, p: &Package) -> anyhow::Result<()> {
-    let m = Marker { id: p.id.clone(), sha256: pinned_shas(p) };
+fn write_marker(dir: &Path, p: &Package, contents: Option<Contents>) -> anyhow::Result<()> {
+    let m = Marker { id: p.id.clone(), sha256: pinned_shas(p), contents };
     let path = dir.join(PACKAGE_MARKER);
     std::fs::write(&path, serde_json::to_string_pretty(&m)? + "\n").with_context(|| format!("writing {}", path.display()))
 }
@@ -549,6 +566,8 @@ fn write_marker(dir: &Path, p: &Package) -> anyhow::Result<()> {
 fn sizes_match(p: &Package, dir: &Path) -> bool {
     p.files.iter().all(|f| match &f.contents {
         Some(c) => count_files(dir).is_ok_and(|(n, size)| n == c.files && size == c.size),
+        // nothing to compare an unmarked folder with
+        None if f.unpack.is_some() => false,
         None => std::fs::metadata(dir.join(f.file_name())).is_ok_and(|m| m.is_file() && m.len() == f.size),
     })
 }
@@ -579,8 +598,9 @@ fn count_files(dir: &Path) -> anyhow::Result<(u64, u64)> {
 /// file).
 fn check_files(p: &Package, dir: &Path) -> anyhow::Result<Vec<String>> {
     let mut problems = Vec::new();
+    let recorded = read_marker(dir).and_then(|m| m.contents);
     for f in &p.files {
-        match &f.contents {
+        match f.contents.as_ref().or(if f.unpack.is_some() { recorded.as_ref() } else { None }) {
             Some(c) => {
                 let got = contents_of(dir)?;
                 if &got != c {
@@ -593,6 +613,9 @@ fn check_files(p: &Package, dir: &Path) -> anyhow::Result<Vec<String>> {
                         c.size
                     ));
                 }
+            }
+            None if f.unpack.is_some() => {
+                problems.push(format!("there is no record of the files {} unpacked to", f.file_name()))
             }
             None => {
                 let path = dir.join(f.file_name());
@@ -933,6 +956,25 @@ mod tests {
         assert_eq!(std::fs::read(&w).unwrap(), f.weights);
         assert_eq!(inst.status(ast).state, InstallState::Installed);
         assert!(!f.models.join(".old-ast-x").exists());
+    }
+
+    #[test]
+    fn an_archive_without_pinned_files_records_them() {
+        let mut f = fixture("unlisted", None, None);
+        let v = f.cat.packages.iter_mut().find(|p| p.id == "tts-v").unwrap();
+        v.files[0].contents = None;
+        let v = v.clone();
+        let inst = f.installer();
+        inst.download(&f.cat, &ids(&["tts-v"]), false, &mut |_| ControlFlow::Continue(())).unwrap();
+        assert_eq!(inst.status(&v).state, InstallState::Installed);
+        let marker = read_marker(&f.models.join("voice")).unwrap();
+        assert_eq!(marker.contents, Some(contents(&f.voice_files)));
+        assert!(inst.verify(&v).unwrap().problems.is_empty());
+        // a changed file is found against the record
+        std::fs::write(f.models.join("voice/data/t.txt"), b"tokenz").unwrap();
+        assert_eq!(inst.verify(&v).unwrap().problems.len(), 1);
+        // without a marker such a folder is not taken as the package
+        assert_eq!(inst.status(&v).state, InstallState::Incomplete);
     }
 
     #[test]

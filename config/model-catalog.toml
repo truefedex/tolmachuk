@@ -38,11 +38,14 @@ name = "Gemma 4 E2B"
 description = "Speech translation: hears a phrase and writes what was said and its translation"
 role = "ast"
 kind = "llama_ast"
-# Tested (docs/s2s-evaluation.md, section 6; docs/ast-plan.md, A5). The card
-# says "35+ languages" without a list.
-source_languages = ["en", "fr", "ru", "uk"]
-target_languages = ["en", "ru", "uk"]
-untested_pairs = [["ru", "uk"], ["uk", "ru"]]
+# Tested (docs/s2s-evaluation.md, section 6; docs/ast-plan.md, A5): speech in
+# en, fr, ru and uk, translations into en, ru and uk. The card says "35+
+# languages" without a list, so every language with a Piper voice is offered
+# as well, untested (`untested_languages`).
+source_languages = ["ar", "ca", "cs", "cy", "da", "de", "el", "en", "es", "eu", "fa", "fi", "fr", "hi", "hu", "id", "is", "it", "ka", "kk", "ku", "lb", "lt", "lv", "ml", "nb", "ne", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "sw", "tr", "uk", "ur", "vi", "zh"]
+target_languages = ["ar", "ca", "cs", "cy", "da", "de", "el", "en", "es", "eu", "fa", "fi", "fr", "hi", "hu", "id", "is", "it", "ka", "kk", "ku", "lb", "lt", "lv", "ml", "nb", "ne", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "sw", "tr", "uk", "ur", "vi", "zh"]
+untested_languages = ["ar", "ca", "cs", "cy", "da", "de", "el", "es", "eu", "fa", "fi", "hi", "hu", "id", "is", "it", "ka", "kk", "ku", "lb", "lt", "lv", "ml", "nb", "ne", "nl", "pl", "pt", "ro", "sk", "sl", "sq", "sr", "sv", "sw", "tr", "ur", "vi", "zh"]
+untested_pairs = [["ru", "uk"], ["uk", "ru"], ["en", "fr"], ["ru", "fr"], ["uk", "fr"]]
 quality = 1
 license = "Apache-2.0"
 license_url = "https://www.apache.org/licenses/LICENSE-2.0"
@@ -76,9 +79,10 @@ name = "Gemma 4 E4B"
 description = "Speech translation: fewer mistakes than E2B, about twice as slow; for a fast GPU or Apple Silicon"
 role = "ast"
 kind = "llama_ast"
-source_languages = ["en", "fr", "ru", "uk"]
-target_languages = ["en", "ru", "uk"]
-untested_pairs = [["ru", "uk"], ["uk", "ru"]]
+source_languages = ["ar", "ca", "cs", "cy", "da", "de", "el", "en", "es", "eu", "fa", "fi", "fr", "hi", "hu", "id", "is", "it", "ka", "kk", "ku", "lb", "lt", "lv", "ml", "nb", "ne", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "sw", "tr", "uk", "ur", "vi", "zh"]
+target_languages = ["ar", "ca", "cs", "cy", "da", "de", "el", "en", "es", "eu", "fa", "fi", "fr", "hi", "hu", "id", "is", "it", "ka", "kk", "ku", "lb", "lt", "lv", "ml", "nb", "ne", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "sw", "tr", "uk", "ur", "vi", "zh"]
+untested_languages = ["ar", "ca", "cs", "cy", "da", "de", "el", "es", "eu", "fa", "fi", "hi", "hu", "id", "is", "it", "ka", "kk", "ku", "lb", "lt", "lv", "ml", "nb", "ne", "nl", "pl", "pt", "ro", "sk", "sl", "sq", "sr", "sv", "sw", "tr", "ur", "vi", "zh"]
+untested_pairs = [["ru", "uk"], ["uk", "ru"], ["en", "fr"], ["ru", "fr"], ["uk", "fr"]]
 quality = 2
 license = "Apache-2.0"
 license_url = "https://www.apache.org/licenses/LICENSE-2.0"
@@ -210,6 +214,1258 @@ contents = { files = 359, size = 94678775, sha256 = "8883179d44423755d824802f716
 model_type = "vits"
 model_dir = "{dir}"
 model = "uk_UA-ukrainian_tts-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+# ------------------------------------------- voices for more languages --
+# One Piper voice per language, untested: pinned by the SHA-256 GitHub
+# publishes for each archive, without downloading it, so their unpacked
+# files are not pinned (the installer records them). A medium voice with a
+# known free license where there is one.
+
+[[package]]
+id = "tts-piper-ar"
+name = "Piper ar_JO kareem"
+description = "Arabic voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ar"]
+quality = 1
+license = "not stated in the card (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ar/ar_JO/kareem/medium/MODEL_CARD"
+attribution = "Piper voice ar_JO-kareem-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ar_JO-kareem-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-medium.tar.bz2"
+size = 67177830
+sha256 = "9ebbcea30e0fbd588f7b2cb45ee897d6aeb1bf5791cbc037a7b5a3f641e3dbce"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ar_JO-kareem-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-ca"
+name = "Piper ca_ES upc_ona"
+description = "Catalan voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ca"]
+quality = 1
+license = "CC-BY-SA-3.0-ES (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ca/ca_ES/upc_ona/medium/MODEL_CARD"
+attribution = "Piper voice ca_ES-upc_ona-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ca_ES-upc_ona-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ca_ES-upc_ona-medium.tar.bz2"
+size = 67223188
+sha256 = "b6c50f22e13cfc72ce51c496d22b987adf6704047f6d342968197b4b0b3127a5"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ca_ES-upc_ona-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-cs"
+name = "Piper cs_CZ jirka"
+description = "Czech voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["cs"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/cs/cs_CZ/jirka/medium/MODEL_CARD"
+attribution = "Piper voice cs_CZ-jirka-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-cs_CZ-jirka-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cs_CZ-jirka-medium.tar.bz2"
+size = 67212775
+sha256 = "321aafd83dd89b3d5b2c36c5898e0710d4f472f3c191cb7f73901a89b7f8539f"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "cs_CZ-jirka-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-cy"
+name = "Piper cy_GB bu_tts"
+description = "Welsh voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["cy"]
+quality = 1
+license = "CC-BY (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/cy/cy_GB/bu_tts/medium/MODEL_CARD"
+attribution = "Piper voice cy_GB-bu_tts-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 400
+needs = ["espeak-ng"]
+install_dir = "vits-piper-cy_GB-bu_tts-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cy_GB-bu_tts-medium.tar.bz2"
+size = 80313215
+sha256 = "09e5fd87e68ff28ffa9fbfd58a0e307acb6a45c572db1d4c06ed98f01ff5fe6a"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "cy_GB-bu_tts-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-da"
+name = "Piper da_DK talesyntese"
+description = "Danish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["da"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/da/da_DK/talesyntese/medium/MODEL_CARD"
+attribution = "Piper voice da_DK-talesyntese-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-da_DK-talesyntese-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-da_DK-talesyntese-medium.tar.bz2"
+size = 67185257
+sha256 = "f2e2cbcdb2b21e76f93635b35105d07b37997ace434d7289d04b689a97c19bd0"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "da_DK-talesyntese-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-de"
+name = "Piper de_DE thorsten"
+description = "German voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["de"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/de/de_DE/thorsten/medium/MODEL_CARD"
+attribution = "Piper voice de_DE-thorsten-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-de_DE-thorsten-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-medium.tar.bz2"
+size = 67214254
+sha256 = "50487d9c95fdf2191f31d2588569381063ba1591dcd4c7d4bdd30f12b2191714"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "de_DE-thorsten-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-el"
+name = "Piper el_GR rapunzelina"
+description = "Greek voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["el"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/el/el_GR/rapunzelina/low/MODEL_CARD"
+attribution = "Piper voice el_GR-rapunzelina-low (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-el_GR-rapunzelina-low"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-el_GR-rapunzelina-low.tar.bz2"
+size = 67105521
+sha256 = "bb868070a9ba0d7220b3d7c9291a998c2f60accdb73525bd63b8751b86dd4839"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "el_GR-rapunzelina-low.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-es"
+name = "Piper es_ES davefx"
+description = "Spanish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["es"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_ES/davefx/medium/MODEL_CARD"
+attribution = "Piper voice es_ES-davefx-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-es_ES-davefx-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-davefx-medium.tar.bz2"
+size = 67184952
+sha256 = "a3f6beb54a9cb893279f72978a22f807a4d9fc9c7848157b524d5cc7b7f58b22"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "es_ES-davefx-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-eu"
+name = "Piper eu_ES maider"
+description = "Basque voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["eu"]
+quality = 1
+license = "CC-BY-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/eu/eu_ES/maider/medium/MODEL_CARD"
+attribution = "Piper voice eu_ES-maider-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-eu_ES-maider-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-eu_ES-maider-medium.tar.bz2"
+size = 67247291
+sha256 = "60493b81a7f117ea96b6efc841d7465c1d4107ea72ef553ff91f92f72fbd95c1"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "eu_ES-maider-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-fa"
+name = "Piper fa_IR amir"
+description = "Persian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["fa"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/fa/fa_IR/amir/medium/MODEL_CARD"
+attribution = "Piper voice fa_IR-amir-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-fa_IR-amir-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-amir-medium.tar.bz2"
+size = 67180373
+sha256 = "46af65c1cdd86ec300db3998f2bf31a68d9e38da930c0655c1ff6f610e84f864"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "fa_IR-amir-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-fi"
+name = "Piper fi_FI harri"
+description = "Finnish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["fi"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/fi/fi_FI/harri/medium/MODEL_CARD"
+attribution = "Piper voice fi_FI-harri-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-fi_FI-harri-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fi_FI-harri-medium.tar.bz2"
+size = 67205198
+sha256 = "a7fd608e73983c366a5e0bcd13382e6529a6749f67efc406b5a7f9021e3a8b1d"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "fi_FI-harri-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-fr"
+name = "Piper fr_FR siwis"
+description = "French voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["fr"]
+quality = 1
+license = "CC-BY-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD"
+attribution = "Piper voice fr_FR-siwis-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-fr_FR-siwis-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium.tar.bz2"
+size = 67207459
+sha256 = "375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "fr_FR-siwis-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-hi"
+name = "Piper hi_IN rohan"
+description = "Hindi voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["hi"]
+quality = 1
+license = "IndicTTS license (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/hi/hi_IN/rohan/medium/MODEL_CARD"
+attribution = "Piper voice hi_IN-rohan-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-hi_IN-rohan-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-rohan-medium.tar.bz2"
+size = 67221139
+sha256 = "f0bb7781724951e9c90c49f68abfe821cffcbc198a9ae0031366d045a6ad5488"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "hi_IN-rohan-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-hu"
+name = "Piper hu_HU anna"
+description = "Hungarian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["hu"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/hu/hu_HU/anna/medium/MODEL_CARD"
+attribution = "Piper voice hu_HU-anna-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-hu_HU-anna-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hu_HU-anna-medium.tar.bz2"
+size = 67167701
+sha256 = "c67b13e57b71eca19098fe499afc35ebce8f63a0b524017c786af2025821216a"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "hu_HU-anna-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-id"
+name = "Piper id_ID news_tts"
+description = "Indonesian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["id"]
+quality = 1
+# Non-commercial terms (its MODEL_CARD).
+license = "CC-BY-NC-SA-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/id/id_ID/news_tts/medium/MODEL_CARD"
+attribution = "Piper voice id_ID-news_tts-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-id_ID-news_tts-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-id_ID-news_tts-medium.tar.bz2"
+size = 67243848
+sha256 = "634b0169fe41c368e9fafe128f30647f9e0301e852ce503cd78146db524f1f12"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "id_ID-news_tts-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-is"
+name = "Piper is_IS ugla"
+description = "Icelandic voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["is"]
+quality = 1
+license = "not stated in the card (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/is/is_IS/ugla/medium/MODEL_CARD"
+attribution = "Piper voice is_IS-ugla-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-is_IS-ugla-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-ugla-medium.tar.bz2"
+size = 67376655
+sha256 = "2d2295b13746758620ef02ee35294ff1096d94fd01cb055c53f70de17a222519"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "is_IS-ugla-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-it"
+name = "Piper it_IT paola"
+description = "Italian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["it"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/paola/medium/MODEL_CARD"
+attribution = "Piper voice it_IT-paola-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-it_IT-paola-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-it_IT-paola-medium.tar.bz2"
+size = 67221173
+sha256 = "7541f75778afa164e44e34baaef63befad7698595df26a95ca944b63ef1a16b4"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "it_IT-paola-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-ka"
+name = "Piper ka_GE natia"
+description = "Georgian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ka"]
+quality = 1
+license = "not stated in the card (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ka/ka_GE/natia/medium/MODEL_CARD"
+attribution = "Piper voice ka_GE-natia-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ka_GE-natia-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ka_GE-natia-medium.tar.bz2"
+size = 67209457
+sha256 = "18e34c601f4be13e5132ec772e2cbcfa47ca6a4aaaf995dd5baefe014f5a0256"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ka_GE-natia-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-kk"
+name = "Piper kk_KZ issai"
+description = "Kazakh voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["kk"]
+quality = 1
+license = "CC-BY-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/kk/kk_KZ/issai/high/MODEL_CARD"
+attribution = "Piper voice kk_KZ-issai-high (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 550
+needs = ["espeak-ng"]
+install_dir = "vits-piper-kk_KZ-issai-high"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-kk_KZ-issai-high.tar.bz2"
+size = 129278805
+sha256 = "6c59955f7f5e3fc50b130ced59a430eb4ef62d69155af4ce836db0dde4a42682"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "kk_KZ-issai-high.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-ku"
+name = "Piper ku_TR berfin_renas"
+description = "Kurdish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ku"]
+quality = 1
+# Non-commercial terms (its MODEL_CARD).
+license = "CC-BY-NC-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ku/ku_TR/berfin_renas/medium/MODEL_CARD"
+attribution = "Piper voice ku_TR-berfin_renas-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 400
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ku_TR-berfin_renas-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ku_TR-berfin_renas-medium.tar.bz2"
+size = 80263336
+sha256 = "b72695bc6f1ac30eba67bc096c5cc5be0ddafac948efc3231f217d1c49b7cfaa"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ku_TR-berfin_renas-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-lb"
+name = "Piper lb_LU marylux"
+description = "Luxembourgish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["lb"]
+quality = 1
+# Non-commercial terms (its MODEL_CARD).
+license = "CC-BY-NC-SA-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/lb/lb_LU/marylux/medium/MODEL_CARD"
+attribution = "Piper voice lb_LU-marylux-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-lb_LU-marylux-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-lb_LU-marylux-medium.tar.bz2"
+size = 67184319
+sha256 = "f11117fc121db0d5c4dc46e07eac7b1d8ea719b04f0b381836a23050310ea5a4"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "lb_LU-marylux-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-lt"
+name = "Piper lt_LT reginute1"
+description = "Lithuanian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["lt"]
+quality = 1
+license = "CC-BY-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/lt/lt_LT/reginute1/medium/MODEL_CARD"
+attribution = "Piper voice lt_LT-reginute1-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-lt_LT-reginute1-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-lt_LT-reginute1-medium.tar.bz2"
+size = 67250751
+sha256 = "5a3ef97b213b8899a7fe77908ca353c3ecb1fb62a932b7974e949c00c7a23a9e"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "lt_LT-reginute1-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-lv"
+name = "Piper lv_LV aivars"
+description = "Latvian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["lv"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/lv/lv_LV/aivars/medium/MODEL_CARD"
+attribution = "Piper voice lv_LV-aivars-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-lv_LV-aivars-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-lv_LV-aivars-medium.tar.bz2"
+size = 67196173
+sha256 = "a0df58c9924761e201ef75d82473b90bde32c5372267e9b4c628fdd267cf2508"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "lv_LV-aivars-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-ml"
+name = "Piper ml_IN meera"
+description = "Malayalam voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ml"]
+quality = 1
+license = "not stated in the card (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ml/ml_IN/meera/medium/MODEL_CARD"
+attribution = "Piper voice ml_IN-meera-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ml_IN-meera-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ml_IN-meera-medium.tar.bz2"
+size = 67195010
+sha256 = "c8d870441e60870b7e8781c26eb22104aff51587b63bee94aba5e5f6c9fbb71f"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ml_IN-meera-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-nb"
+name = "Piper no_NO talesyntese"
+description = "Norwegian Bokmål voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["nb"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/no/no_NO/talesyntese/medium/MODEL_CARD"
+attribution = "Piper voice no_NO-talesyntese-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-no_NO-talesyntese-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-no_NO-talesyntese-medium.tar.bz2"
+size = 67194829
+sha256 = "dcb7c36b7222e290cca1fd4cdecb474e7fd651dc5b0d3d42c33d416a8e62018b"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "no_NO-talesyntese-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-ne"
+name = "Piper ne_NP chitwan"
+description = "Nepali voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ne"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ne/ne_NP/chitwan/medium/MODEL_CARD"
+attribution = "Piper voice ne_NP-chitwan-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ne_NP-chitwan-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ne_NP-chitwan-medium.tar.bz2"
+size = 67213467
+sha256 = "65fa157c090844bbe5b38c1c3e4321535f569fdbb526c08aaa2ad22c09d51279"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ne_NP-chitwan-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-nl"
+name = "Piper nl_NL ronnie"
+description = "Dutch voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["nl"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_NL/ronnie/medium/MODEL_CARD"
+attribution = "Piper voice nl_NL-ronnie-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-nl_NL-ronnie-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-ronnie-medium.tar.bz2"
+size = 67194164
+sha256 = "d2cc688abf46054eba1d47b3b1406c742ccf66732cd47998a3ee727c1b96c09f"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "nl_NL-ronnie-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-pl"
+name = "Piper pl_PL gosia"
+description = "Polish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["pl"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/pl/pl_PL/gosia/medium/MODEL_CARD"
+attribution = "Piper voice pl_PL-gosia-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-pl_PL-gosia-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-gosia-medium.tar.bz2"
+size = 67211182
+sha256 = "75bd34dcbdc4dd98d763954756b4b34b4208100497c836381542e4d73dcefa9c"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "pl_PL-gosia-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-pt"
+name = "Piper pt_BR faber"
+description = "Portuguese voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["pt"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/pt/pt_BR/faber/medium/MODEL_CARD"
+attribution = "Piper voice pt_BR-faber-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-pt_BR-faber-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-faber-medium.tar.bz2"
+size = 67183065
+sha256 = "7add3f923ad6bc25ca8a192805fd1a64d1b3893e4611c4a9719545a825039a83"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "pt_BR-faber-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+espeak_voice = "pt-br"
+threads = 2
+
+[[package]]
+id = "tts-piper-ro"
+name = "Piper ro_RO mihai"
+description = "Romanian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ro"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ro/ro_RO/mihai/medium/MODEL_CARD"
+attribution = "Piper voice ro_RO-mihai-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ro_RO-mihai-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ro_RO-mihai-medium.tar.bz2"
+size = 67182137
+sha256 = "cfbee3cdc25cf063339f69e189f4d93cc3be6610d267567537323ced3cf87f4d"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ro_RO-mihai-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-sk"
+name = "Piper sk_SK lili"
+description = "Slovak voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["sk"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/sk/sk_SK/lili/medium/MODEL_CARD"
+attribution = "Piper voice sk_SK-lili-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-sk_SK-lili-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sk_SK-lili-medium.tar.bz2"
+size = 67183092
+sha256 = "a00dfbca5d34733862a59d9e309f4e94a92fccc9337c2b124de9a241b604fc0d"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "sk_SK-lili-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-sl"
+name = "Piper sl_SI artur"
+description = "Slovenian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["sl"]
+quality = 1
+license = "CC-BY-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/sl/sl_SI/artur/medium/MODEL_CARD"
+attribution = "Piper voice sl_SI-artur-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-sl_SI-artur-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sl_SI-artur-medium.tar.bz2"
+size = 67025668
+sha256 = "df805f31c4513864edebf7e287cf0b54d72788fc661ed73f88dc4e5aabc5efd5"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "sl_SI-artur-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-sq"
+name = "Piper sq_AL edon"
+description = "Albanian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["sq"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/sq/sq_AL/edon/medium/MODEL_CARD"
+attribution = "Piper voice sq_AL-edon-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-sq_AL-edon-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sq_AL-edon-medium.tar.bz2"
+size = 67191820
+sha256 = "2d7a3b3647a499ad40a28662edd5ff50eb8594ad7ace94a5d3525e280212bf99"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "sq_AL-edon-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-sr"
+name = "Piper sr_RS serbski_institut"
+description = "Serbian voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["sr"]
+quality = 1
+# Non-commercial terms (its MODEL_CARD).
+license = "CC-BY-NC-SA-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/sr/sr_RS/serbski_institut/medium/MODEL_CARD"
+attribution = "Piper voice sr_RS-serbski_institut-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 400
+needs = ["espeak-ng"]
+install_dir = "vits-piper-sr_RS-serbski_institut-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sr_RS-serbski_institut-medium.tar.bz2"
+size = 80298557
+sha256 = "b8c100e5ff885d11ff96ad92a953f4b82e1cd649f9ac60a77ae4553d37507b2b"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "sr_RS-serbski_institut-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-sv"
+name = "Piper sv_SE nst"
+description = "Swedish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["sv"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/sv/sv_SE/nst/medium/MODEL_CARD"
+attribution = "Piper voice sv_SE-nst-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-sv_SE-nst-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sv_SE-nst-medium.tar.bz2"
+size = 67144884
+sha256 = "5aed0f5ab75135fc3ba6a4f3567e171d72df753305b08a01ca42f79411587f67"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "sv_SE-nst-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-sw"
+name = "Piper sw_CD lanfrica"
+description = "Swahili voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["sw"]
+quality = 1
+license = "not stated in the card (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/sw/sw_CD/lanfrica/medium/MODEL_CARD"
+attribution = "Piper voice sw_CD-lanfrica-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-sw_CD-lanfrica-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sw_CD-lanfrica-medium.tar.bz2"
+size = 67217230
+sha256 = "93196704a0ae0c984806059480775d69dcc2419d0d545cddd0903d244dc66a72"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "sw_CD-lanfrica-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-tr"
+name = "Piper tr_TR dfki"
+description = "Turkish voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["tr"]
+quality = 1
+# Non-commercial terms (its MODEL_CARD).
+license = "CC-BY-NC-SA-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/tr/tr_TR/dfki/medium/MODEL_CARD"
+attribution = "Piper voice tr_TR-dfki-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-tr_TR-dfki-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-tr_TR-dfki-medium.tar.bz2"
+size = 67201221
+sha256 = "b63babaefcdd63202c7079aba25b72a2013825ad5895e2aeff03d1ae5a5b3bbf"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "tr_TR-dfki-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-ur"
+name = "Piper ur_PK fasih"
+description = "Urdu voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["ur"]
+quality = 1
+license = "MIT (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/ur/ur_PK/fasih/medium/MODEL_CARD"
+attribution = "Piper voice ur_PK-fasih-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-ur_PK-fasih-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ur_PK-fasih-medium.tar.bz2"
+size = 67227718
+sha256 = "de64e03109f3c896b7cf910db6d9ffd2703e3d665580d9a19bedbf3e0760d0e4"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "ur_PK-fasih-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-vi"
+name = "Piper vi_VN vais1000"
+description = "Vietnamese voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["vi"]
+quality = 1
+license = "CC-BY-4.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/vi/vi_VN/vais1000/medium/MODEL_CARD"
+attribution = "Piper voice vi_VN-vais1000-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-vi_VN-vais1000-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vais1000-medium.tar.bz2"
+size = 67154040
+sha256 = "fa1367710767d36ed5cf13b4a449e20c35ffd12791c2e47c2e64142bfa55551a"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "vi_VN-vais1000-medium.onnx"
+tokens = "tokens.txt"
+phonemizer = "espeak-ng"
+threads = 2
+
+[[package]]
+id = "tts-piper-zh"
+name = "Piper zh_CN chaowen"
+description = "Chinese voice"
+role = "tts"
+kind = "sherpa_tts"
+languages = ["zh"]
+quality = 1
+license = "CC0-1.0 (dataset; see MODEL_CARD)"
+license_url = "https://huggingface.co/rhasspy/piper-voices/blob/main/zh/zh_CN/chaowen/medium/MODEL_CARD"
+attribution = "Piper voice zh_CN-chaowen-medium (rhasspy/piper-voices); sherpa-onnx export by k2-fsa"
+source_url = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"
+tested = false
+ram_mb = 370
+needs = ["espeak-ng"]
+install_dir = "vits-piper-zh_CN-chaowen-medium"
+
+[[package.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-zh_CN-chaowen-medium.tar.bz2"
+size = 60443846
+sha256 = "1b69bdcf10bb6331c7f8a7591940febeb175c6bb86caa3802d96531f8e4ad211"
+unpack = "tar.bz2"
+
+[package.engine]
+model_type = "vits"
+model_dir = "{dir}"
+model = "zh_CN-chaowen-medium.onnx"
 tokens = "tokens.txt"
 phonemizer = "espeak-ng"
 threads = 2

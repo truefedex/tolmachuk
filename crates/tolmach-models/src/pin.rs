@@ -50,7 +50,7 @@ pub fn pin(text: &str, opts: &PinOptions, log: &mut dyn FnMut(&str)) -> anyhow::
         }
         for (j, f) in p.files.iter().enumerate() {
             let name = f.file_name();
-            if f.is_pinned() && !opts.force {
+            if f.contents_pinned() && !opts.force {
                 log(&format!("{}: {name}: already pinned", p.id));
                 continue;
             }

@@ -18,6 +18,46 @@ preset.
 | `tts-kokoro` | TTS | Kokoro 82M multi-lang v1.0, 54 speakers, 24 kHz | `sherpa_tts`, `model_type = "kokoro"` | en, zh | Apache-2.0 |
 | `tts-piper-ru` | TTS | Piper ru_RU irina medium | `sherpa_tts`, `model_type = "vits"` + espeak-ng | ru | see `MODEL_CARD` in the archive |
 | `tts-piper-uk` | TTS | Piper uk_UA ukrainian_tts medium | same | uk | see `MODEL_CARD` |
+| `tts-piper-ar` | TTS | Piper ar_JO-kareem-medium | same as `tts-piper-ru` | ar | not stated in the card; see `MODEL_CARD` |
+| `tts-piper-ca` | TTS | Piper ca_ES-upc_ona-medium | same as `tts-piper-ru` | ca | CC-BY-SA-3.0-ES; see `MODEL_CARD` |
+| `tts-piper-cs` | TTS | Piper cs_CZ-jirka-medium | same as `tts-piper-ru` | cs | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-cy` | TTS | Piper cy_GB-bu_tts-medium | same as `tts-piper-ru` | cy | CC-BY; see `MODEL_CARD` |
+| `tts-piper-da` | TTS | Piper da_DK-talesyntese-medium | same as `tts-piper-ru` | da | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-de` | TTS | Piper de_DE-thorsten-medium | same as `tts-piper-ru` | de | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-el` | TTS | Piper el_GR-rapunzelina-low | same as `tts-piper-ru` | el | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-es` | TTS | Piper es_ES-davefx-medium | same as `tts-piper-ru` | es | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-eu` | TTS | Piper eu_ES-maider-medium | same as `tts-piper-ru` | eu | CC-BY-4.0; see `MODEL_CARD` |
+| `tts-piper-fa` | TTS | Piper fa_IR-amir-medium | same as `tts-piper-ru` | fa | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-fi` | TTS | Piper fi_FI-harri-medium | same as `tts-piper-ru` | fi | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-fr` | TTS | Piper fr_FR-siwis-medium | same as `tts-piper-ru` | fr | CC-BY-4.0; see `MODEL_CARD` |
+| `tts-piper-hi` | TTS | Piper hi_IN-rohan-medium | same as `tts-piper-ru` | hi | IndicTTS license; see `MODEL_CARD` |
+| `tts-piper-hu` | TTS | Piper hu_HU-anna-medium | same as `tts-piper-ru` | hu | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-id` | TTS | Piper id_ID-news_tts-medium | same as `tts-piper-ru` | id | CC-BY-NC-SA-4.0 (non-commercial); see `MODEL_CARD` |
+| `tts-piper-is` | TTS | Piper is_IS-ugla-medium | same as `tts-piper-ru` | is | not stated in the card; see `MODEL_CARD` |
+| `tts-piper-it` | TTS | Piper it_IT-paola-medium | same as `tts-piper-ru` | it | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-ka` | TTS | Piper ka_GE-natia-medium | same as `tts-piper-ru` | ka | not stated in the card; see `MODEL_CARD` |
+| `tts-piper-kk` | TTS | Piper kk_KZ-issai-high | same as `tts-piper-ru` | kk | CC-BY-4.0; see `MODEL_CARD` |
+| `tts-piper-ku` | TTS | Piper ku_TR-berfin_renas-medium | same as `tts-piper-ru` | ku | CC-BY-NC-4.0 (non-commercial); see `MODEL_CARD` |
+| `tts-piper-lb` | TTS | Piper lb_LU-marylux-medium | same as `tts-piper-ru` | lb | CC-BY-NC-SA-4.0 (non-commercial); see `MODEL_CARD` |
+| `tts-piper-lt` | TTS | Piper lt_LT-reginute1-medium | same as `tts-piper-ru` | lt | CC-BY-4.0; see `MODEL_CARD` |
+| `tts-piper-lv` | TTS | Piper lv_LV-aivars-medium | same as `tts-piper-ru` | lv | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-ml` | TTS | Piper ml_IN-meera-medium | same as `tts-piper-ru` | ml | not stated in the card; see `MODEL_CARD` |
+| `tts-piper-nb` | TTS | Piper no_NO-talesyntese-medium | same as `tts-piper-ru` | nb | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-ne` | TTS | Piper ne_NP-chitwan-medium | same as `tts-piper-ru` | ne | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-nl` | TTS | Piper nl_NL-ronnie-medium | same as `tts-piper-ru` | nl | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-pl` | TTS | Piper pl_PL-gosia-medium | same as `tts-piper-ru` | pl | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-pt` | TTS | Piper pt_BR-faber-medium | same as `tts-piper-ru` | pt | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-ro` | TTS | Piper ro_RO-mihai-medium | same as `tts-piper-ru` | ro | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-sk` | TTS | Piper sk_SK-lili-medium | same as `tts-piper-ru` | sk | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-sl` | TTS | Piper sl_SI-artur-medium | same as `tts-piper-ru` | sl | CC-BY-4.0; see `MODEL_CARD` |
+| `tts-piper-sq` | TTS | Piper sq_AL-edon-medium | same as `tts-piper-ru` | sq | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-sr` | TTS | Piper sr_RS-serbski_institut-medium | same as `tts-piper-ru` | sr | CC-BY-NC-SA-4.0 (non-commercial); see `MODEL_CARD` |
+| `tts-piper-sv` | TTS | Piper sv_SE-nst-medium | same as `tts-piper-ru` | sv | CC0-1.0; see `MODEL_CARD` |
+| `tts-piper-sw` | TTS | Piper sw_CD-lanfrica-medium | same as `tts-piper-ru` | sw | not stated in the card; see `MODEL_CARD` |
+| `tts-piper-tr` | TTS | Piper tr_TR-dfki-medium | same as `tts-piper-ru` | tr | CC-BY-NC-SA-4.0 (non-commercial); see `MODEL_CARD` |
+| `tts-piper-ur` | TTS | Piper ur_PK-fasih-medium | same as `tts-piper-ru` | ur | MIT; see `MODEL_CARD` |
+| `tts-piper-vi` | TTS | Piper vi_VN-vais1000-medium | same as `tts-piper-ru` | vi | CC-BY-4.0; see `MODEL_CARD` |
+| `tts-piper-zh` | TTS | Piper zh_CN-chaowen-medium | same as `tts-piper-ru` | zh | CC0-1.0; see `MODEL_CARD` |
 
 The packages Tolmach can install are also listed, pinned to exact sizes and
 SHA-256, in `config/model-catalog.toml` (`tolmachd models list`);
@@ -47,6 +87,13 @@ supported): its prompt says which language it hears.
 
 Piper voices are trained on different datasets, and a few datasets have
 non-commercial terms. Read each voice's `MODEL_CARD` before shipping it.
+
+The voices after `tts-piper-uk` are untested: one per language that has a
+Piper voice, so that the simple app can offer every language Gemma 4 might
+handle (its card gives no list). Their archives are pinned by the SHA-256
+GitHub publishes, not downloaded; nobody has heard them, and Gemma has not
+been tried in their languages. `id`, `ku`, `lb`, `sr` and `tr` have
+non-commercial terms.
 
 Libraries: sherpa-onnx (Apache-2.0), ONNX Runtime (MIT), CTranslate2 and
 ct2rs (MIT), SentencePiece (Apache-2.0). `espeak-ng` (GPL-3.0) is only run as

@@ -113,7 +113,7 @@ impl AppSettings {
     pub fn chains(&self, cat: &Catalogue) -> crate::Result<Vec<ChainPlan>> {
         let routes = self.directions.routes(&self.my_language, &self.their_language);
         let Some(chosen) = &self.packages else {
-            let set = cat.recommend(&self.my_language, &self.their_language, self.directions, &RecommendOptions::default())?;
+            let set = cat.recommend(&self.my_language, &self.their_language, self.directions, &RecommendOptions::OFFERED)?;
             return Ok(set.chains);
         };
         if chosen.len() != routes.len() {
@@ -419,7 +419,7 @@ pub fn read_back(cfg: &Config, cat: &Catalogue) -> Option<AppSettings> {
     let mut s = AppSettings { my_language: mine, their_language: theirs, directions, outgoing, incoming, packages: Some(chains) };
     // the generator must be able to write it
     let chosen = s.chains(cat).ok()?;
-    let recommended = cat.recommend(&s.my_language, &s.their_language, directions, &RecommendOptions::default()).ok();
+    let recommended = cat.recommend(&s.my_language, &s.their_language, directions, &RecommendOptions::OFFERED).ok();
     if recommended.is_some_and(|r| r.chains == chosen) {
         s.packages = None;
     }
