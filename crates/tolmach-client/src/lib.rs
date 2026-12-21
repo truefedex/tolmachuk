@@ -10,6 +10,7 @@
 //! * [`runner`]       – `tolmachd … --json` commands run in the background
 //!   (model downloads), with progress and cancel.
 //! * [`settings`]     – `app.toml`, the simple app's settings.
+//! * [`single`]       – one app per user: a second start shows the first.
 //! * [`text`]         – fonts and writing direction per language.
 //!
 //! Like the GUIs, it holds no audio or model code: that runs in `tolmachd`.
@@ -20,4 +21,5 @@ pub mod daemon;
 pub mod devices;
 pub mod runner;
 pub mod settings;
+pub mod single;
 pub mod text;

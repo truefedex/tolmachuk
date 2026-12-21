@@ -120,6 +120,9 @@ struct App {
     /// The tray / menu bar icon, where the system has one. With it, the
     /// window's close button only hides the window.
     tray: Option<tray::Tray>,
+    /// Hears a second start of the app (`None` in snapshots, or when the
+    /// guard could not be set up).
+    single: Option<tolmach_client::single::Listener>,
     /// The app starts at sign-in: the tray is its home.
     autostart: bool,
     /// The close question came from the tray's Quit: the app quits after it.
@@ -128,11 +131,27 @@ struct App {
 
 fn main() -> Result<(), slint::PlatformError> {
     let (config, hidden) = parse_args();
+    let shot_dir = std::env::var_os("TOLMACH_SHOT");
+    // One app per user: a second start shows the first one's window.
+    let single = if shot_dir.is_none() {
+        use tolmach_client::single;
+        match single::claim(&single::path_beside(&socket_of(&config)), !hidden) {
+            Ok(single::Instance::Running) => return Ok(()),
+            Ok(single::Instance::First(l)) => Some(l),
+            Err(e) => {
+                eprintln!("tolmach: cannot tell whether Tolmach already runs: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
     let ui = AppWindow::new()?;
     // the language before any text is set (Slint's needs the window)
     let chosen = AppFile::load(&AppFile::path_beside(&config)).ok().flatten().and_then(|a| a.ui_language);
     i18n::set(app_language(chosen.as_deref()));
     let app = Rc::new(RefCell::new(App::new(&ui, config)));
+    app.borrow_mut().single = single;
     app.borrow_mut().open();
     wire(&ui, &app);
 
@@ -141,7 +160,6 @@ fn main() -> Result<(), slint::PlatformError> {
         let app = app.clone();
         timer.start(TimerMode::Repeated, Duration::from_millis(250), move || app.borrow_mut().tick());
     }
-    let shot_dir = std::env::var_os("TOLMACH_SHOT");
     let with_tray = shot_dir.is_none();
     let _shots = shot_dir.map(|dir| shots(&ui, &app, dir.into()));
     // The tray icon is made once the event loop runs (macOS needs that).
@@ -186,6 +204,20 @@ fn parse_args() -> (PathBuf, bool) {
         }
     }
     (config.unwrap_or_else(Config::default_path), hidden)
+}
+
+/// Windows keeps a background app's window behind the others; this works
+/// because the second start allowed it (`AllowSetForegroundWindow`), or
+/// the tray icon was just clicked.
+#[cfg(windows)]
+fn to_front(window: &slint::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let handle = window.window_handle();
+    let Ok(h) = handle.window_handle() else { return };
+    if let RawWindowHandle::Win32(w) = h.as_raw() {
+        // SAFETY: a live window of this process.
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(w.hwnd.get() as _) };
+    }
 }
 
 fn socket_of(config: &std::path::Path) -> PathBuf {
@@ -355,6 +387,7 @@ impl App {
             check_steps: Vec::new(),
             check_status: String::new(),
             tray: None,
+            single: None,
             autostart: false,
             quitting: false,
         }
@@ -846,6 +879,9 @@ impl App {
 
     fn tick(&mut self) {
         self.tray_actions();
+        if self.single.as_ref().is_some_and(|l| l.take_show()) {
+            self.show_window();
+        }
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 Msg::ModelList(Ok(l)) => {
@@ -1263,6 +1299,8 @@ impl App {
         let _ = ui.show();
         // bring it to the front: winit has no other way through Slint
         ui.window().set_minimized(false);
+        #[cfg(windows)]
+        to_front(ui.window());
     }
 
     fn tray_actions(&mut self) {

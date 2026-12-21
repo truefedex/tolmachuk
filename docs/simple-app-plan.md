@@ -1435,6 +1435,14 @@ Tests:
   `TOLMACH_MODELS` still overrides both and means that folder alone.
 - The conversation's export buttons moved below the list, so the window
   fits its minimum width in every language.
+- **One app per user** (`tolmach_client::single`): the app listens on a
+  pipe or socket named after the daemon's with `-app` added (so
+  `TOLMACH_SOCKET` keeps a test app apart). A second start tells the first
+  to show its window and quits; one started `--hidden` (autostart) quits
+  without showing anything. On Windows the second start lets the first come
+  to the front (`AllowSetForegroundWindow`). Tried on Windows: a minimized
+  window was restored and brought in front of another app. On Unix a
+  socket left by a crash is replaced. Not tried on macOS.
 
 - **About and Licenses page.**
   - Installed models with license, link and attribution (required for

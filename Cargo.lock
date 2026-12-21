@@ -5412,6 +5412,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]
@@ -6001,6 +6002,7 @@ dependencies = [
  "chrono",
  "open",
  "png",
+ "raw-window-handle",
  "rfd",
  "serde",
  "slint",
@@ -6010,6 +6012,7 @@ dependencies = [
  "tolmach-core",
  "toml 0.8.23",
  "tray-icon",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
