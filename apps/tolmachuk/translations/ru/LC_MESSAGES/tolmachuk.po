@@ -120,6 +120,9 @@ msgstr "Назад"
 msgid "Start translation"
 msgstr "Начать перевод"
 
+msgid "Start later"
+msgstr "Начать позже"
+
 msgid "Skip"
 msgstr "Пропустить"
 

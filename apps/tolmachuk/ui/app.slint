@@ -693,6 +693,7 @@ export component AppWindow inherits Window {
 
     callback next();
     callback back();
+    callback finish-later();
     callback settings-changed();
     callback refresh-devices();
     callback download();
@@ -844,6 +845,11 @@ export component AppWindow inherits Window {
                 text: @tr("Back");
                 enabled: !root.downloading && !root.checking;
                 clicked => { root.back(); }
+            }
+            if root.step == 5: Button {
+                text: @tr("Start later");
+                enabled: root.can-next && !root.downloading && !root.checking;
+                clicked => { root.finish-later(); }
             }
             Button {
                 text: root.step == 5 ? @tr("Start translation") : root.step == 4 && root.check-level < 0 ? @tr("Skip") : @tr("Next");

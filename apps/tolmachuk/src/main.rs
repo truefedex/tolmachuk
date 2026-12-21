@@ -810,7 +810,7 @@ impl App {
                 ui.set_step(n.index() as i32);
                 ui.set_setup_error(SharedString::new());
             }
-            None => self.finish_setup(),
+            None => self.finish_setup(true),
         }
         self.update_nav();
     }
@@ -823,15 +823,18 @@ impl App {
         self.update_nav();
     }
 
-    /// Writes the config and `app.toml`, then starts translation.
-    fn finish_setup(&mut self) {
+    /// Writes the config and `app.toml`, then opens the main screen and,
+    /// with `start`, starts translation.
+    fn finish_setup(&mut self, start: bool) {
         if let Err(e) = self.save_settings(true) {
             self.ui().set_setup_error(format!("{e:#}").into());
             return;
         }
         self.setup_from_scratch = false;
         self.show_main();
-        self.start_translation();
+        if start {
+            self.start_translation();
+        }
         self.ui().set_tab(0);
     }
 
@@ -1458,6 +1461,7 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     }
     on!(on_next, |a| a.next());
     on!(on_back, |a| a.back());
+    on!(on_finish_later, |a| a.finish_setup(false));
     on!(on_settings_changed, |a| a.settings_changed());
     on!(on_refresh_devices, |a| {
         a.device_list = None;
