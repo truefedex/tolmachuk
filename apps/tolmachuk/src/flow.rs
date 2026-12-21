@@ -3,7 +3,7 @@
 //! the device choices and the state line.
 
 use crate::strings as s;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tolmachuk_client::settings::{AppFile, CloseChoice, ConfigState};
 use tolmachuk_client::text::Os;
 use tolmachuk_core::config::{Config, Direction, EngineRole, Endpoint};
@@ -57,7 +57,7 @@ pub fn other_config_note(status: &Status, ours: &Path) -> Option<&'static str> {
 /// The same file, also written differently (case on Windows, `..`).
 pub fn same_path(a: &Path, b: &Path) -> bool {
     let norm = |p: &Path| {
-        let p = std::fs::canonicalize(p).unwrap_or_else(|_| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()));
+        let p = std::fs::canonicalize(p).unwrap_or_else(|_| resolved(p));
         let t = p.to_string_lossy().replace('\\', "/");
         let t = t.trim_start_matches("//?/").to_string();
         if cfg!(windows) {
@@ -67,6 +67,38 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
         }
     };
     norm(a) == norm(b)
+}
+
+/// `p` absolute, for a path `canonicalize` refuses (a folder in it is
+/// missing, as in `x/..`): `..` dropped by name, and the nearest folder that
+/// exists resolved, since it may be a link (`/var` is `/private/var` on macOS).
+fn resolved(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    let mut lexical = PathBuf::new();
+    for c in abs.components() {
+        match c {
+            Component::ParentDir => {
+                lexical.pop();
+            }
+            Component::CurDir => {}
+            c => lexical.push(c),
+        }
+    }
+    let mut rest = Vec::new();
+    let mut base = lexical.as_path();
+    loop {
+        if let Ok(real) = std::fs::canonicalize(base) {
+            return rest.iter().rev().fold(real, |acc, name| acc.join(name));
+        }
+        match (base.parent(), base.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_os_string());
+                base = parent;
+            }
+            _ => return lexical,
+        }
+    }
 }
 
 // -------------------------------------------------------------- setup ----
