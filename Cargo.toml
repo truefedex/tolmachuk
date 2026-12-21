@@ -1,18 +1,18 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/tolmach-core",
-    "crates/tolmach-audio",
-    "crates/tolmach-llama",
-    "crates/tolmach-sherpa",
-    "crates/tolmach-ct2",
-    "crates/tolmach-cloud",
-    "crates/tolmach-models",
-    "crates/tolmach-client",
-    "crates/tolmach-aec",
-    "apps/tolmachd",
-    "apps/tolmach-gui",
-    "apps/tolmach",
+    "crates/tolmachuk-core",
+    "crates/tolmachuk-audio",
+    "crates/tolmachuk-llama",
+    "crates/tolmachuk-sherpa",
+    "crates/tolmachuk-ct2",
+    "crates/tolmachuk-cloud",
+    "crates/tolmachuk-models",
+    "crates/tolmachuk-client",
+    "crates/tolmachuk-aec",
+    "apps/tolmachukd",
+    "apps/tolmachuk-gui",
+    "apps/tolmachuk",
 ]
 
 [workspace.package]
@@ -24,15 +24,15 @@ authors = ["Fedir"]
 publish = false
 
 [workspace.dependencies]
-tolmach-core = { path = "crates/tolmach-core" }
-tolmach-audio = { path = "crates/tolmach-audio" }
-tolmach-llama = { path = "crates/tolmach-llama" }
-tolmach-sherpa = { path = "crates/tolmach-sherpa", default-features = false }
-tolmach-ct2 = { path = "crates/tolmach-ct2", default-features = false }
-tolmach-cloud = { path = "crates/tolmach-cloud" }
-tolmach-models = { path = "crates/tolmach-models" }
-tolmach-client = { path = "crates/tolmach-client" }
-tolmach-aec = { path = "crates/tolmach-aec" }
+tolmachuk-core = { path = "crates/tolmachuk-core" }
+tolmachuk-audio = { path = "crates/tolmachuk-audio" }
+tolmachuk-llama = { path = "crates/tolmachuk-llama" }
+tolmachuk-sherpa = { path = "crates/tolmachuk-sherpa", default-features = false }
+tolmachuk-ct2 = { path = "crates/tolmachuk-ct2", default-features = false }
+tolmachuk-cloud = { path = "crates/tolmachuk-cloud" }
+tolmachuk-models = { path = "crates/tolmachuk-models" }
+tolmachuk-client = { path = "crates/tolmachuk-client" }
+tolmachuk-aec = { path = "crates/tolmachuk-aec" }
 
 anyhow = "1"
 thiserror = "2"

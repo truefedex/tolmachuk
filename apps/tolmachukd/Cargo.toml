@@ -1,0 +1,62 @@
+[package]
+name = "tolmachukd"
+description = "Tolmachuk daemon and CLI: runs translation sessions, virtual devices and the control socket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["llama", "sherpa", "ct2", "cpal", "pipewire", "windows-vmic", "aec"]
+llama = ["dep:tolmachuk-llama"]
+# Speech recognition and synthesis through sherpa-onnx (ONNX Runtime), linked
+# as shared libraries (downloaded by the build; see docs/models.md).
+sherpa = ["dep:tolmachuk-sherpa", "tolmachuk-sherpa/shared"]
+# Link sherpa-onnx statically instead (one self-contained binary).
+sherpa-static = ["dep:tolmachuk-sherpa", "tolmachuk-sherpa/static"]
+# Translation through CTranslate2 (quickmt, Opus-MT).
+ct2 = ["dep:tolmachuk-ct2"]
+cpal = ["tolmachuk-audio/cpal"]
+pipewire = ["tolmachuk-audio/pipewire"]
+# Windows only (no-op elsewhere): `virtual_mic` through the TolmachukVAD driver.
+windows-vmic = ["tolmachuk-audio/windows-vmic"]
+# Echo cancellation (WebRTC AEC3 in pure Rust): a microphone does not hear
+# what Tolmachuk plays to speakers.
+aec = ["dep:tolmachuk-aec"]
+# GPU offload for llama.cpp on any vendor's GPU (needs the Vulkan SDK to build).
+vulkan = ["llama", "tolmachuk-llama/vulkan"]
+
+[dependencies]
+tolmachuk-core.workspace = true
+tolmachuk-audio.workspace = true
+tolmachuk-cloud.workspace = true
+tolmachuk-models.workspace = true
+tolmachuk-llama = { workspace = true, optional = true }
+tolmachuk-sherpa = { workspace = true, optional = true }
+tolmachuk-ct2 = { workspace = true, optional = true }
+tolmachuk-aec = { workspace = true, optional = true }
+hound.workspace = true
+serde.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+ctrlc = "3"
+sysinfo = { version = "0.36.1", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+toml.workspace = true
+tolmachuk-client.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Control named pipe (control_server.rs).
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+] }

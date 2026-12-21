@@ -1,0 +1,14 @@
+[package]
+name = "tolmachuk-cloud"
+description = "Client side of the optional paid cloud backend for Tolmachuk (prototype: protocol types + stub)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tolmachuk-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

@@ -6070,7 +6070,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tolmach"
+name = "tolmachuk"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -6084,23 +6084,23 @@ dependencies = [
  "slint",
  "slint-build",
  "sys-locale",
- "tolmach-client",
- "tolmach-core",
+ "tolmachuk-client",
+ "tolmachuk-core",
  "toml 0.8.23",
  "tray-icon",
  "windows-sys 0.59.0",
 ]
 
 [[package]]
-name = "tolmach-aec"
+name = "tolmachuk-aec"
 version = "0.1.0"
 dependencies = [
  "sonora",
- "tolmach-core",
+ "tolmachuk-core",
 ]
 
 [[package]]
-name = "tolmach-audio"
+name = "tolmachuk-audio"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -6108,13 +6108,13 @@ dependencies = [
  "hound",
  "pipewire",
  "ringbuf",
- "tolmach-core",
+ "tolmachuk-core",
  "tracing",
  "windows 0.62.2",
 ]
 
 [[package]]
-name = "tolmach-client"
+name = "tolmachuk-client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -6124,24 +6124,24 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tolmach-core",
+ "tolmachuk-core",
  "toml 0.8.23",
  "windows-sys 0.59.0",
 ]
 
 [[package]]
-name = "tolmach-cloud"
+name = "tolmachuk-cloud"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",
  "serde_json",
- "tolmach-core",
+ "tolmachuk-core",
  "tracing",
 ]
 
 [[package]]
-name = "tolmach-core"
+name = "tolmachuk-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -6156,44 +6156,44 @@ dependencies = [
 ]
 
 [[package]]
-name = "tolmach-ct2"
+name = "tolmachuk-ct2"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "ct2rs",
- "tolmach-core",
+ "tolmachuk-core",
  "toml 0.8.23",
  "tracing",
 ]
 
 [[package]]
-name = "tolmach-gui"
+name = "tolmachuk-gui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "eframe",
  "parking_lot",
  "serde_json",
- "tolmach-client",
- "tolmach-core",
+ "tolmachuk-client",
+ "tolmachuk-core",
  "toml 0.8.23",
 ]
 
 [[package]]
-name = "tolmach-llama"
+name = "tolmachuk-llama"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
  "llama-cpp-2",
  "llama-cpp-sys-2",
- "tolmach-core",
+ "tolmachuk-core",
  "toml 0.8.23",
  "tracing",
 ]
 
 [[package]]
-name = "tolmach-models"
+name = "tolmachuk-models"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -6204,7 +6204,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tar",
- "tolmach-core",
+ "tolmachuk-core",
  "toml_edit 0.22.27",
  "ureq",
  "url",
@@ -6212,19 +6212,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "tolmach-sherpa"
+name = "tolmachuk-sherpa"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "parking_lot",
  "sherpa-onnx",
- "tolmach-core",
+ "tolmachuk-core",
  "toml 0.8.23",
  "tracing",
 ]
 
 [[package]]
-name = "tolmachd"
+name = "tolmachukd"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -6236,15 +6236,15 @@ dependencies = [
  "serde",
  "serde_json",
  "sysinfo",
- "tolmach-aec",
- "tolmach-audio",
- "tolmach-client",
- "tolmach-cloud",
- "tolmach-core",
- "tolmach-ct2",
- "tolmach-llama",
- "tolmach-models",
- "tolmach-sherpa",
+ "tolmachuk-aec",
+ "tolmachuk-audio",
+ "tolmachuk-client",
+ "tolmachuk-cloud",
+ "tolmachuk-core",
+ "tolmachuk-ct2",
+ "tolmachuk-llama",
+ "tolmachuk-models",
+ "tolmachuk-sherpa",
  "toml 0.8.23",
  "tracing",
  "tracing-subscriber",

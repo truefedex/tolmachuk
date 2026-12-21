@@ -1,14 +1,14 @@
-# Tolmach configuration with real offline models (English <-> Russian).
+# Tolmachuk configuration with real offline models (English <-> Russian).
 #
-#   scripts/download-models.sh            # ~4.7 GB into ~/.local/share/tolmach/models
+#   scripts/download-models.sh            # ~4.7 GB into ~/.local/share/tolmachuk/models
 #   sudo apt install espeak-ng            # phonemes for the Piper (Russian) voice
 #                                         # (macOS: brew install espeak-ng)
-#   cp config/models.example.toml ~/.config/tolmach/config.toml
+#   cp config/models.example.toml ~/.config/tolmachuk/config.toml
 #                                         # the default path on Linux; macOS:
-#                                         # ~/Library/Application Support/tolmach/,
-#                                         # Windows: %APPDATA%\tolmach\
-#   tolmachd bench --say "Привет! Как у тебя дела сегодня?"
-#   tolmachd run
+#                                         # ~/Library/Application Support/tolmachuk/,
+#                                         # Windows: %APPDATA%\tolmachuk\
+#   tolmachukd bench --say "Привет! Как у тебя дела сегодня?"
+#   tolmachukd run
 #
 # Models (all allow commercial use; licenses and attribution in
 # docs/models.md):
@@ -42,8 +42,8 @@ device_sample_rate = 48000
 [engines.ast]
 role = "ast"
 kind = "llama_ast"
-model = "~/.local/share/tolmach/models/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B_q4_0-it.gguf"
-mmproj = "~/.local/share/tolmach/models/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B-it-mmproj.gguf"
+model = "~/.local/share/tolmachuk/models/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B_q4_0-it.gguf"
+mmproj = "~/.local/share/tolmachuk/models/gemma-4-E2B-it-qat-q4_0-gguf/gemma-4-E2B-it-mmproj.gguf"
 gpu_layers = 99
 # threads = 8           # CPU threads (default: all)
 # max_tokens = 512      # source text + translation, per phrase
@@ -57,8 +57,8 @@ gpu_layers = 99
 [engines.ast_e4b]
 role = "ast"
 kind = "llama_ast"
-model = "~/.local/share/tolmach/models/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B_q4_0-it.gguf"
-mmproj = "~/.local/share/tolmach/models/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B-it-mmproj.gguf"
+model = "~/.local/share/tolmachuk/models/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B_q4_0-it.gguf"
+mmproj = "~/.local/share/tolmachuk/models/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B-it-mmproj.gguf"
 gpu_layers = 99
 
 # English voice. Kokoro speaker ids: 0..53; 3 = af_heart.
@@ -66,7 +66,7 @@ gpu_layers = 99
 role = "tts"
 kind = "sherpa_tts"
 model_type = "kokoro"
-model_dir = "~/.local/share/tolmach/models/kokoro-multi-lang-v1_0"
+model_dir = "~/.local/share/tolmachuk/models/kokoro-multi-lang-v1_0"
 model = "model.onnx"
 voices = "voices.bin"
 tokens = "tokens.txt"
@@ -81,7 +81,7 @@ threads = 4
 role = "tts"
 kind = "sherpa_tts"
 model_type = "vits"
-model_dir = "~/.local/share/tolmach/models/vits-piper-ru_RU-irina-medium"
+model_dir = "~/.local/share/tolmachuk/models/vits-piper-ru_RU-irina-medium"
 model = "ru_RU-irina-medium.onnx"
 tokens = "tokens.txt"
 phonemizer = "espeak-ng"
@@ -93,7 +93,7 @@ threads = 2
 role = "tts"
 kind = "sherpa_tts"
 model_type = "vits"
-model_dir = "~/.local/share/tolmach/models/vits-piper-uk_UA-ukrainian_tts-medium"
+model_dir = "~/.local/share/tolmachuk/models/vits-piper-uk_UA-ukrainian_tts-medium"
 model = "uk_UA-ukrainian_tts-medium.onnx"
 tokens = "tokens.txt"
 phonemizer = "espeak-ng"
@@ -106,9 +106,9 @@ name = "me-to-them"
 source_lang = "ru"
 target_lang = "en"
 input = { kind = "default" }
-# macOS: "Tolmach Mic" of drivers/macos/tolmach-audio, or another loopback
+# macOS: "Tolmachuk Mic" of drivers/macos/tolmachuk-audio, or another loopback
 # device: add device = "BlackHole 2ch" (README, macOS).
-output = { kind = "virtual_mic", name = "tolmach_mic", description = "Tolmach Mic (translated)" }
+output = { kind = "virtual_mic", name = "tolmachuk_mic", description = "Tolmachuk Mic (translated)" }
 ast = "ast"
 tts = "tts_en"
 
@@ -148,8 +148,8 @@ skip_after_ms = 0
 name = "them-to-me"
 source_lang = "en"
 target_lang = "ru"
-# macOS: "Tolmach Speaker", or another loopback device: device = "BlackHole 16ch".
-input = { kind = "virtual_speaker", name = "tolmach_call", description = "Tolmach Call Audio" }
+# macOS: "Tolmachuk Speaker", or another loopback device: device = "BlackHole 16ch".
+input = { kind = "virtual_speaker", name = "tolmachuk_call", description = "Tolmachuk Call Audio" }
 output = { kind = "default" }
 ast = "ast"
 tts = "tts_ru"

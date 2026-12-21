@@ -1,5 +1,5 @@
 [package]
-name = "tolmach-slint-spike"
+name = "tolmachuk-slint-spike"
 description = "Prototype of the simple app's screens in Slint"
 version.workspace = true
 edition.workspace = true

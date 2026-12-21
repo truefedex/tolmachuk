@@ -1,0 +1,27 @@
+[package]
+name = "tolmachuk-sherpa"
+description = "Speech recognition and speech synthesis for Tolmachuk through sherpa-onnx (ONNX Runtime)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# By default sherpa-onnx is linked as shared libraries (libsherpa-onnx-c-api +
+# libonnxruntime). That keeps ONNX Runtime's bundled protobuf away from the
+# other native code in the daemon (llama.cpp, CTranslate2/sentencepiece).
+# The build script downloads the matching prebuilt archive from the
+# sherpa-onnx GitHub releases unless SHERPA_ONNX_LIB_DIR points at a local copy.
+default = ["shared"]
+shared = ["sherpa-onnx/shared"]
+static = ["sherpa-onnx/static"]
+
+[dependencies]
+tolmachuk-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+sherpa-onnx = { version = "2.0.4", default-features = false }
+
+[dev-dependencies]
+toml.workspace = true

@@ -6,7 +6,7 @@ in [`ast-plan.md`](ast-plan.md), and the measurements are in section 6.
 Sizes as in [`simple-app-plan.md`](simple-app-plan.md): S = days, M = one to
 two weeks, L = several weeks.
 
-Tolmach translates with a cascade: ASR, then MT, then TTS. That means:
+Tolmachuk translates with a cascade: ASR, then MT, then TTS. That means:
 
 - three runtimes (sherpa-onnx, CTranslate2, llama.cpp);
 - eleven download presets;
@@ -30,7 +30,7 @@ This document covers:
 
 A model that fails a gate is dropped, or waits for a port.
 
-1. **Easy to install.** It runs inside `tolmachd` with nothing more for the
+1. **Easy to install.** It runs inside `tolmachukd` with nothing more for the
    user to install: no Python, no CUDA, no separate server. That means one
    of these runtimes:
    - llama.cpp (GGUF; Metal, Vulkan, CPU), which we already build;
@@ -69,7 +69,7 @@ A model that fails a gate is dropped, or waits for a port.
     non-commercial and funded by donations. What matters most is that the
     system works and is easy to use, not commerce.
   - Limits on *where* a model may be used still matter, because they limit
-    who can use Tolmach. LIVoice-Simul's card, for example, says it is not
+    who can use Tolmachuk. LIVoice-Simul's card, for example, says it is not
     intended for use in the European Union.
 - **Text in both languages.**
   - The conversation view shows each line in my language and in theirs
@@ -83,7 +83,7 @@ A model that fails a gate is dropped, or waits for a port.
 
 | Model | Languages | License | Runtime | Notes |
 |---|---|---|---|---|
-| [Hibiki 2B and 1B](https://github.com/kyutai-labs/hibiki) (Kyutai) | fr → en | Weights CC-BY-4.0 (code MIT/Apache) | Rust `hibiki-rs` (candle; Metal, CUDA, CPU), MLX on macOS, MLX-Swift on iPhone, PyTorch. A small new project, [omni.cpp](https://github.com/Gitguy268/omni.cpp), runs Hibiki 1B through llama.cpp (`libmtmd`) | Simultaneous: it speaks while the speaker talks. The 1B is meant for devices. One direction only. The only direct S2S with a plausible path through gate 1 (whether it links into `tolmachd` is checked in E3) |
+| [Hibiki 2B and 1B](https://github.com/kyutai-labs/hibiki) (Kyutai) | fr → en | Weights CC-BY-4.0 (code MIT/Apache) | Rust `hibiki-rs` (candle; Metal, CUDA, CPU), MLX on macOS, MLX-Swift on iPhone, PyTorch. A small new project, [omni.cpp](https://github.com/Gitguy268/omni.cpp), runs Hibiki 1B through llama.cpp (`libmtmd`) | Simultaneous: it speaks while the speaker talks. The 1B is meant for devices. One direction only. The only direct S2S with a plausible path through gate 1 (whether it links into `tolmachukd` is checked in E3) |
 
 ### Direct S2S that needs a port
 
@@ -171,7 +171,7 @@ All systems are measured the same way.
     failures on short replies.
 - **Latency per utterance.**
   - `L_stop`: from the end of the source speech to the first translated
-    sound. This is what `tolmachd bench` reports today as "end to end".
+    sound. This is what `tolmachukd bench` reports today as "end to end".
   - `L_end`: from the end of the source speech to the end of the translated
     audio.
   - For simultaneous models (Hibiki), also the lag while the speaker is
@@ -188,7 +188,7 @@ All systems are measured the same way.
 
 ### 3.3 Harness
 
-- `tolmachd bench` grows a test-set mode. It takes a list of WAV files and
+- `tolmachukd bench` grows a test-set mode. It takes a list of WAV files and
   runs each through a configured session, cascade or S2S, from a `wav_file`
   endpoint. It writes one JSON line per utterance:
   - id;
@@ -197,7 +197,7 @@ All systems are measured the same way.
   - output WAV path;
   - the latencies above;
   - memory.
-- `tolmachd eval score` computes chrF++ and the ASR round trip from those
+- `tolmachukd eval score` computes chrF++ and the ASR round trip from those
   lines.
 - A model without a Rust engine yet is run with its own tool and writes the
   same lines, so all the numbers line up:
@@ -239,14 +239,14 @@ come in:
 
 Notes for the llama.cpp steps (E5):
 
-- **Rust bindings.** `tolmach-llama` uses `llama-cpp-2` 0.1.161. LFM3-Audio
+- **Rust bindings.** `tolmachuk-llama` uses `llama-cpp-2` 0.1.161. LFM3-Audio
   needs llama.cpp b11960 or later, and Gemma 4 streaming audio needs b12237.
   Check which llama.cpp that crate builds and whether it exposes `mtmd` and
   TTS. If not, update it or bind them ourselves.
   - Checked for Gemma 4: the bundled llama.cpp has its audio encoder and
     lazy mode, and the crate has an `mtmd` feature, but it does not expose
     lazy mode (`ast-plan.md`, engine 1).
-  - Since `ast-plan.md` A4, `tolmach-llama` takes the crate from git
+  - Since `ast-plan.md` A4, `tolmachuk-llama` takes the crate from git
     (llama.cpp of 2026-12-04): 0.1.161's llama.cpp was 13–23% slower with
     Gemma 4.
 - **Where the engine plugs in.** Decided: a separate `ast` role
@@ -264,7 +264,7 @@ Notes for Hibiki (E3, E4):
 - **Runtime.** `hibiki-rs` is built on candle, a fourth runtime next to
   sherpa-onnx, CTranslate2 and llama.cpp. If S2S wins, the cascade's
   runtimes go, so the count drops. E3 checks whether `hibiki-rs` (or the
-  `moshi` crate) links into `tolmachd` as a library.
+  `moshi` crate) links into `tolmachukd` as a library.
 - **No Vulkan.** candle has no Vulkan backend, so on Windows and Linux it
   runs on the CPU. The i5 numbers in E3 show whether that is enough.
 - **llama.cpp instead.** omni.cpp says it runs Hibiki 1B through llama.cpp.
@@ -347,7 +347,7 @@ A smoke test, not the quality verdict:
 - The input was Kyutai's own demo clip (`sample_fr_hibiki_crepes.mp3`): 56 s,
   one speaker, a crêpe recipe. It probably favors Hibiki, and it has no
   reference translation. The fair quality test needs the E1 test set.
-- Both systems got the same WAV. The cascade ran with `tolmachd run` from a
+- Both systems got the same WAV. The cascade ran with `tolmachukd run` from a
   `wav_file` input in real time.
 - Hibiki ran with `hibiki-rs gen --cpu`, Kyutai's code unchanged. On
   Windows it needs `CMAKE_POLICY_VERSION_MINIMUM=3.5` to build: the
@@ -367,7 +367,7 @@ What it shows:
 
 - **Hibiki installs as promised.** One Rust binary, no Python, the weights
   from Hugging Face. Gate 1 passes for running it; linking it into
-  `tolmachd` is still to check.
+  `tolmachukd` is still to check.
 - **Gate 2 fails as it stands.** Each 80 ms step reads every weight. In f32
   that is about 7 GB per step, more than this laptop's memory can deliver in
   80 ms, so the run is bound by memory bandwidth, not by the code. 8-bit
@@ -478,7 +478,7 @@ What it shows:
     and en, one speaker each, 3–17 s long. FLEURS has the same sentences in
     every language, so the other language's text is the reference. Four
     directions: ru → en, uk → en, en → ru, en → uk.
-- **Cascade baseline.** `tolmachd bench` with our engines on the same
+- **Cascade baseline.** `tolmachukd bench` with our engines on the same
   clips: Nemotron 3.5 streaming, TranslateGemma 4B on the Iris Xe, then
   Kokoro (en) or Piper (ru voice). Each clip is one utterance.
 - **Score.** chrF2, written for this test because sacrebleu is not
@@ -539,7 +539,7 @@ Speed and memory:
   - Live, early speech starts TTS from the first words of a streamed
     translation. Gemma's translation streams too, after the transcript, so
     it can feed the same early speech.
-  - A fair live comparison is `tolmachd run` on a `wav_file`, as in E3, once
+  - A fair live comparison is `tolmachukd run` on a `wav_file`, as in E3, once
     Gemma is an engine.
 - **Contention.** Part of the cascade's uk → en run overlapped with loading
   E2B, so its times there may be a little high.
@@ -754,4 +754,4 @@ What it shows:
     column;
   - try a chain where Canary translates into ru/uk and a Gemma model
     translates into en;
-  - check how transcribe.cpp would link into `tolmachd`.
+  - check how transcribe.cpp would link into `tolmachukd`.

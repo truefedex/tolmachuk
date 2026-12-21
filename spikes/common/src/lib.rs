@@ -223,9 +223,9 @@ impl Feed {
     }
 }
 
-/// "Tolmach 2026-12-16 14-03.txt"
+/// "Tolmachuk 2026-12-16 14-03.txt"
 pub fn default_file_name() -> String {
-    chrono::Local::now().format("Tolmach %Y-%m-%d %H-%M.txt").to_string()
+    chrono::Local::now().format("Tolmachuk %Y-%m-%d %H-%M.txt").to_string()
 }
 
 /// One row of the "these models will be downloaded" table. Sizes are the

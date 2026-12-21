@@ -4872,7 +4872,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tolmach-egui-spike"
+name = "tolmachuk-egui-spike"
 version = "0.0.0"
 dependencies = [
  "eframe",
@@ -4881,7 +4881,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tolmach-slint-spike"
+name = "tolmachuk-slint-spike"
 version = "0.0.0"
 dependencies = [
  "arboard",

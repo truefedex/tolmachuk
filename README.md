@@ -1,16 +1,16 @@
-# Tolmach
+# Tolmachuk
 
 Offline real-time speech-to-speech translator for the desktop (prototype).
 
-Tolmach listens to one audio source, recognizes speech, translates it and
+Tolmachuk listens to one audio source, recognizes speech, translates it and
 speaks the translation into another audio sink. On Linux it creates
 **virtual audio devices** in PipeWire, so any call app (Zoom, Meet in a
 browser, Discord, Telegram) can use them without plugins:
 
-* **Tolmach Mic** (`tolmach_mic`) – a virtual microphone. Pick it as the
+* **Tolmachuk Mic** (`tolmachuk_mic`) – a virtual microphone. Pick it as the
   microphone in the call app; the other side hears your speech translated.
-* **Tolmach Call Audio** (`tolmach_call`) – a virtual speaker. Route the call
-  app's output to it; Tolmach translates what the other side says and plays it
+* **Tolmachuk Call Audio** (`tolmachuk_call`) – a virtual speaker. Route the call
+  app's output to it; Tolmachuk translates what the other side says and plays it
   to your real headphones.
 
 Each direction is a separate *session*; several sessions run side by side.
@@ -28,7 +28,7 @@ for weak machines (see [docs/cloud.md](docs/cloud.md)).
 
 macOS is the main platform of the planned simple app, but it is the newest
 port: everything builds and the tests pass, and there are **no virtual audio
-devices yet** (the Tolmach audio plug-in is planned), so only in-person use
+devices yet** (the Tolmachuk audio plug-in is planned), so only in-person use
 works: the real microphone in, the speakers or headphones out.
 
 1. Tools (once): the Xcode Command Line Tools (`xcode-select --install`; a full
@@ -46,10 +46,10 @@ works: the real microphone in, the speakers or headphones out.
 2. Build and check:
 
    ```sh
-   cargo build --release -p tolmachd -p tolmach-gui   # first build: a few minutes, plus a one-time fetch (below)
+   cargo build --release -p tolmachukd -p tolmachuk-gui   # first build: a few minutes, plus a one-time fetch (below)
    cargo test --workspace
-   ./target/release/tolmachd dry-run                  # stubs only: writes dry-run-output.wav
-   ./target/release/tolmachd devices                  # Core Audio devices through cpal
+   ./target/release/tolmachukd dry-run                  # stubs only: writes dry-run-output.wav
+   ./target/release/tolmachukd devices                  # Core Audio devices through cpal
    ```
 
    The first build fetches the llama.cpp bindings from git, with llama.cpp's
@@ -57,39 +57,39 @@ works: the real microphone in, the speakers or headphones out.
    has a llama.cpp new enough for Gemma 4's speed; `docs/ast-plan.md`, A4).
 
    The build puts `libsherpa-onnx-c-api.dylib` and `libonnxruntime.dylib` next
-   to `tolmachd`, which finds them there (`@loader_path` rpath). llama.cpp is
+   to `tolmachukd`, which finds them there (`@loader_path` rpath). llama.cpp is
    built with Metal on macOS without any feature; set `gpu_layers` in a
    `llama` engine to use it. The default models run on the CPU here (CoreML
    did not help them); numbers for an M4 Pro are in
    [docs/models.md](docs/models.md).
 
 3. Models: `scripts/download-models.sh` works as on Linux (into
-   `~/.local/share/tolmach/models` for now). The config goes to
-   `~/Library/Application Support/tolmach/config.toml`, and the control socket
-   is `$TMPDIR/tolmach-<user>.sock`.
+   `~/.local/share/tolmachuk/models` for now). The config goes to
+   `~/Library/Application Support/tolmachuk/config.toml`, and the control socket
+   is `$TMPDIR/tolmachuk-<user>.sock`.
 
    `config/models.example.toml` routes through virtual devices. On macOS
-   these are loopback devices chosen by name: `tolmachd` plays the
+   these are loopback devices chosen by name: `tolmachukd` plays the
    translation into the output side of one (the call app picks it as its
    microphone) and records the call from the input side of another (the call
-   app plays into it). Our audio plug-in adds the two default ones, "Tolmach
-   Mic" and "Tolmach Speaker"
-   ([drivers/macos/tolmach-audio](drivers/macos/tolmach-audio/README.md)):
+   app plays into it). Our audio plug-in adds the two default ones, "Tolmachuk
+   Mic" and "Tolmachuk Speaker"
+   ([drivers/macos/tolmachuk-audio](drivers/macos/tolmachuk-audio/README.md)):
 
    ```sh
-   drivers/macos/tolmach-audio/install.sh   # builds it, asks for an administrator password
+   drivers/macos/tolmachuk-audio/install.sh   # builds it, asks for an administrator password
    ```
 
-   In the call app choose "Tolmach Mic" as the microphone and "Tolmach
+   In the call app choose "Tolmachuk Mic" as the microphone and "Tolmachuk
    Speaker" as the speaker. To hear the call yourself as well, make a
-   Multi-Output Device of your speakers and Tolmach Speaker in Audio MIDI
+   Multi-Output Device of your speakers and Tolmachuk Speaker in Audio MIDI
    Setup and let the call app play into it.
 
    Any other loopback device works too, e.g. BlackHole (GPL-3.0, fine as a
    separately installed tool, not something we ship): `brew install --cask
    blackhole-2ch blackhole-16ch`, then `device = "BlackHole 2ch"` in the
    `virtual_mic` endpoint and `device = "BlackHole 16ch"` in the
-   `virtual_speaker` one. `tolmachd check` refuses one device for both
+   `virtual_speaker` one. `tolmachukd check` refuses one device for both
    directions (the translation would loop back).
 
    For in-person use without a loopback device, translate one direction at a
@@ -100,7 +100,7 @@ works: the real microphone in, the speakers or headphones out.
 
 4. The first run that opens the microphone asks for the Microphone permission
    (System Settings › Privacy & Security › Microphone). It is granted to the
-   app that started `tolmachd`: Terminal, your IDE, or `tolmach-gui`'s
+   app that started `tolmachukd`: Terminal, your IDE, or `tolmachuk-gui`'s
    parent.
 
 ### Linux
@@ -113,40 +113,40 @@ sudo apt install build-essential cmake clang libclang-dev pkg-config \
 cargo build --release      # the first build also fetches llama.cpp's git history (~450 MB)
 
 # 1. Self-contained check: synthetic speech -> stub ASR/MT/TTS -> WAV file
-./target/release/tolmachd dry-run            # writes dry-run-output.wav
-./target/release/tolmachd dry-run --s2s      # same, through the direct S2S path
-./target/release/tolmachd dry-run --ast      # same, through speech -> translated text (ast), then TTS
+./target/release/tolmachukd dry-run            # writes dry-run-output.wav
+./target/release/tolmachukd dry-run --s2s      # same, through the direct S2S path
+./target/release/tolmachukd dry-run --ast      # same, through speech -> translated text (ast), then TTS
 
 # 2. Real models (English <-> Russian, ~4.7 GB; see docs/models.md)
 sudo apt install espeak-ng                   # phonemes for Piper voices
-scripts/download-models.sh                   # into ~/.local/share/tolmach/models
-mkdir -p ~/.config/tolmach && cp config/models.example.toml ~/.config/tolmach/config.toml
-./target/release/tolmachd bench --say "Привет! Как у тебя дела сегодня?"   # latency on this PC
+scripts/download-models.sh                   # into ~/.local/share/tolmachuk/models
+mkdir -p ~/.config/tolmachuk && cp config/models.example.toml ~/.config/tolmachuk/config.toml
+./target/release/tolmachukd bench --say "Привет! Как у тебя дела сегодня?"   # latency on this PC
 
 # 3. Run it
-./target/release/tolmachd init               # (or) writes the stub config to ~/.config/tolmach/config.toml
-./target/release/tolmachd check              # validates and shows what would run
-./target/release/tolmachd run                # until Ctrl+C or `tolmachd stop`
-./target/release/tolmach-gui                 # settings window, start/stop, live subtitles
+./target/release/tolmachukd init               # (or) writes the stub config to ~/.config/tolmachuk/config.toml
+./target/release/tolmachukd check              # validates and shows what would run
+./target/release/tolmachukd run                # until Ctrl+C or `tolmachukd stop`
+./target/release/tolmachuk-gui                 # settings window, start/stop, live subtitles
 
 # Other commands
-tolmachd devices      # audio backends and devices in this build (--json for scripts and the GUI)
-tolmachd echo-test    # play test speech to the speakers: how much echo cancellation removes
-tolmachd engines      # engine kinds compiled in, languages of the configured engines
-tolmachd status       # ask the running daemon
-tolmachd translate -e mt_ru_en --from ru --to en "Добрый день"
-tolmachd bench --wav me.wav --runs 10   # measure a session on your own recording
+tolmachukd devices      # audio backends and devices in this build (--json for scripts and the GUI)
+tolmachukd echo-test    # play test speech to the speakers: how much echo cancellation removes
+tolmachukd engines      # engine kinds compiled in, languages of the configured engines
+tolmachukd status       # ask the running daemon
+tolmachukd translate -e mt_ru_en --from ru --to en "Добрый день"
+tolmachukd bench --wav me.wav --runs 10   # measure a session on your own recording
 ```
 
-While `tolmachd run` is up, `pw-cli ls Node` (or `pavucontrol`, `qpwgraph`,
+While `tolmachukd run` is up, `pw-cli ls Node` (or `pavucontrol`, `qpwgraph`,
 Helvum) shows the two virtual nodes.
 
 ### Windows (in progress)
 
 On Windows the virtual devices come from our own audio driver
-([drivers/windows/tolmach-vad](drivers/windows/tolmach-vad/README.md)):
-**Tolmach Virtual Microphone** (the call app's mic: your translated speech) and
-**Tolmach Virtual Speaker** (the call app's output: Tolmach translates it and
+([drivers/windows/tolmachuk-vad](drivers/windows/tolmachuk-vad/README.md)):
+**Tolmachuk Virtual Microphone** (the call app's mic: your translated speech) and
+**Tolmachuk Virtual Speaker** (the call app's output: Tolmachuk translates it and
 plays the translation to your real headphones; the original is not heard).
 Commands below are for PowerShell, from the repository root.
 
@@ -167,57 +167,57 @@ Commands below are for PowerShell, from the repository root.
    (about 450 MB).
 
    ```powershell
-   cargo build --release -p tolmachd -p tolmach-gui
-   .\target\release\tolmachd dry-run          # stubs only: writes dry-run-output.wav
+   cargo build --release -p tolmachukd -p tolmachuk-gui
+   .\target\release\tolmachukd dry-run          # stubs only: writes dry-run-output.wav
    ```
 
-   Keep `onnxruntime.dll` and `sherpa-onnx-c-api.dll` next to `tolmachd.exe`
+   Keep `onnxruntime.dll` and `sherpa-onnx-c-api.dll` next to `tolmachukd.exe`
    (the build puts them there).
 
 3. Driver: test-signed for now, so Windows must be in test mode. Follow
-   [drivers/windows/tolmach-vad/README.md](drivers/windows/tolmach-vad/README.md)
+   [drivers/windows/tolmachuk-vad/README.md](drivers/windows/tolmachuk-vad/README.md)
    (`bcdedit /set testsigning on`, reboot, `build.ps1`, `install.ps1` as
-   administrator). Installing it may make the Tolmach devices the Windows
+   administrator). Installing it may make the Tolmachuk devices the Windows
    defaults: in Settings > System > Sound set your **real** microphone and
-   speakers/headphones back as default, otherwise Tolmach records its own output.
+   speakers/headphones back as default, otherwise Tolmachuk records its own output.
 
 4. Models (~4.7 GB, English <-> Russian). Use Git's bash, not `bash` from
    PowerShell (that can be WSL, which would put the models into the Linux home):
 
    ```powershell
-   & "C:\Program Files\Git\bin\bash.exe" scripts/download-models.sh   # into %USERPROFILE%\.local\share\tolmach\models
+   & "C:\Program Files\Git\bin\bash.exe" scripts/download-models.sh   # into %USERPROFILE%\.local\share\tolmachuk\models
    ```
 
-5. Config and run. The default config path is `%APPDATA%\tolmach\config.toml`;
+5. Config and run. The default config path is `%APPDATA%\tolmachuk\config.toml`;
    `config/models.example.toml` works on Windows as is (the `name` of virtual
    devices is ignored there: there is one fixed mic and speaker).
 
    ```powershell
-   mkdir $env:APPDATA\tolmach -Force; copy config\models.example.toml $env:APPDATA\tolmach\config.toml
-   .\target\release\tolmachd check
-   .\target\release\tolmachd bench --say "Привет! Как у тебя дела сегодня?"
-   .\target\release\tolmachd run             # stop with Ctrl+C or `tolmachd stop`
-   .\target\release\tolmach-gui              # settings, start/stop, live subtitles
+   mkdir $env:APPDATA\tolmachuk -Force; copy config\models.example.toml $env:APPDATA\tolmachuk\config.toml
+   .\target\release\tolmachukd check
+   .\target\release\tolmachukd bench --say "Привет! Как у тебя дела сегодня?"
+   .\target\release\tolmachukd run             # stop with Ctrl+C or `tolmachukd stop`
+   .\target\release\tolmachuk-gui              # settings, start/stop, live subtitles
    ```
 
-6. In the call app (or Chrome for Meet) choose **Tolmach Virtual Microphone** as
-   the microphone. Send the app's sound to **Tolmach Virtual Speaker**: Settings >
+6. In the call app (or Chrome for Meet) choose **Tolmachuk Virtual Microphone** as
+   the microphone. Send the app's sound to **Tolmachuk Virtual Speaker**: Settings >
    System > Sound > Volume mixer, the app's output device (Windows remembers it).
-   Speakers work too: Tolmach removes the translation it plays from your real
-   microphone (echo cancellation, `[sessions.echo]`; `tolmachd echo-test`
+   Speakers work too: Tolmachuk removes the translation it plays from your real
+   microphone (echo cancellation, `[sessions.echo]`; `tolmachukd echo-test`
    shows how much it removes on your computer). Headphones still sound
    cleanest.
 
-The daemon and the GUI talk over a named pipe, `\\.\pipe\tolmach-<user>`
+The daemon and the GUI talk over a named pipe, `\\.\pipe\tolmachuk-<user>`
 (the Windows counterpart of the Unix socket).
 
 ## Architecture
 
 ```
-            tolmach-gui (egui)          tolmachd CLI
+            tolmachuk-gui (egui)          tolmachukd CLI
                   │  JSON lines over a local socket  │
                   ▼                                  ▼
- ┌──────────────────────── tolmachd (daemon) ────────────────────────┐
+ ┌──────────────────────── tolmachukd (daemon) ────────────────────────┐
  │  config.toml ──► EngineSet (models loaded once, shared by sessions) │
  │                                                                    │
  │  session "me-to-them"                                              │
@@ -241,38 +241,38 @@ llama context, its own recognizer state).
 
 | crate | role |
 |-------|------|
-| `crates/tolmach-core` | No audio-backend or model code. Engine traits (`AsrEngine`, `Translator`, `AstEngine`, `TtsEngine`, `S2sEngine`), audio I/O traits, resampler, energy VAD, session pipeline, config, events, control protocol, engine registry, stub engines, test signals. |
-| `crates/tolmach-models` | Installs, verifies and removes the catalogue's packages (`config/model-catalog.toml`): HTTPS download with resume, SHA-256 checks, safe unpacking, atomic install; `tolmachd models pin` fills in sizes and hashes. |
-| `crates/tolmach-audio` | Audio endpoints: PipeWire virtual mic/speaker (Linux), physical devices via cpal (all OSes), WAV files, null. Real-time callbacks talk to the pipeline through lock-free ring buffers. |
-| `crates/tolmach-llama` | On llama.cpp through the `llama-cpp-2` crate: `kind = "llama_ast"`, speech straight to translated text (Gemma 4), and the `kind = "llama"` translator. |
-| `crates/tolmach-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
-| `crates/tolmach-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
-| `crates/tolmach-aec` | Echo cancellation: WebRTC's AEC3 through the pure-Rust `sonora` crate (BSD-3-Clause), behind `tolmach_core::echo::EchoCanceller`. |
-| `crates/tolmach-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
-| `apps/tolmachd` | Daemon and CLI, including `tolmachd bench` (latency of a session's engines on this computer) and the computer check: `tolmachd sysinfo` (memory, GPU, disk, programs) and `tolmachd selftest` (every enabled session on test speech, alone and all at once, then a verdict). |
-| `crates/tolmach-client` | What the GUIs share, free of any toolkit: the link to the daemon (status, events, conversation lines), launching and restarting `tolmachd`, the device list, `tolmachd models … --json` runners, the simple app's `app.toml`, autostart at sign-in, fonts and writing direction per language. |
-| `apps/tolmach` | The simple app (Slint, work in progress, see `docs/simple-app-plan.md`): setup (languages, directions, sound with a hint for the call app's devices and checks of Tolmach's devices, models, a computer check), start and stop with input level meters, the conversation (in either language, copy, save), settings, a close guard, an About page with licenses, a tray icon (Windows, macOS) and autostart (`--hidden` starts it in the tray), one app per user (a second start shows the first one's window), a model choice per slot, a models folder on another drive (passed to `tolmachd` as `TOLMACH_MODELS_CHOSEN`). Texts in English, Ukrainian and Russian (`apps/tolmach/translations/*/LC_MESSAGES/tolmach.po`; `TOLMACH_LANG=en|uk|ru` overrides the choice). For a quick try without real models: `TOLMACH_CATALOG=config/dev-catalog/catalog.toml` (stub packages from local files) with a scratch `-c` config, `TOLMACH_MODELS` and `TOLMACH_SOCKET`. |
-| `apps/tolmach-gui` | Settings window (eframe/egui, works on Linux, Windows, macOS). |
+| `crates/tolmachuk-core` | No audio-backend or model code. Engine traits (`AsrEngine`, `Translator`, `AstEngine`, `TtsEngine`, `S2sEngine`), audio I/O traits, resampler, energy VAD, session pipeline, config, events, control protocol, engine registry, stub engines, test signals. |
+| `crates/tolmachuk-models` | Installs, verifies and removes the catalogue's packages (`config/model-catalog.toml`): HTTPS download with resume, SHA-256 checks, safe unpacking, atomic install; `tolmachukd models pin` fills in sizes and hashes. |
+| `crates/tolmachuk-audio` | Audio endpoints: PipeWire virtual mic/speaker (Linux), physical devices via cpal (all OSes), WAV files, null. Real-time callbacks talk to the pipeline through lock-free ring buffers. |
+| `crates/tolmachuk-llama` | On llama.cpp through the `llama-cpp-2` crate: `kind = "llama_ast"`, speech straight to translated text (Gemma 4), and the `kind = "llama"` translator. |
+| `crates/tolmachuk-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
+| `crates/tolmachuk-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
+| `crates/tolmachuk-aec` | Echo cancellation: WebRTC's AEC3 through the pure-Rust `sonora` crate (BSD-3-Clause), behind `tolmachuk_core::echo::EchoCanceller`. |
+| `crates/tolmachuk-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
+| `apps/tolmachukd` | Daemon and CLI, including `tolmachukd bench` (latency of a session's engines on this computer) and the computer check: `tolmachukd sysinfo` (memory, GPU, disk, programs) and `tolmachukd selftest` (every enabled session on test speech, alone and all at once, then a verdict). |
+| `crates/tolmachuk-client` | What the GUIs share, free of any toolkit: the link to the daemon (status, events, conversation lines), launching and restarting `tolmachukd`, the device list, `tolmachukd models … --json` runners, the simple app's `app.toml`, autostart at sign-in, fonts and writing direction per language. |
+| `apps/tolmachuk` | The simple app (Slint, work in progress, see `docs/simple-app-plan.md`): setup (languages, directions, sound with a hint for the call app's devices and checks of Tolmachuk's devices, models, a computer check), start and stop with input level meters, the conversation (in either language, copy, save), settings, a close guard, an About page with licenses, a tray icon (Windows, macOS) and autostart (`--hidden` starts it in the tray), one app per user (a second start shows the first one's window), a model choice per slot, a models folder on another drive (passed to `tolmachukd` as `TOLMACHUK_MODELS_CHOSEN`). Texts in English, Ukrainian and Russian (`apps/tolmachuk/translations/*/LC_MESSAGES/tolmachuk.po`; `TOLMACHUK_LANG=en|uk|ru` overrides the choice). For a quick try without real models: `TOLMACHUK_CATALOG=config/dev-catalog/catalog.toml` (stub packages from local files) with a scratch `-c` config, `TOLMACHUK_MODELS` and `TOLMACHUK_SOCKET`. |
+| `apps/tolmachuk-gui` | Settings window (eframe/egui, works on Linux, Windows, macOS). |
 
 ### Key design decisions
 
-* **Daemon + thin GUI.** Audio and models live in `tolmachd`; the GUI only
+* **Daemon + thin GUI.** Audio and models live in `tolmachukd`; the GUI only
   edits the TOML config and talks to the daemon over a local socket
-  (`$XDG_RUNTIME_DIR/tolmach.sock`; on Windows the named pipe
-  `\\.\pipe\tolmach-<user>`; JSON lines, see `tolmach_core::control`).
+  (`$XDG_RUNTIME_DIR/tolmachuk.sock`; on Windows the named pipe
+  `\\.\pipe\tolmachuk-<user>`; JSON lines, see `tolmachuk_core::control`).
   The daemon can run headless (autostart, systemd user unit, tray app later),
   and the GUI toolkit can be swapped without touching the engine.
 * **Engines behind traits, picked by `kind` in config.** The `Registry` maps
   `role + kind` to a factory. The open build registers `stub`, `llama` and
   `cloud`. This is the open-core seam: a closed crate (for example
-  `tolmach-pro`) registers more kinds (premium voices, better models, the
+  `tolmachuk-pro`) registers more kinds (premium voices, better models, the
   cloud transport) without forking the open code.
 * **Cascade and direct S2S side by side.** A session uses either
   `asr + mt + tts` or one `s2s` engine. Any stage can be local or cloud.
-* **Languages are checked, not guessed.** `tolmach_core::catalog` knows
+* **Languages are checked, not guessed.** `tolmachuk_core::catalog` knows
   which languages each engine handles (a catalogue of known models, a
   CTranslate2 model's pair, "any" for LLMs, or `languages = [...]` in the
-  engine section); `tolmachd engines` lists them, `tolmachd check` and the
+  engine section); `tolmachukd engines` lists them, `tolmachukd check` and the
   GUI warn about a session language an engine does not handle. The GUI
   picks languages from a searchable list, the ones the session's engines
   handle first, and sets both directions of a call at once ("I speak /
@@ -303,19 +303,19 @@ llama context, its own recognizer state).
   Skipping phrases far behind (subtitles only) is optional
   (`[sessions.catch_up]`). Audio a live input had to drop because the
   session fell behind is reported (`input lost N ms`).
-* **Echo cancellation against what Tolmach plays.** A session that
+* **Echo cancellation against what Tolmachuk plays.** A session that
   listens to a microphone while some session plays to speakers would
-  translate Tolmach's own voice. The output device's callback copies every
-  sample it plays (silence too) to an echo bus (`tolmach_core::echo`); the
+  translate Tolmachuk's own voice. The output device's callback copies every
+  sample it plays (silence too) to an echo bus (`tolmachuk_core::echo`); the
   capture stage of a microphone session resamples it to 16 kHz and runs
-  WebRTC's AEC3 (`tolmach-aec`, pure Rust) with that reference, then the
+  WebRTC's AEC3 (`tolmachuk-aec`, pure Rust) with that reference, then the
   VAD. The reference is taken in the callback, not where the pipeline
   writes, because a device buffer may hold seconds of speech ahead of what
-  is heard. While Tolmach plays, a phrase must also be `guard_db` louder
+  is heard. While Tolmachuk plays, a phrase must also be `guard_db` louder
   to start (more in the first seconds, while AEC3 learns the room). Only
-  Tolmach's own sound is removed: the call's original played through
+  Tolmachuk's own sound is removed: the call's original played through
   speakers, or other programs, are not. On by default (`[sessions.echo]
-  cancel`); `tolmachd echo-test` measures it on a real computer.
+  cancel`); `tolmachukd echo-test` measures it on a real computer.
 * **Virtual devices are native PipeWire streams** (`media.class =
   Audio/Source` / `Audio/Sink`), not PulseAudio null-sink modules: they appear
   when the daemon starts and disappear when it stops, need no root and no
@@ -327,7 +327,7 @@ llama context, its own recognizer state).
 
 ### Configuration
 
-See [config/tolmach.example.toml](config/tolmach.example.toml). In short:
+See [config/tolmachuk.example.toml](config/tolmachuk.example.toml). In short:
 
 ```toml
 [engines.mt_llama]
@@ -341,7 +341,7 @@ name = "me-to-them"
 source_lang = "uk"
 target_lang = "en"
 input  = { kind = "default" }
-output = { kind = "virtual_mic", name = "tolmach_mic" }
+output = { kind = "virtual_mic", name = "tolmachuk_mic" }
 asr = "asr_main"
 mt  = "mt_llama"
 tts = "tts_main"
@@ -349,8 +349,8 @@ tts = "tts_main"
 
 Endpoint kinds: `default`, `device` (by name), `virtual_mic`,
 `virtual_speaker`, `wav_file`, `synthetic`, `null`. On macOS the virtual
-ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
-"Tolmach Speaker", from our plug-in); Linux and Windows ignore it.
+ones take `device = "<loopback device name>"` (default "Tolmachuk Mic" /
+"Tolmachuk Speaker", from our plug-in); Linux and Windows ignore it.
 
 ## What is real and what is stubbed
 
@@ -358,7 +358,7 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 |------|-------|
 | Pipeline, threading, graceful stop, events, latency | working, unit-tested |
 | Energy VAD with adaptive noise floor, resampler | working, simple (to be replaced by Silero VAD) |
-| Echo cancellation (`tolmach-aec`: WebRTC AEC3 in pure Rust, reference from the output device callback) | implemented; on a simulated room (80 ms, reflections, clock drift) it removes 34 dB and no phrase starts from the echo, speech over it still does; `tolmachd echo-test` for real hardware; not yet tried in a live call |
+| Echo cancellation (`tolmachuk-aec`: WebRTC AEC3 in pure Rust, reference from the output device callback) | implemented; on a simulated room (80 ms, reflections, clock drift) it removes 34 dB and no phrase starts from the echo, speech over it still does; `tolmachukd echo-test` for real hardware; not yet tried in a live call |
 | PipeWire virtual mic and speaker | working; checked on a headless PipeWire that the nodes appear with the right class |
 | Physical devices (cpal) | working, not tested against real hardware here |
 | Config, validation, control socket, CLI | working |
@@ -369,49 +369,49 @@ ones take `device = "<loopback device name>"` (default "Tolmach Mic" /
 | Utterance ASR (`sherpa_offline`: Parakeet TDT v3, Whisper, SenseVoice, ...) | implemented; same state |
 | TTS (`sherpa_tts`: Kokoro, Piper via an `espeak-ng` process, Matcha, Kitten) | implemented, sentence-by-sentence streaming; Kokoro (en) and Piper irina (ru) run on real weights (macOS) |
 | Translation (`ct2`: quickmt, Opus-MT on CTranslate2) | implemented, sentence-by-sentence partials; quickmt en↔ru run on real weights (macOS); ru→en invents words on one-word phrases (docs/models.md) |
-| `tolmachd bench` latency measurement | working: cascade and `ast` sessions (`--vad` cuts inputs as live); the `ast` path run on Gemma 4 E2B/E4B (Windows, Vulkan), see docs/ast-plan.md |
-| Computer check (`tolmachd sysinfo`, `tolmachd selftest`, the app's *Check* step) | working: run on Gemma 4 E2B with Kokoro and Piper on the i5 (Windows, Vulkan): borderline with both directions at once; thresholds provisional, test speech synthesized until recordings exist (docs/simple-app-plan.md, Phase 8) |
-| Audio routing help (driver check in `tolmachd devices`, warnings and call-app help on the app's Sound step, input level meters) | working on Windows with the driver installed; the help texts are not yet tried in the call apps; macOS and Linux branches unit-tested only (docs/simple-app-plan.md, Phase 9) |
+| `tolmachukd bench` latency measurement | working: cascade and `ast` sessions (`--vad` cuts inputs as live); the `ast` path run on Gemma 4 E2B/E4B (Windows, Vulkan), see docs/ast-plan.md |
+| Computer check (`tolmachukd sysinfo`, `tolmachukd selftest`, the app's *Check* step) | working: run on Gemma 4 E2B with Kokoro and Piper on the i5 (Windows, Vulkan): borderline with both directions at once; thresholds provisional, test speech synthesized until recordings exist (docs/simple-app-plan.md, Phase 8) |
+| Audio routing help (driver check in `tolmachukd devices`, warnings and call-app help on the app's Sound step, input level meters) | working on Windows with the driver installed; the help texts are not yet tried in the call apps; macOS and Linux branches unit-tested only (docs/simple-app-plan.md, Phase 9) |
 | Model downloader with checksums (`scripts/download-models.sh`) | working (checked against a local mirror); the Gemma 4 presets are pinned to a commit and SHA-256, checked against Hugging Face but not downloaded through the script |
 | Cloud | config and protocol only |
 
 To test engines with real models (after `scripts/download-models.sh`):
 
 ```sh
-M=~/.local/share/tolmach/models
-TOLMACH_TEST_GGUF=/path/model.gguf cargo test -p tolmach-llama translate_with_real_model -- --ignored
-TOLMACH_TEST_AST_MODEL=gemma-4-E2B_q4_0-it.gguf TOLMACH_TEST_AST_MMPROJ=gemma-4-E2B-it-mmproj.gguf \
-  TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru TOLMACH_TEST_GPU_LAYERS=99 \
-  cargo test -p tolmach-llama real_ast_hears -- --ignored --nocapture
-TOLMACH_TEST_CT2=$M/quickmt-en-ru cargo test -p tolmach-ct2 -- --ignored --nocapture
-TOLMACH_TEST_ONLINE_ASR=$M/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 \
-  TOLMACH_TEST_WAV=speech.wav TOLMACH_TEST_LANG=ru cargo test -p tolmach-sherpa online -- --ignored --nocapture
-TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
-  cargo test -p tolmach-sherpa real_piper -- --ignored --nocapture
+M=~/.local/share/tolmachuk/models
+TOLMACHUK_TEST_GGUF=/path/model.gguf cargo test -p tolmachuk-llama translate_with_real_model -- --ignored
+TOLMACHUK_TEST_AST_MODEL=gemma-4-E2B_q4_0-it.gguf TOLMACHUK_TEST_AST_MMPROJ=gemma-4-E2B-it-mmproj.gguf \
+  TOLMACHUK_TEST_WAV=speech.wav TOLMACHUK_TEST_LANG=ru TOLMACHUK_TEST_GPU_LAYERS=99 \
+  cargo test -p tolmachuk-llama real_ast_hears -- --ignored --nocapture
+TOLMACHUK_TEST_CT2=$M/quickmt-en-ru cargo test -p tolmachuk-ct2 -- --ignored --nocapture
+TOLMACHUK_TEST_ONLINE_ASR=$M/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 \
+  TOLMACHUK_TEST_WAV=speech.wav TOLMACHUK_TEST_LANG=ru cargo test -p tolmachuk-sherpa online -- --ignored --nocapture
+TOLMACHUK_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACHUK_TEST_PIPER_LANG=ru \
+  cargo test -p tolmachuk-sherpa real_piper -- --ignored --nocapture
 ```
 
 ## Building
 
 * Rust 1.91+ (`sonora`, the echo canceller, needs it; developed with 1.100).
-* `tolmach-llama` builds llama.cpp from source: needs `cmake`, a C++ compiler
+* `tolmachuk-llama` builds llama.cpp from source: needs `cmake`, a C++ compiler
   and `libclang` (bindgen). First build takes a few minutes.
-* `tolmach-ct2` builds CTranslate2 from source (cmake, C++17); the first
+* `tolmachuk-ct2` builds CTranslate2 from source (cmake, C++17); the first
   build takes several minutes.
-* `tolmach-sherpa` downloads prebuilt sherpa-onnx + ONNX Runtime libraries
+* `tolmachuk-sherpa` downloads prebuilt sherpa-onnx + ONNX Runtime libraries
   from the sherpa-onnx GitHub releases during the build and copies them next
   to the binary (found through an `$ORIGIN` run path; `@loader_path` on
   macOS). Offline builds: set `SHERPA_ONNX_LIB_DIR` to a directory with
   `libsherpa-onnx-c-api.so` and `libonnxruntime.so` (`.dylib` on macOS; for
   example from `pip install sherpa-onnx-core`).
   Ship those two libraries with the binary.
-* Piper voices need the `espeak-ng` program at run time (GPL-3.0; Tolmach
+* Piper voices need the `espeak-ng` program at run time (GPL-3.0; Tolmachuk
   runs it as a separate process and does not link it).
-* Features of `tolmachd`: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire`,
+* Features of `tolmachukd`: `llama`, `sherpa`, `ct2`, `cpal`, `pipewire`,
   `aec` (all default), `sherpa-static` (link sherpa-onnx statically instead
   of `sherpa`),
   `vulkan` (GPU offload for llama.cpp; see "GPU" in `docs/models.md`; on
   Windows build it with `scripts\build-vulkan.ps1`). Example:
-  `cargo build --release -p tolmachd --features vulkan`. Without features
+  `cargo build --release -p tolmachukd --features vulkan`. Without features
   (`--no-default-features`) it builds with stubs and WAV files only, which is
   handy for CI and for other platforms before their audio backend exists.
 * `cargo test --workspace` runs everything that needs no models or audio
@@ -420,31 +420,31 @@ TOLMACH_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACH_TEST_PIPER_LANG=ru \
 ## Next steps
 
 1. Run the real-model engines on a desktop (`scripts/download-models.sh`,
-   the ignored tests above, `tolmachd bench`) and fix what real weights
+   the ignored tests above, `tolmachukd bench`) and fix what real weights
    reveal; tune `hangover_ms`, beam size and threads from the numbers.
 2. Start TTS on the MT partial (first sentence) instead of the whole
    translation, and translate committed ASR segments before the utterance
    ends, to cut the end-to-end delay further.
 3. **Silero VAD** (ONNX) instead of the energy VAD. Echo cancellation is in
-   (removes only Tolmach's own sound); try it in live calls and tune
-   `guard_db` from `tolmachd echo-test`.
+   (removes only Tolmachuk's own sound); try it in live calls and tune
+   `guard_db` from `tolmachukd echo-test`.
 4. GPU, vendor-neutral: llama.cpp through Vulkan works (see `docs/models.md`);
    sherpa-onnx with DirectML/CoreML still to build; measure on a mid-range GPU.
 5. Windows (branch `feature/windows-vmic`, in progress): our own WaveRT driver
-   in `drivers/windows/tolmach-vad` (from Microsoft's simpleaudiosample) adds
-   "Tolmach Virtual Microphone" (`tolmachd` feeds it over IOCTL) and "Tolmach
-   Virtual Speaker" (the call app plays into it, `tolmachd` records it with
+   in `drivers/windows/tolmachuk-vad` (from Microsoft's simpleaudiosample) adds
+   "Tolmachuk Virtual Microphone" (`tolmachukd` feeds it over IOCTL) and "Tolmachuk
+   Virtual Speaker" (the call app plays into it, `tolmachukd` records it with
    WASAPI loopback). Both tested with test tones, not yet on a live call. macOS: our own AudioServerPlugIn in
-   `drivers/macos/tolmach-audio` ("Tolmach Mic", "Tolmach Speaker") runs in coreaudiod and carries
-   translations both ways between `tolmachd` sessions; not yet tried with a real call app.
-6. Closed `tolmach-pro` crate and the cloud transport; packaging (Flatpak,
+   `drivers/macos/tolmachuk-audio` ("Tolmachuk Mic", "Tolmachuk Speaker") runs in coreaudiod and carries
+   translations both ways between `tolmachukd` sessions; not yet tried with a real call app.
+6. Closed `tolmachuk-pro` crate and the cloud transport; packaging (Flatpak,
    .deb, MSI); tray icon; autostart.
 
 ## Known limitations
 
 * A session whose input ends by itself (a WAV file) still waits up to 30 s for
   audio buffered in a virtual mic nobody reads to play out. A stop
-  (`tolmachd stop`, Ctrl+C, the GUI) drops it and is immediate.
+  (`tolmachukd stop`, Ctrl+C, the GUI) drops it and is immediate.
 
 ## Licensing
 

@@ -1,6 +1,6 @@
 # Self-contained dry run: synthetic speech-like input -> stub engines -> WAV file.
-#   cargo run -p tolmachd -- run --config config/dry-run.toml
-# (or simply `tolmachd dry-run`, which uses the same setup built in code).
+#   cargo run -p tolmachukd -- run --config config/dry-run.toml
+# (or simply `tolmachukd dry-run`, which uses the same setup built in code).
 
 [general]
 log_level = "info"

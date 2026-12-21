@@ -1,0 +1,18 @@
+[package]
+name = "tolmachuk-ct2"
+description = "Machine translation for Tolmachuk through CTranslate2 (quickmt, Opus-MT and other Marian/Transformer models)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tolmachuk-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+# CTranslate2 is built from source (cmake + C++17). Ruy is the portable CPU
+# backend (int8 on x86 and ARM, no MKL/OpenBLAS needed).
+ct2rs = { version = "0.12.0", default-features = false, features = ["sentencepiece", "ruy"] }
+
+[dev-dependencies]
+toml.workspace = true

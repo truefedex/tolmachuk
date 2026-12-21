@@ -4,8 +4,8 @@ Status: proposal of 2026-12-16, checked against [`ast-plan.md`](ast-plan.md)
 on 2026-12-19. Phases 1–10 are built (Phases 8–10 on 2026-12-20; Phases 6–10
 tried on Windows only); the prerequisites outside the GUI are not.
 
-Today Tolmach is set up by hand. Engines, sessions, endpoints and model paths
-live in a TOML file. Users edit that file directly or through `tolmach-gui`,
+Today Tolmachuk is set up by hand. Engines, sessions, endpoints and model paths
+live in a TOML file. Users edit that file directly or through `tolmachuk-gui`,
 which mirrors it field by field. This plan adds a second app for people who
 just want to talk to someone in another language:
 
@@ -14,7 +14,7 @@ just want to talk to someone in another language:
 - It downloads them and checks that the computer is fast enough.
 - It writes the config, runs the daemon and shows the conversation as text.
 
-`tolmach-gui` stays as the advanced editor for development and testing.
+`tolmachuk-gui` stays as the advanced editor for development and testing.
 
 Platforms, in order of priority:
 
@@ -50,21 +50,21 @@ Settings.
 3. **Where the sound goes.** Each enabled direction has *Listen to* and
    *Speak to*, with defaults and help:
    - **What I say.** Listen to *my microphone* (the system default or a
-     chosen device). Speak to *the call* (Tolmach virtual microphone), or to
+     chosen device). Speak to *the call* (Tolmachuk virtual microphone), or to
      *my speakers* in person.
-   - **What they say.** Listen to *the call* (Tolmach virtual speaker) or a
+   - **What they say.** Listen to *the call* (Tolmachuk virtual speaker) or a
      microphone. Speak to *my headphones* (the system default or a chosen
      device).
-   - **Help text** for each operating system: which of Tolmach's devices
+   - **Help text** for each operating system: which of Tolmachuk's devices
      to choose in the call app (no help per call app: see phase 9).
    - **Warnings.** Headphones: a soft hint while echo cancellation is on
      (the *Suppress echo* checkbox, on by default), the old warning when
      it is off.
-     - On macOS: the microphone permission is not granted, or the Tolmach
+     - On macOS: the microphone permission is not granted, or the Tolmachuk
        audio device is not installed.
-     - On Windows: the Tolmach driver is missing, or a Tolmach device is the
+     - On Windows: the Tolmachuk driver is missing, or a Tolmachuk device is the
        Windows default.
-4. **Models.** "Tolmach needs these models (4.75 GB). They stay on this
+4. **Models.** "Tolmachuk needs these models (4.75 GB). They stay on this
    computer."
    - A table lists for each model: what it does (speech translation or
      voice), its name, languages, size, license (with a link) and source
@@ -93,7 +93,7 @@ Settings.
   - *Check this computer again*;
   - *Models and storage*: installed models with their sizes; unused ones can
     be deleted;
-  - *Advanced settings…*: opens `tolmach-gui` on the same config, with a note
+  - *Advanced settings…*: opens `tolmachuk-gui` on the same config, with a note
     about which settings the app manages.
 - **About**: the version, licenses of the installed models (CC-BY requires
   attribution) and the libraries used.
@@ -148,22 +148,22 @@ These are never shown:
 - the WAV, synthetic and null endpoints.
 
 All of them stay in the config, with defaults from the model catalogue, and
-`tolmach-gui` still edits them.
+`tolmachuk-gui` still edits them.
 
 ## 2. Today and the gaps
 
 | need | today | gap |
 |---|---|---|
-| Suggest models from languages | Phase 1 (2026-12-19): the catalogue (`config/model-catalog.toml`), `tolmach_core::models` with the recommender, `tolmachd models list / languages / recommend / pin`. `catalog.rs` takes an engine's languages from its `package`, else from its model name | None for the recommender. Choosing E2B or E4B waits for the computer check (Phase 8) |
-| Download with size, license, source and progress | `scripts/download-models.sh`: bash with curl, tar, bzip2 and sha256sum (Git bash on Windows). Gemma 4 is pinned to a commit and a SHA-256; for the voices the first SHA-256 seen is trusted. It uses a Linux-style folder on Windows. The catalogue pins every file: size, SHA-256, and the unpacked contents of archives | Done in Phase 2 (2026-12-19): `tolmachd models download / verify / remove / import`, with progress, cancel and resume. The script stays until A6 |
-| No config files | `Config` load/save; `tolmach-gui` edits every field | A generator from app settings to config |
-| Start and see it working | The GUI starts `tolmachd -c … run` with stdout discarded. The control socket opens only after every engine is loaded and every device opened. A startup error ends the process and its message is lost | Control socket first, a loading/failed state, readable errors, a log file |
+| Suggest models from languages | Phase 1 (2026-12-19): the catalogue (`config/model-catalog.toml`), `tolmachuk_core::models` with the recommender, `tolmachukd models list / languages / recommend / pin`. `catalog.rs` takes an engine's languages from its `package`, else from its model name | None for the recommender. Choosing E2B or E4B waits for the computer check (Phase 8) |
+| Download with size, license, source and progress | `scripts/download-models.sh`: bash with curl, tar, bzip2 and sha256sum (Git bash on Windows). Gemma 4 is pinned to a commit and a SHA-256; for the voices the first SHA-256 seen is trusted. It uses a Linux-style folder on Windows. The catalogue pins every file: size, SHA-256, and the unpacked contents of archives | Done in Phase 2 (2026-12-19): `tolmachukd models download / verify / remove / import`, with progress, cancel and resume. The script stays until A6 |
+| No config files | `Config` load/save; `tolmachuk-gui` edits every field | A generator from app settings to config |
+| Start and see it working | The GUI starts `tolmachukd -c … run` with stdout discarded. The control socket opens only after every engine is loaded and every device opened. A startup error ends the process and its message is lost | Control socket first, a loading/failed state, readable errors, a log file |
 | Conversation feed | The GUI keeps the last 500 events, the daemon 2000, and partial results fill both. `at_ms` counts from session start. In S2S mode `Translation.source` is empty | Utterance ids, wall-clock time, a store of final lines in the daemon with its own request |
 | Me/Them labels | `langs::direction()` guesses from the input endpoint kind | `direction` on sessions and in the daemon status |
-| Hardware check | Phase 8 (2026-12-20): `tolmachd sysinfo` and `tolmachd selftest` (all sessions, alone and at once, a verdict from `tolmach_core::check`), the app's *Check* step. `bench` stays for developers | Recorded test speech (synthesized until then), thresholds calibrated on the reference computers |
+| Hardware check | Phase 8 (2026-12-20): `tolmachukd sysinfo` and `tolmachukd selftest` (all sessions, alone and at once, a verdict from `tolmachuk_core::check`), the app's *Check* step. `bench` stays for developers | Recorded test speech (synthesized until then), thresholds calibrated on the reference computers |
 | Close notice | none | Close guard: Slint's `Window::on_close_requested` can keep the window open (tried in the spike) |
-| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default set (Gemma 4 E2B on Metal, Kokoro and Piper on the CPU) works in the team's live tests (2026-12-19); its latency and memory there are not measured yet. CoreML works but did not help Kokoro. `virtual_mic` / `virtual_speaker` use any loopback device by name, by default "Tolmach Mic" / "Tolmach Speaker" of our audio plug-in (`drivers/macos/tolmach-audio`; runs in coreaudiod and carries translations both ways between `tolmachd` sessions, not yet tried with a real call app) | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
-| Text in any language | `tolmach-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
+| macOS, the main platform | The workspace builds and its tests pass on Apple Silicon (2026-12-16). The default set (Gemma 4 E2B on Metal, Kokoro and Piper on the CPU) works in the team's live tests (2026-12-19); its latency and memory there are not measured yet. CoreML works but did not help Kokoro. `virtual_mic` / `virtual_speaker` use any loopback device by name, by default "Tolmachuk Mic" / "Tolmachuk Speaker" of our audio plug-in (`drivers/macos/tolmachuk-audio`; runs in coreaudiod and carries translations both ways between `tolmachukd` sessions, not yet tried with a real call app) | The macOS items under "Prerequisites outside the GUI" (end of section 4): a Metal build, an audio plug-in, signing, notarization and permissions |
+| Text in any language | `tolmachuk-gui` (egui 0.38) has no bidi and bundles Latin, Cyrillic and Greek fonts only | The simple app uses Slint, which reorders right-to-left text and falls back to system fonts. Han text needs a font chosen by language, and right-to-left lines need right alignment set by the app (section 6, toolkit spike) |
 
 The README table "What is real and what is stubbed" is out of date. It says
 the real engines have not run. Later commits measured Gemma 4 on Vulkan, a
@@ -173,43 +173,43 @@ now marked as tested; the table changes with A6, when the cascade goes.
 ## 3. Architecture
 
 ```
-apps/tolmach           NEW  the simple app (binary `tolmach`), Slint
-apps/tolmach-gui            the advanced editor; same purpose as today
-crates/tolmach-client  NEW  toolkit-free code both apps share: daemon link and
+apps/tolmachuk           NEW  the simple app (binary `tolmachuk`), Slint
+apps/tolmachuk-gui            the advanced editor; same purpose as today
+crates/tolmachuk-client  NEW  toolkit-free code both apps share: daemon link and
                             launch, device list, models/selftest runners,
                             conversation store, app settings
-crates/tolmach-models  NEW  download, verify, unpack, install, remove
+crates/tolmachuk-models  NEW  download, verify, unpack, install, remove
                             (HTTP, tar/bzip2, SHA-256); started in Phase 1
                             with hashing, unpacking and `pin`
-crates/tolmach-core         + models.rs: catalogue schema, queries, recommender
+crates/tolmachuk-core         + models.rs: catalogue schema, queries, recommender
                             + setup.rs: app settings → Config
                             + additions to control.rs and event.rs
-apps/tolmachd               + `models`, `setup`, `selftest`, `sysinfo` commands,
+apps/tolmachukd               + `models`, `setup`, `selftest`, `sysinfo` commands,
                               startup states, log file
-config/model-catalog.toml NEW  the model catalogue, compiled into tolmach-core
+config/model-catalog.toml NEW  the model catalogue, compiled into tolmachuk-core
 ```
 
 The rule from today stays: the GUIs hold no audio or model code. Anything
-that touches models, the network or audio runs in `tolmachd`, either as the
-daemon or as a short CLI call with `--json` output, as `tolmachd devices
+that touches models, the network or audio runs in `tolmachukd`, either as the
+daemon or as a short CLI call with `--json` output, as `tolmachukd devices
 --json` already does.
 
 Files. Folders come from the `dirs` crate:
 
 | file | where | written by |
 |---|---|---|
-| `app.toml`: app settings (languages, directions, devices, chosen packages) | config folder (`~/Library/Application Support/tolmach`, `%APPDATA%\tolmach`, `~/.config/tolmach`) | the simple app |
-| `config.toml`: the daemon config | same folder (today's default path) | the generator, which keeps what it does not own: hand edits and `tolmach-gui` changes |
-| models | local data folder (`~/Library/Application Support/tolmach/models`, `%LOCALAPPDATA%\tolmach\models`, `~/.local/share/tolmach/models`); `TOLMACH_MODELS` overrides | `tolmachd models` |
-| `tolmachd.log`, window state | local data folder | the daemon, the app |
+| `app.toml`: app settings (languages, directions, devices, chosen packages) | config folder (`~/Library/Application Support/tolmachuk`, `%APPDATA%\tolmachuk`, `~/.config/tolmachuk`) | the simple app |
+| `config.toml`: the daemon config | same folder (today's default path) | the generator, which keeps what it does not own: hand edits and `tolmachuk-gui` changes |
+| models | local data folder (`~/Library/Application Support/tolmachuk/models`, `%LOCALAPPDATA%\tolmachuk\models`, `~/.local/share/tolmachuk/models`); `TOLMACHUK_MODELS` overrides | `tolmachukd models` |
+| `tolmachukd.log`, window state | local data folder | the daemon, the app |
 | the last computer check, with the packages and processor it ran on | `app.toml` | the app |
 
 ```
-app.toml ── setup::generate(settings, catalogue, previous config) ──► config.toml ──► tolmachd run
+app.toml ── setup::generate(settings, catalogue, previous config) ──► config.toml ──► tolmachukd run
                                                                                          │
-simple app ── tolmachd models … --json   (list, download progress, remove)               │
-           ── tolmachd selftest --json   (computer check)                                 │
-           ── tolmachd devices --json                                                     │
+simple app ── tolmachukd models … --json   (list, download progress, remove)               │
+           ── tolmachukd selftest --json   (computer check)                                 │
+           ── tolmachukd devices --json                                                     │
            ◄────────── control socket: status and phase, transcript, events, shutdown ────┘
 ```
 
@@ -223,7 +223,7 @@ models.
 **Done on 2026-12-19.** What follows describes what was built.
 
 The list of supported, tested models is data: `config/model-catalog.toml`,
-compiled into `tolmach-core` with `include_str!`. It is the one place that
+compiled into `tolmachuk-core` with `include_str!`. It is the one place that
 says what can be installed and which languages each model handles. One
 `[[package]]` per installable model (the field list is at the top of the
 file):
@@ -302,7 +302,7 @@ The catalogue:
   TranslateGemma): they go with it. `download-models.sh` keeps their presets
   until A6.
 
-`tolmach_core::models`:
+`tolmachuk_core::models`:
 
 - `Catalogue::builtin()`, `parse` (with structural checks), `get(id)`,
   `packages_for(role, lang)`, `languages()`.
@@ -334,14 +334,14 @@ The catalogue:
 `package = "<id>"` gets that package's languages. The model-name table stays
 as the fallback for hand-written configs; a test keeps the two in agreement.
 
-`tolmachd models` (`apps/tolmachd/src/models_cmd.rs`):
+`tolmachukd models` (`apps/tolmachukd/src/models_cmd.rs`):
 
 ```
-tolmachd models list [--json]                     the catalogue
-tolmachd models languages [--mine ru] [--untested] [--json]
-tolmachd models recommend --mine ru --theirs en [--only mine|theirs]
+tolmachukd models list [--json]                     the catalogue
+tolmachukd models languages [--mine ru] [--untested] [--json]
+tolmachukd models recommend --mine ru --theirs en [--only mine|theirs]
                           [--quality] [--untested] [--json]
-tolmachd models pin [ID…] [--local DIR]… [--force] [--download] [--catalog PATH]
+tolmachukd models pin [ID…] [--local DIR]… [--force] [--download] [--catalog PATH]
 ```
 
 `models pin` is the maintainer tool. It fills in sizes, SHA-256 and
@@ -356,10 +356,10 @@ For each file it takes the bytes from, in order:
   temporary folder; all their entries must lie under `install_dir`.
 
 A SHA-256 already in the catalogue must match, unless `--force`. Its
-hashing, unpacking and downloading live in `crates/tolmach-models`, which
+hashing, unpacking and downloading live in `crates/tolmachuk-models`, which
 Phase 2 grows into the installer.
 
-**Tested.** The first draft asked for `tolmachd selftest` on the reference
+**Tested.** The first draft asked for `tolmachukd selftest` on the reference
 laptop before a package could be marked tested, and that command does not
 exist yet (Phase 8). Until it does, a package is marked `tested = true` once:
 
@@ -419,7 +419,7 @@ Tests (no models, no network):
   larger model; unsupported pairs name what is missing; an untested pair is
   refused unless allowed; an `s2s` package serves one direction; the partner
   lists. On the real catalogue: ru ↔ en gives the default set at 5.2–5.8 GB.
-- `tolmach-models`: contents match `sha256sum` of the listing; an archive
+- `tolmachuk-models`: contents match `sha256sum` of the listing; an archive
   entry with `..` is refused; `pin` keeps comments, changes nothing the
   second time, refuses a changed file unless forced, and refuses an archive
   that unpacks outside its folder. All from local files.
@@ -428,18 +428,18 @@ Tests (no models, no network):
 
 **Done on 2026-12-19.** What follows describes what was built.
 
-`crates/tolmach-models` (`install.rs`, `fetch.rs`, `sys.rs`), and these
-`tolmachd` commands (`apps/tolmachd/src/models_cmd.rs`):
+`crates/tolmachuk-models` (`install.rs`, `fetch.rs`, `sys.rs`), and these
+`tolmachukd` commands (`apps/tolmachukd/src/models_cmd.rs`):
 
 ```
-tolmachd models list [--json]                 the catalogue, what is installed and where, free space
-tolmachd models download ID… [--reinstall] [--json]   or --mine ru --theirs en [--only mine|theirs]: the recommended set
-tolmachd models verify ID… [--json]           hash the installed files against the catalogue
-tolmachd models remove ID… [--force] [--legacy]
-tolmachd models import PATH [ID…] [--json]    from files copied by hand (offline computers)
+tolmachukd models list [--json]                 the catalogue, what is installed and where, free space
+tolmachukd models download ID… [--reinstall] [--json]   or --mine ru --theirs en [--only mine|theirs]: the recommended set
+tolmachukd models verify ID… [--json]           hash the installed files against the catalogue
+tolmachukd models remove ID… [--force] [--legacy]
+tolmachukd models import PATH [ID…] [--json]    from files copied by hand (offline computers)
 ```
 
-The JSON shapes are serde types in `tolmach_core::models`, for the client
+The JSON shapes are serde types in `tolmachuk_core::models`, for the client
 crate (Phase 5): `ModelList` (`list --json`: the models folder, the legacy
 folder, free bytes, and each package with its `InstalledPackage` status) and
 `ModelsEvent` (one per line: `start`, `skipped`, `progress`, `verifying`,
@@ -448,21 +448,21 @@ folder, free bytes, and each package with its `InstalledPackage` status) and
 
 The models folder:
 
-- **Where.** `TOLMACH_MODELS`, else the system's own place:
-  `~/Library/Application Support/tolmach/models` on macOS,
-  `%LOCALAPPDATA%\tolmach\models` on Windows, `~/.local/share/tolmach/models`
+- **Where.** `TOLMACHUK_MODELS`, else the system's own place:
+  `~/Library/Application Support/tolmachuk/models` on macOS,
+  `%LOCALAPPDATA%\tolmachuk\models` on Windows, `~/.local/share/tolmachuk/models`
   on Linux (`default_models_dir()`).
 - **Layout.** One folder per package (`install_dir`) with a
-  `.tolmach-package` marker: its id and the pinned SHA-256 of the files it
+  `.tolmachuk-package` marker: its id and the pinned SHA-256 of the files it
   came from. `.downloads/<sha256>.part` holds interrupted downloads, named
   by the file's SHA-256 so a changed catalogue never resumes the wrong bytes.
-  `.tmp-<id>/` is a package being checked; `.tolmach-lock` is the lock.
+  `.tmp-<id>/` is a package being checked; `.tolmachuk-lock` is the lock.
 - **States** (`list`, cheap: sizes only, no hashing): `installed` (marker and
   hashes match the catalogue), `unverified` (no marker, files of the pinned
   sizes), `outdated` (marked, but the catalogue now pins other files),
   `incomplete`, `absent` (with the bytes of a partial download).
 - **The script's folder.** `download-models.sh` and
-  `config/models.example.toml` still use `~/.local/share/tolmach/models` on
+  `config/models.example.toml` still use `~/.local/share/tolmachuk/models` on
   every system. That folder is searched too (`legacy_models_dir()`): what
   the script installed counts as `unverified`, is usable, and is not
   downloaded again. `verify` hashes it and, when it matches, writes the
@@ -509,7 +509,7 @@ Control:
   the next run. The lock is the operating system's (`flock` on macOS and
   Linux, an unshared open on Windows), so it goes with the killed process;
   a second download into the same folder fails at once with a clear message.
-- **Mirrors.** `TOLMACH_HF_BASE` and `TOLMACH_SHERPA_BASE`, as in the
+- **Mirrors.** `TOLMACHUK_HF_BASE` and `TOLMACHUK_SHERPA_BASE`, as in the
   script. Only the CLI reads them; tests pass them in.
 - **Verify and repair.** `verify` hashes every file. A match writes the
   marker; a mismatch removes a marker that no longer holds, and
@@ -519,7 +519,7 @@ Control:
   `.part` files. The script's folder only with `--legacy`, which the app
   never passes: configs written by hand point there. A folder without our
   marker is deleted only if its files are the package's, or with `--force`.
-  A file in use (a running daemon on Windows) gives "is tolmachd running?".
+  A file in use (a running daemon on Windows) gives "is tolmachukd running?".
   If installing fails after the downloads were checked, they go back to
   `.downloads` for the next try.
 - **Import** copies, never moves: a downloaded file, a folder of them (also
@@ -528,7 +528,7 @@ Control:
 
 `download-models.sh` stays as it is until A6. It still has the cascade's
 presets, which are not in the catalogue, and the A5 runbook uses it. Once
-A6 removes them, it becomes a wrapper around `tolmachd models download` or
+A6 removes them, it becomes a wrapper around `tolmachukd models download` or
 goes; the README and docs follow.
 
 Tested by hand on Windows (2026-12-19), in a scratch models folder: Piper
@@ -539,7 +539,7 @@ deleted both. The script's own folder was only read.
 
 Not run on macOS or Linux yet. Their lock and free-space code (`flock`,
 `statvfs` in `sys.rs`) compiles for `aarch64-apple-darwin` and
-`x86_64-unknown-linux-gnu`; `cargo test -p tolmach-models` on the Mac is the
+`x86_64-unknown-linux-gnu`; `cargo test -p tolmachuk-models` on the Mac is the
 first check there.
 
 Tests (no network). A local HTTP server inside the test
@@ -564,7 +564,7 @@ and can drop a connection partway. They cover:
 
 **Done on 2026-12-19.** What follows describes what was built.
 
-`tolmach_core::setup` (`crates/tolmach-core/src/setup.rs`):
+`tolmachuk_core::setup` (`crates/tolmachuk-core/src/setup.rs`):
 
 ```rust
 pub struct AppSettings {
@@ -592,7 +592,7 @@ Two changes from the first sketch:
   a recommended setup look hand-picked after an update.
   `Catalogue::model_set(chains)` gives the numbers.
 - **A folder per package instead of one `models_dir`.** Packages the script
-  installed stay in its folder (Phase 2), so `tolmachd setup` asks the
+  installed stay in its folder (Phase 2), so `tolmachukd setup` asks the
   installer where each one is (`Installer::status`), else the models folder.
   The core stays free of disk code and the tests of the machine: `cores`
   comes in too.
@@ -609,7 +609,7 @@ What it writes:
   with absolute paths, one kind of separator, and `package = "<id>"`.
   `read_back` goes by `package`, not by id.
 - Endpoints as in the example: my default microphone → `virtual_mic`
-  `tolmach_mic`; `virtual_speaker` `tolmach_call` → my default output.
+  `tolmachuk_mic`; `virtual_speaker` `tolmachuk_call` → my default output.
 - A fresh `ast` session gets the A5 VAD values (hangover 450, split after
   8000 / pause 300, phrases up to 15000 ms), not `VadConfig::default()`,
   which is the cascade's.
@@ -642,20 +642,20 @@ a disabled session, the hand-written example (no `package` keys). The route
 of a missing direction is the default; `packages` is `None` when it is what
 `recommend` picks now.
 
-`tolmachd setup --mine ru --theirs en [--only mine|theirs] [--quality]
-[--untested] [--print] [--force]` (`apps/tolmachd/src/setup_cmd.rs`) writes
+`tolmachukd setup --mine ru --theirs en [--only mine|theirs] [--quality]
+[--untested] [--print] [--force]` (`apps/tolmachukd/src/setup_cmd.rs`) writes
 the config at `-c` or the default path:
 
 - An existing config it can read back is the `previous`: tuning and devices
   are kept.
 - One it cannot read back is refused; `--force` keeps it as `<config>.bak`
   and starts from the defaults (the app's *Reset to automatic setup*).
-- It lists the packages not installed yet with the `tolmachd models
+- It lists the packages not installed yet with the `tolmachukd models
   download` line, programs needed (`espeak-ng`), and untested choices.
 
 Tried by hand on Windows (2026-12-19) with `-c` in a scratch folder: ru/en
 found Kokoro and Piper ru in the script's folder and pointed Gemma at
-`%LOCALAPPDATA%`; `tolmachd check` accepted the file; a hand-set
+`%LOCALAPPDATA%`; `tolmachukd check` accepted the file; a hand-set
 `hangover_ms` survived a switch to uk/en; the example config was refused,
 and `--force` kept it as `.bak`.
 
@@ -665,7 +665,7 @@ the config it wrote in `app.toml`. If the file has changed since, it offers
 `read_back` fails, Settings becomes read-only and says "Customized in
 Advanced settings"; *Reset to automatic setup* is `--force`.
 
-`tolmach-gui` labels lines by `direction` when a session has it
+`tolmachuk-gui` labels lines by `direction` when a session has it
 (`langs::direction()`, falling back to the endpoints).
 
 Tests (no models), in `setup.rs`:
@@ -691,12 +691,12 @@ Tests (no models), in `setup.rs`:
 additions with `serde(default)`: older clients keep working, and newer
 clients read older daemons (tests parse the old JSON shapes).
 
-1. **Visible startup, quick stop** (`apps/tolmachd/src/daemon.rs`).
+1. **Visible startup, quick stop** (`apps/tolmachukd/src/daemon.rs`).
    - The control socket starts first. A second daemon on the same socket
-     now fails at once ("another tolmachd running?") instead of loading the
+     now fails at once ("another tolmachukd running?") instead of loading the
      models again.
    - Then the engines load one by one, then the devices open.
-     `Status.phase` (`tolmach_core::control::Phase`, tagged by `state`):
+     `Status.phase` (`tolmachuk_core::control::Phase`, tagged by `state`):
      - `starting { step, stage, package }`: `step` to show as it is ("Loading
        the translation model (Gemma 4 E2B)", "Loading the voice (Kokoro
        82M)", "Opening the audio devices"); `stage` (`loading_translator`,
@@ -707,27 +707,27 @@ clients read older daemons (tests parse the old JSON shapes).
        or until a client sends `shutdown`, then the daemon exits with the
        error. Also when a session fails while running (a device unplugged).
    - A shutdown during loading takes effect after the engine being loaded.
-   - **Hints** (`apps/tolmachd/src/hints.rs`): `{ kind, text }`, `kind` one of
+   - **Hints** (`apps/tolmachukd/src/hints.rs`): `{ kind, text }`, `kind` one of
      `models_missing`, `espeak_missing`, `mic_permission`,
      `audio_driver_missing`, `device_unavailable`, `out_of_memory`.
      - Model files are checked before an engine loads: `model`, `mmproj`
        and `model_dir` when absolute, and the files named inside an existing
-       `model_dir`. The hint names the package (`tolmachd models download
+       `model_dir`. The hint names the package (`tolmachukd models download
        <id>`). A native library is never asked to open a missing file, so it
        cannot abort the process before `failed` is served.
      - The others are recognized in the error chain (texts of
-       `tolmach-audio`, `espeak.rs`, allocation failures). Unit tests cover
+       `tolmachuk-audio`, `espeak.rs`, allocation failures). Unit tests cover
        synthetic chains; only `models_missing` was seen in a real run. The
        macOS microphone-permission text is a guess until tried on the Mac.
-   - `tolmachd run --log-file PATH`: the log goes to stderr and to the
+   - `tolmachukd run --log-file PATH`: the log goes to stderr and to the
      file, rotated at 5 MB with one old file (`PATH.1`), no colour codes.
    - The log never holds what was said: subtitles go to stdout only, and the
      three `llama_ast` warnings that carried the model's answer now log it
      at debug level (the warning stays at warn). The pipeline's "behind,
      skipping" and "translation changed" were already debug.
    - **For Phase 6:** the app must pass `--log-file` and send the daemon's
-     stdout to null. `tolmach-gui` (the advanced GUI) still writes stdout
-     and stderr to `tolmachd.log` beside the config, subtitles included, as
+     stdout to null. `tolmachuk-gui` (the advanced GUI) still writes stdout
+     and stderr to `tolmachukd.log` beside the config, subtitles included, as
      a debugging aid.
    - **Stop is immediate.** `SessionHandle::abort()` (the daemon's stop):
      every stage drops what is queued, and the output gets an abort flag
@@ -746,7 +746,7 @@ clients read older daemons (tests parse the old JSON shapes).
      it hears, also one with nothing to say; S2S counts VAD segments.
    - S2S `Translation.source` is the final source text of the same
      utterance.
-   - `tolmach_core::event::LineStore`, 20 000 lines, fed by the daemon's
+   - `tolmachuk_core::event::LineStore`, 20 000 lines, fed by the daemon's
      event thread: a line per utterance once its final source text or
      translation arrives. `Line { seq, session, direction, utterance,
      time_ms, source_lang, target_lang, source, translation, spoken }`;
@@ -757,7 +757,7 @@ clients read older daemons (tests parse the old JSON shapes).
      same session and utterance. `Status.last_line_seq` says when to ask.
 3. **Session details.** `SessionStatus` gains `direction` (the session's,
    else guessed from its input: `SessionConfig::direction_or_guess`, which
-   `tolmach-gui` uses too), `source_lang` and `target_lang`.
+   `tolmachuk-gui` uses too), `source_lang` and `target_lang`.
 4. **Resource use.** `Status.resources { rss_bytes, cpu_percent }`, sampled
    once a second with `sysinfo` (process features only); `cpu_percent` is
    of one thread (400 = four busy). RSS may not count GPU memory (Metal,
@@ -766,7 +766,7 @@ clients read older daemons (tests parse the old JSON shapes).
 5. **Input levels** (Phase 9): `SessionStatus.input_level_dbfs`, see
    Phase 9.
 
-`tolmach-gui` shows the phase in its status line (starting with its step,
+`tolmachuk-gui` shows the phase in its status line (starting with its step,
 failed with the hint).
 
 Tried by hand on Windows (2026-12-19), with the scratch config of Phase 3
@@ -794,23 +794,23 @@ Tests:
 ### Phase 5. Shared client crate, S/M
 
 **Done on 2026-12-19.** What follows describes what was built.
-`crates/tolmach-client` depends on `tolmach-core`, serde, toml, dirs,
-parking_lot and sha2 only: no toolkit, no `tolmach-models`, no audio.
+`crates/tolmachuk-client` depends on `tolmachuk-core`, serde, toml, dirs,
+parking_lot and sha2 only: no toolkit, no `tolmachuk-models`, no audio.
 
 - `daemon`: `DaemonLink`, `background_command` and `daemon_executable`, moved
-  from `tolmach-gui`.
+  from `tolmachuk-gui`.
   - The poller also asks for changed lines (`Request::Transcript`, when
     `Status.last_line_seq` moved) and feeds the view's `Conversation`.
     `DaemonView::phase()` reads the new phase.
   - `launch(&LaunchOptions)` keeps the `Child`. A daemon it started that
-    exits shows as `exited` ("tolmachd exited with code 1": another daemon
+    exits shows as `exited` ("tolmachukd exited with code 1": another daemon
     holds the socket, a bad config) instead of a silent "not running"; on
     unix this also reaps it.
   - `LaunchOptions::with_log_file(config)` is the simple app's: `--log-file`
-    in the local data folder (`tolmachd.log`), stdout and stderr to null, as
+    in the local data folder (`tolmachukd.log`), stdout and stderr to null, as
     the Phase 4 privacy note asks. `LaunchOptions::capture_beside(config)` is
-    `tolmach-gui`'s and keeps today's behaviour (everything in
-    `tolmachd.log` beside the config, subtitles included).
+    `tolmachuk-gui`'s and keeps today's behaviour (everything in
+    `tolmachukd.log` beside the config, subtitles included).
   - `restart_blocking(opts, timeout)` (and `restart`, on a thread): shutdown,
     wait until the socket or pipe no longer answers and the child has
     exited, then launch. A daemon still loading an engine stops after it,
@@ -834,18 +834,18 @@ parking_lot and sha2 only: no toolkit, no `tolmach-models`, no audio.
   - At most 5 000 lines.
   - Not handled: a partial translation of a phrase that ends with nothing
     to say stays on a line whose source is final. Revisit with Gemma.
-- `runner`: `JsonRunner<E>` spawns `tolmachd … --json`, parses each line,
+- `runner`: `JsonRunner<E>` spawns `tolmachukd … --json`, parses each line,
   drains stderr on its own thread (keeping the last 20 lines), and can be
   cancelled (kills the child; a download resumes later). The outcome is
   `Done`, `Failed(message)` (the last `error` event, else the end of stderr,
   else the exit code) or `Cancelled`.
   - `Models { exe }`: `list()` (one JSON document, not lines), `verify()`,
     `remove()`, `download(ids)` and `import(path)` (both `ModelsRunner`).
-    `Verified` moved from `tolmach-models` into `tolmach_core::models` for
+    `Verified` moved from `tolmachuk-models` into `tolmachuk_core::models` for
     this.
   - `SelftestRunner` (Phase 8) is `JsonRunner` over
-    `tolmach_core::check::SelftestEvent`; `Models::selftest(config)` starts
-    it and `Models::sysinfo()` reads `tolmachd sysinfo --json`.
+    `tolmachuk_core::check::SelftestEvent`; `Models::selftest(config)` starts
+    it and `Models::sysinfo()` reads `tolmachukd sysinfo --json`.
 - `settings::AppFile`: `app.toml` beside the config, `{ config_hash,
   settings: AppSettings }`, every field optional, written atomically.
   `config_hash()` (SHA-256 of the config's text) is for Phase 6's hand-edit
@@ -861,9 +861,9 @@ parking_lot and sha2 only: no toolkit, no `tolmach-models`, no audio.
   - Windows names were checked against `C:\Windows\Fonts` (Microsoft
     YaHei, JhengHei, Yu Gothic, Malgun Gothic). macOS (PingFang, Hiragino,
     Apple SD Gothic Neo) and Linux (Noto Sans CJK) names are unchecked.
-- `tolmach-gui` uses the crate and behaves as before.
+- `tolmachuk-gui` uses the crate and behaves as before.
   - It shows the phase (Phase 4) and why a daemon it started exited.
-  - It shows the banner "Languages, models and devices are set in Tolmach;
+  - It shows the banner "Languages, models and devices are set in Tolmachuk;
     other changes here are kept." when `managed_by_app`. Nothing writes
     `app.toml` before Phase 6, so the banner cannot appear yet.
 
@@ -883,14 +883,14 @@ Tests:
   against what `ModelsEvent` serializes to; the failure message.
 - `app.toml` round trip; `managed_by_app`; fonts and direction; every
   catalogue language uses the default font, left to right.
-- `apps/tolmachd/tests/restart.rs`, with the real `tolmachd` (stub engines,
+- `apps/tolmachukd/tests/restart.rs`, with the real `tolmachukd` (stub engines,
   null endpoints, its own pipe or socket): launch until `running`; a second
   launch exits with code 1 while the first keeps running; `restart` gives a
   new pid; a stop exits with 0; the log file is written. Run on Windows
   only; on unix `control_server` connects to an existing socket first and
   refuses when it answers (removing it only when stale), so the same is
   expected there.
-- `tolmachd run` now also logs a fatal error before exiting, so an app that
+- `tolmachukd run` now also logs a fatal error before exiting, so an app that
   sends stderr to null finds why in the log file.
 
 ### Phase 6. The simple app: setup, start and stop, close guard, L
@@ -899,9 +899,9 @@ Tests:
 and the static check (Phase 8a) are still to do. What follows describes
 what was built.
 
-`apps/tolmach`, binary `tolmach`, built on Slint 1.19 (see Decisions). It
-starts the `tolmachd` found next to its own executable, and *Advanced
-settings…* starts `tolmach-gui -c <config>` from the same folder. In a
+`apps/tolmachuk`, binary `tolmachuk`, built on Slint 1.19 (see Decisions). It
+starts the `tolmachukd` found next to its own executable, and *Advanced
+settings…* starts `tolmachuk-gui -c <config>` from the same folder. In a
 release build it is a Windows GUI program (no console).
 
 - `src/flow.rs`: the app's decisions in plain Rust, with tests. It decides
@@ -927,11 +927,11 @@ On launch (`flow::launch`):
   my settings*.
 
 Setup: Languages, Directions, Sound, Models, Ready. The Sound step offers
-"The call (Tolmach virtual …)", "My … (system default)" and the system's
-devices (names containing "tolmach" are left out). A chosen device that is
+"The call (Tolmachuk virtual …)", "My … (system default)" and the system's
+devices (names containing "tolmachuk" are left out). A chosen device that is
 missing shows as "(not connected)". The Models step lists the packages
 (role, name, languages, size, licence and source links) with free disk
-space, downloads them through `tolmachd models download --json` with a
+space, downloads them through `tolmachukd models download --json` with a
 bar per package, and Next waits until all are installed. The last button,
 *Start translation*, writes the config and `app.toml`, then starts the
 daemon.
@@ -959,31 +959,31 @@ During a download it always asks (*Stop the download and close* or
 *Cancel*), with no "Don't ask again". *Keep running* leaves the daemon
 running. The next launch attaches to it.
 
-Config files (`tolmach_client::settings`):
+Config files (`tolmachuk_client::settings`):
 
 - `write_config` generates the config (`setup::generate`, with the old
   file as `previous` when *Keep my changes*, otherwise a `.bak` copy
   first), writes it atomically and returns its SHA-256 for `app.toml`.
 - `config_state`: Missing, Ours (the hash matches), Edited, or Foreign.
 - `setup::CONFIG_HEADER`, `config_text` and `backup_path` moved from
-  `tolmachd setup` into core so the app writes the same file.
+  `tolmachukd setup` into core so the app writes the same file.
 
 For development and tests:
 
-- **Dev catalogue.** `TOLMACH_CATALOG=config/dev-catalog/catalog.toml`
+- **Dev catalogue.** `TOLMACHUK_CATALOG=config/dev-catalog/catalog.toml`
   replaces the built-in catalogue. Its packages are `stub` engines with
   tiny files under `config/dev-catalog/files`. URLs are `file://{here}/…`
   (`{here}` is the catalogue's folder, and only a dev catalogue may use
   `file://`). Setup, download, start and stop then run in seconds.
-- **`TOLMACH_SOCKET`** replaces the default control socket (a config's
+- **`TOLMACHUK_SOCKET`** replaces the default control socket (a config's
   `control_socket` still wins). A second app and daemon can then run
   beside the ones in use.
-- **`TOLMACH_SHOT=<folder>`** writes PNG snapshots of the setup steps, the
+- **`TOLMACHUK_SHOT=<folder>`** writes PNG snapshots of the setup steps, the
   main tabs, a failed start, the close guard and the hand-config choice,
   then exits.
 
 Tried on Windows, with the dev catalogue, a scratch config,
-`TOLMACH_MODELS` and `TOLMACH_SOCKET`: setup (only what I say), download,
+`TOLMACHUK_MODELS` and `TOLMACHUK_SOCKET`: setup (only what I say), download,
 start, the close guard with *Keep running* and with *Stop translation and
 close*, a new launch that attached to the running daemon, Stop, closing
 without a question, and *Apply* turning on when a choice changes. Built
@@ -1013,9 +1013,9 @@ and the normal parser refuses `file://`).
 **Built on 2026-12-19 and tried on Windows only.** What follows describes
 what was built.
 
-The rules are in `apps/tolmach/src/transcript.rs`, plain Rust with tests.
+The rules are in `apps/tolmachuk/src/transcript.rs`, plain Rust with tests.
 `row(line, show, tz)` gives what the view shows for one
-`tolmach-client::ConvLine`:
+`tolmachuk-client::ConvLine`:
 
 - **Who and when.** *Me* (blue) for an outgoing session, *Them* (green)
   for an incoming one. A line without a direction (an older daemon, a
@@ -1035,7 +1035,7 @@ The rules are in `apps/tolmach/src/transcript.rs`, plain Rust with tests.
   The view adds "Not spoken: the translation fell too far behind", or
   "Partly spoken" when another part was spoken.
 - **Font and direction** come from the text's language through
-  `tolmach-client::text::style`: the first font family for Chinese,
+  `tolmachuk-client::text::style`: the first font family for Chinese,
   Japanese and Korean, and right alignment for right-to-left languages.
   This was tried in the spike, not with real lines in the app: the
   catalogue has no such language yet.
@@ -1054,7 +1054,7 @@ The view (`ui/app.slint`):
 - It sticks to the bottom while the user is there. Once they scroll up,
   *Jump to latest* appears.
 - *Copy all* (`arboard`) and *Save…* (`rfd`, the system's save dialog;
-  the file is UTF-8, its default name `Tolmach 2026-12-16 14-03.txt`)
+  the file is UTF-8, its default name `Tolmachuk 2026-12-16 14-03.txt`)
   write `to_text`:
   `[14:03:12] Me: …`, one line per finished phrase, in the language the
   switch shows, marked `[not spoken]` or `[partly spoken]`. A phrase with
@@ -1087,7 +1087,7 @@ launch:
 Not tried by hand: *Copy all*, *Save…* (they would have used the user's
 clipboard and opened a dialog over their work; `to_text` and the file
 name are tested) and selecting text in a line while new lines arrive
-(the computer-use tools cannot drag in a background window). `TOLMACH_SHOT` adds snapshots of both views (with
+(the computer-use tools cannot drag in a background window). `TOLMACHUK_SHOT` adds snapshots of both views (with
 made-up lines: a phrase waiting for its translation, one not spoken) and
 of the Clear question.
 
@@ -1122,14 +1122,14 @@ Tests:
 **Built on 2026-12-20 and tried on Windows only.** What follows describes
 what was built.
 
-**a) Static, before the download.** `tolmachd sysinfo [--json]`
-(`tolmach_core::check::SysInfo`, `Models::sysinfo()` in `tolmach-client`)
+**a) Static, before the download.** `tolmachukd sysinfo [--json]`
+(`tolmachuk_core::check::SysInfo`, `Models::sysinfo()` in `tolmachuk-client`)
 reports:
 
 - memory, total and free, and the processor with its cores (the
   `sysinfo` crate);
-- the GPUs this build of `tolmachd` can run models on: llama.cpp's own
-  device list (`tolmach_llama::gpu_devices`, through
+- the GPUs this build of `tolmachukd` can run models on: llama.cpp's own
+  device list (`tolmachuk_llama::gpu_devices`, through
   `llama_cpp_2::list_llama_ggml_backend_devices`), with the backend
   (Vulkan, Metal), memory and whether it shares the computer's memory. A
   build without llama.cpp says "not known": a Vulkan loader on the system
@@ -1148,7 +1148,7 @@ missing program is reported with how to get it (`check::how_to_get`). The
 app shows these under the model table, on the Models step and in
 Settings. Phase 4's startup hint covers the same failures at run time.
 
-**b) Measured, after the download.** `tolmachd selftest [--json]
+**b) Measured, after the download.** `tolmachukd selftest [--json]
 [--runs 2] [--warmup 1]`:
 
 - loads the config's engines once, as `run` does, and opens no audio
@@ -1167,7 +1167,7 @@ Settings. Phase 4's startup hint covers the same failures at run time.
 - prints progress lines and a report (`SelftestEvent`: `loading`,
   `measuring`, `report`, `error`).
 
-Test speech, in order: a recording `<lang>.wav` in `TOLMACH_TEST_SPEECH`
+Test speech, in order: a recording `<lang>.wav` in `TOLMACHUK_TEST_SPEECH`
 or in `test-speech` beside the executable; a built-in sentence
 (`check::test_sentence`, every voice language in the catalogue has one, a
 test checks) spoken by a voice of the config that speaks the session's
@@ -1182,7 +1182,7 @@ make**: a few seconds per language, recorded by us so we own them. Until
 then the speech is synthesized, which suits the timing but is cleaner
 than a real microphone.
 
-**c) Verdict in `tolmach-core`.** `check::verdict(results, lighter)` gives
+**c) Verdict in `tolmachuk-core`.** `check::verdict(results, lighter)` gives
 pass, borderline, fail, or *not measured* (never a pass), the reasons as
 data, and suggestions:
 
@@ -1201,7 +1201,7 @@ data, and suggestions:
   (`lighter_available`; there is none today, since E2B is the lightest).
   A GPU or the cloud come later.
 
-The words are the clients' (`print_report` in `tolmachd`, `strings.rs` in
+The words are the clients' (`print_report` in `tolmachukd`, `strings.rs` in
 the app). Choosing E4B over E2B from these numbers is not built: it needs
 E4B measured the same way first.
 
@@ -1222,7 +1222,7 @@ E4B measured the same way first.
 - The result is kept in `app.toml` (`computer_check`) with the packages
   and processor it ran on (`check_key`); another model set or computer
   shows "Not checked yet."
-- `TOLMACH_SHOT` adds the check step, made-up pass, borderline and fail
+- `TOLMACHUK_SHOT` adds the check step, made-up pass, borderline and fail
   results, a check running, and the Models step with warnings.
 
 **Measured on the i5-1335U** (Windows, Iris Xe through Vulkan, on mains
@@ -1255,13 +1255,13 @@ synthesis of the translation. The app says "about a minute".
 
 Tried:
 
-- `tolmachd sysinfo` and `selftest` on the real config above, four times,
+- `tolmachukd sysinfo` and `selftest` on the real config above, four times,
   and once on a one-way copy of it;
-- `selftest` on a config that `tolmachd setup` wrote from the dev
+- `selftest` on a config that `tolmachukd setup` wrote from the dev
   catalogue's stub packages (the same generator the app uses);
-- the app's screens through `TOLMACH_SHOT`.
+- the app's screens through `TOLMACHUK_SHOT`.
 
-Not tried: pressing *Check now* in the app. The Tolmach window came to the
+Not tried: pressing *Check now* in the app. The Tolmachuk window came to the
 front, and background control stops then. The stop-translation question,
 Cancel, the progress bar with a real run and the kept result are untried
 by hand.
@@ -1295,7 +1295,7 @@ was built.
 
 **Input levels** (left over from Phase 4):
 
-- `tolmach_core::level`: `PeakMeter` holds the loudest chunk's RMS level
+- `tolmachuk_core::level`: `PeakMeter` holds the loudest chunk's RMS level
   and lets it fall 20 dB/s. A client that asks twice a second still sees
   a syllable said in between. The floor is -100 dBFS, never `-inf`, which
   JSON cannot carry.
@@ -1308,44 +1308,44 @@ was built.
   output, reported about -16 dBFS while the test speech played and fell
   towards -33 in its pauses.
 
-**Tolmach's devices** in `tolmachd devices [--json]`:
+**Tolmachuk's devices** in `tolmachukd devices [--json]`:
 `DeviceList.virtual_devices { mic, speaker }`, each `ready`, `missing`,
 `broken { problem }` or `while_translating`; `None` when the build cannot
 tell (no device support, an older daemon), and then the app warns of
 nothing.
 
-- **Windows.** Both endpoints of the driver carry "Tolmach Virtual Audio
+- **Windows.** Both endpoints of the driver carry "Tolmachuk Virtual Audio
   Device" in their name (`VirtualDevices::by_name`, told apart by
   input/output: Windows may rename the first part). The microphone must
-  also open `\\.\TolmachVAD` and speak this build's protocol, else
+  also open `\\.\TolmachukVAD` and speak this build's protocol, else
   `broken` with the reason ("reinstall the driver").
-- **macOS.** The plug-in's devices by their exact names, "Tolmach Mic" and
-  "Tolmach Speaker". Not tried: unit tests only.
+- **macOS.** The plug-in's devices by their exact names, "Tolmachuk Mic" and
+  "Tolmachuk Speaker". Not tried: unit tests only.
 - **Linux.** `while_translating`: PipeWire makes them while the daemon
   runs.
 - Tried on this computer, where the driver is installed: both `ready`.
-- Opening `\\.\TolmachVAD` for the check is harmless while a daemon feeds
+- Opening `\\.\TolmachukVAD` for the check is harmless while a daemon feeds
   the driver: the control device is not exclusive, and opening and
-  closing a handle does nothing in the driver (`tolmachctl.cpp`).
+  closing a handle does nothing in the driver (`tolmachukctl.cpp`).
 
 **Checks** (`flow::route_notes`, the operating system passed in, so all three
 are tested on Windows), shown on the Sound step and in Settings above the
 device choices:
 
-- the call is chosen but Tolmach's device is missing: say which way stops
+- the call is chosen but Tolmachuk's device is missing: say which way stops
   working, how to install it, and that in-person use works until then;
   the choices are not changed. "How to install" names the source folder
-  (`drivers/windows/tolmach-vad`, `drivers/macos/tolmach-audio`) for now:
+  (`drivers/windows/tolmachuk-vad`, `drivers/macos/tolmachuk-audio`) for now:
   a placeholder until the installer (a prerequisite, M4) ships the driver;
 - the device is there but cannot be used (`broken`), with the reason;
 - Linux: the devices appear while translating ("start translation, then
-  choose “Tolmach Mic (translated)” in the call app");
+  choose “Tolmachuk Mic (translated)” in the call app");
 - a choice is "the system default" while the system's default device is
-  Tolmach's own: Tolmach would hear itself, or speak into the call. This
+  Tolmachuk's own: Tolmachuk would hear itself, or speak into the call. This
   is a loop, not a cosmetic issue, and is checked on every system;
-- on Windows also a Tolmach device as the system default when no choice
+- on Windows also a Tolmachuk device as the system default when no choice
   uses it (Windows makes newly installed devices the default): other
-  programs hear nothing, or play where nobody hears. On macOS a Tolmach
+  programs hear nothing, or play where nobody hears. On macOS a Tolmachuk
   default can be on purpose (an app with no speaker setting), so it is
   not reported;
 - **both directions listen to the same microphone** (the defaults, or the
@@ -1354,13 +1354,13 @@ device choices:
   This is the "not handled" case of the original plan, now reported.
 
 **Where the devices go in the call app** (`src/routing.rs`): one general
-hint per device, with that system's names of Tolmach's devices.
+hint per device, with that system's names of Tolmachuk's devices.
 
-- Under *What I say*: in the call app's audio settings, choose Tolmach's
-  microphone. Under *What they say*: choose Tolmach's speaker. On Windows
+- Under *What I say*: in the call app's audio settings, choose Tolmachuk's
+  microphone. Under *What they say*: choose Tolmachuk's speaker. On Windows
   the speaker hint adds *Settings › System › Sound › Volume mixer* for an
   app without its own speaker setting.
-- On macOS such an app needs the Mac's output set to Tolmach Speaker, so
+- On macOS such an app needs the Mac's output set to Tolmachuk Speaker, so
   the hint also says to choose your headphones in *Speak to*. Otherwise
   the default-device check above fires.
 - On macOS, *What I say* also explains the microphone permission (System
@@ -1373,7 +1373,7 @@ hint per device, with that system's names of Tolmach's devices.
 per running session:
 
 - *What you say* shows "We hear you";
-- *What they say* shows "The call's sound reaches Tolmach", or "We hear
+- *What they say* shows "The call's sound reaches Tolmachuk", or "We hear
   them" when it listens to a microphone;
 - each shows "Quiet" below the VAD's default threshold (-45 dBFS). The
   generator does not write `min_level_dbfs`, so the meter and the VAD
@@ -1384,7 +1384,7 @@ per running session:
 Other changes:
 
 - The Sound step scrolls.
-- `TOLMACH_SHOT` adds the Sound step with made-up warnings and the main
+- `TOLMACHUK_SHOT` adds the Sound step with made-up warnings and the main
   screen with meters.
 - The snapshots of the real Sound step (devices of this computer) show the
   help and no warnings, as expected.
@@ -1402,7 +1402,7 @@ Tests:
 - `control.rs`: the old JSON shapes; matching by name on Windows and on
   macOS.
 - `flow.rs`: route notes for a missing, broken or Linux device, only for
-  directions in use; Tolmach as the default for a choice and for the
+  directions in use; Tolmachuk as the default for a choice and for the
   system (Windows only); one microphone for both directions; meters.
 - `routing.rs`: every app has both texts for every system, with no
   placeholder left.
@@ -1414,15 +1414,15 @@ Tests:
 (the plan follows it):
 
 - **About**: installed models with license and source links, libraries
-  from `apps/tolmach/data/libraries.toml` (`src/credits.rs`), Slint's
-  `AboutSlint`. No license is stated for Tolmach itself (undecided). Still
+  from `apps/tolmachuk/data/libraries.toml` (`src/credits.rs`), Slint's
+  `AboutSlint`. No license is stated for Tolmachuk itself (undecided). Still
   for the installer: the Rust crates' MIT/Apache notices, and eSpeak NG's
   source offer if it is bundled.
 - **App translation**: English, Ukrainian, Russian. Slint's bundled
-  translations from `apps/tolmach/translations/<lang>/LC_MESSAGES/tolmach.po`
+  translations from `apps/tolmachuk/translations/<lang>/LC_MESSAGES/tolmachuk.po`
   serve both `@tr` and the Rust texts (`src/i18n.rs`, `tr`/`trf` with named
   placeholders, a decimal comma outside English). The choice is in
-  Settings › Language (`app.toml` `ui_language`), else `TOLMACH_LANG`, else
+  Settings › Language (`app.toml` `ui_language`), else `TOLMACHUK_LANG`, else
   the system's language. A test checks that every text has both
   translations with the same placeholders. The uk and ru texts are a
   machine-written first draft, not yet reviewed. Daemon error texts stay
@@ -1430,24 +1430,24 @@ Tests:
 - **Tray icon** on Windows and macOS (`src/tray.rs`, `tray-icon`): Show,
   Stop, Quit; the icon shows when translation runs. Closing the window
   hides it only when translation keeps running, autostart is on, or the
-  person chose Settings › "Keep Tolmach in the tray when I close the
+  person chose Settings › "Keep Tolmachuk in the tray when I close the
   window" (`app.toml` `keep_in_tray`; `flow::after_close`), else the app
   quits. Not on Linux.
-- **Autostart** (`tolmach_client::autostart`): the Run key on Windows, a
+- **Autostart** (`tolmachuk_client::autostart`): the Run key on Windows, a
   LaunchAgent on macOS, an XDG autostart entry on Linux, each starting
-  `tolmach --hidden`. Not turned on in a live test.
+  `tolmachuk --hidden`. Not turned on in a live test.
 - **Model choice per slot** where the catalogue has two or more
   (`Catalogue::alternatives`, `flow::package_choices`); a choice equal to
   the recommendation is not kept.
 - **Models on another drive**: Settings › Models folder (`app.toml`
-  `models_dir`), passed to `tolmachd` as `TOLMACH_MODELS_CHOSEN`. The
+  `models_dir`), passed to `tolmachukd` as `TOLMACHUK_MODELS_CHOSEN`. The
   system folder is still searched, so installed models stay usable.
-  `TOLMACH_MODELS` still overrides both and means that folder alone.
+  `TOLMACHUK_MODELS` still overrides both and means that folder alone.
 - The conversation's export buttons moved below the list, so the window
   fits its minimum width in every language.
-- **One app per user** (`tolmach_client::single`): the app listens on a
+- **One app per user** (`tolmachuk_client::single`): the app listens on a
   pipe or socket named after the daemon's with `-app` added (so
-  `TOLMACH_SOCKET` keeps a test app apart). A second start tells the first
+  `TOLMACHUK_SOCKET` keeps a test app apart). A second start tells the first
   to show its window and quits; one started `--hidden` (autostart) quits
   without showing anything. On Windows the second start lets the first come
   to the front (`AllowSetForegroundWindow`). Tried on Windows: a minimized
@@ -1474,10 +1474,10 @@ Tests:
 An average user's install also needs these. No GUI work replaces them. macOS
 comes first.
 
-- **macOS build and GPU.** Build and run `tolmachd` with every engine on
+- **macOS build and GPU.** Build and run `tolmachukd` with every engine on
   Apple Silicon:
   - llama.cpp on Metal: built by default on Apple (llama.cpp's CMake turns
-    it on; `tolmach-llama`'s `metal` feature changes nothing), used when an
+    it on; `tolmachuk-llama`'s `metal` feature changes nothing), used when an
     engine sets `gpu_layers`. It ran TranslateGemma 4B at 0.4 s a sentence
     on an M4 Pro, against 0.55 s on its CPU (`docs/models.md`). Gemma 4
     E2B runs there in the team's live tests (2026-12-19); E2B and E4B are
@@ -1486,23 +1486,23 @@ comes first.
     libraries; no faster than the CPU for Kokoro, so the CPU stays the
     default.
 
-  Then measure with `tolmachd bench`. Already working: the build on Apple
+  Then measure with `tolmachukd bench`. Already working: the build on Apple
   Silicon (Command Line Tools, Homebrew `rustup cmake pkg-config
   espeak-ng`), the `@loader_path` rpath for the sherpa-onnx dylibs, Core
   Audio devices through cpal, the control socket in `$TMPDIR`, and
   espeak-ng found in Homebrew's folders when an app started from Finder has
   no Homebrew `PATH`.
 - **macOS virtual audio devices.**
-  - "Tolmach Mic" and "Tolmach Speaker" come from our own AudioServerPlugIn,
-    `drivers/macos/tolmach-audio`: a user-space Core Audio driver with two
+  - "Tolmachuk Mic" and "Tolmachuk Speaker" come from our own AudioServerPlugIn,
+    `drivers/macos/tolmachuk-audio`: a user-space Core Audio driver with two
     loopback devices, written from Apple's headers (BlackHole is GPL-3.0).
     It runs in coreaudiod on the development Mac (ad hoc signed, installed
     with `install.sh`), passes the real-device tone test, and carries
-    translations both ways between `tolmachd` sessions. Still to do: a live
+    translations both ways between `tolmachukd` sessions. Still to do: a live
     call in Zoom and in a browser.
   - The daemon side is done: the virtual endpoints play into / record from a
     loopback device by name (`device`, default the plug-in's two names), and
-    `tolmachd check` refuses one device for both directions.
+    `tolmachukd check` refuses one device for both directions.
   - It is installed into `/Library/Audio/Plug-Ins/HAL`, which needs an
     administrator, and Core Audio then reloads it. For users: a signed and
     notarized `.pkg` (next item).
@@ -1510,24 +1510,24 @@ comes first.
     could record the call app's output without a virtual speaker. To
     evaluate.
 - **macOS signing, notarization and permissions.**
-  - Developer ID signing and notarization for the app, `tolmachd` and the
+  - Developer ID signing and notarization for the app, `tolmachukd` and the
     plug-in.
   - The hardened runtime, with the audio-input entitlement.
   - `NSMicrophoneUsageDescription` in the app's `Info.plist`.
-  - `tolmachd` lives inside the app bundle. Check that the microphone
+  - `tolmachukd` lives inside the app bundle. Check that the microphone
     permission granted to the app covers the daemon it starts.
 - **Windows driver signing.** The driver is test-signed and needs Windows test
   mode. Average users need a production-signed driver (attestation signing
   through the Microsoft Partner Center, which needs an EV certificate). They
-  also need an installer that adds the driver without making Tolmach devices
+  also need an installer that adds the driver without making Tolmachuk devices
   the defaults.
 - **espeak-ng** for Piper voices, on every platform. Either bundle it as a
   separate program (GPL-3.0: ship its license and a source offer, never link
   it) or install it as a component. The app's readiness check reports
   whether it is there.
-- **Installers and packages** with `tolmach`, `tolmachd`, `tolmach-gui` and
+- **Installers and packages** with `tolmachuk`, `tolmachukd`, `tolmachuk-gui` and
   the sherpa-onnx and ONNX Runtime libraries:
-  - macOS: `Tolmach.app` in a `.dmg`, plus a `.pkg` for the audio plug-in,
+  - macOS: `Tolmachuk.app` in a `.dmg`, plus a `.pkg` for the audio plug-in,
     which needs an administrator;
   - Windows: MSI or MSIX, code-signed for SmartScreen;
   - Linux, later: .deb or Flatpak.
@@ -1538,9 +1538,9 @@ comes first.
 
 | milestone | phases | result |
 |---|---|---|
-| M0 Daemon on speech → translated text | `ast-plan.md`, A1–A6 | `tolmachd` translates with Gemma 4 and our TTS in live calls on macOS and Windows, and the cascade is gone. Phase 1's schema, recommender and `models pin` were built alongside it (2026-12-19) |
-| M1 No hand-written config | 1, 2, 3 (done 2026-12-19; not tried on macOS) | `tolmachd models download` and `tolmachd setup --mine ru --theirs en` give a working setup on macOS and Windows, without bash or editing TOML |
-| M2 Friendly daemon | 4, 5 | Loading and failed states, readable errors, a conversation store; `tolmach-gui` on the shared client |
+| M0 Daemon on speech → translated text | `ast-plan.md`, A1–A6 | `tolmachukd` translates with Gemma 4 and our TTS in live calls on macOS and Windows, and the cascade is gone. Phase 1's schema, recommender and `models pin` were built alongside it (2026-12-19) |
+| M1 No hand-written config | 1, 2, 3 (done 2026-12-19; not tried on macOS) | `tolmachukd models download` and `tolmachukd setup --mine ru --theirs en` give a working setup on macOS and Windows, without bash or editing TOML |
+| M2 Friendly daemon | 4, 5 | Loading and failed states, readable errors, a conversation store; `tolmachuk-gui` on the shared client |
 | M3 Simple app, first version | 6, 7 | Setup, download, Start and Stop, the conversation, the close guard |
 | M4 Ready for non-developers | 8, 9, 10 and the prerequisites | Computer check, routing help, Licenses page, installer |
 
@@ -1548,9 +1548,9 @@ comes first.
 
 | question | recommendation | alternative |
 |---|---|---|
-| Separate app or a mode | A separate binary, `tolmach`. `tolmach-gui` stays and opens from Settings › Advanced | One binary with a hidden advanced mode |
-| Toolkit | **Slint 1.19**, decided, under the Slint Royalty-free License 2.0 (below). Its text layout handles right-to-left languages, which egui's cannot. Memory is the same and CPU about the same | egui 0.38 was the alternative: MIT/Apache, the toolkit of `tolmach-gui`, half the binary size, a faster first frame, but no bidi. Tauri was ruled out |
-| Who downloads | A `tolmachd models … --json` child process, as with `devices --json`. It works without the GUI and keeps HTTP and archive code out of it | A downloader crate linked into the GUI: progress in-process, no child to manage |
+| Separate app or a mode | A separate binary, `tolmachuk`. `tolmachuk-gui` stays and opens from Settings › Advanced | One binary with a hidden advanced mode |
+| Toolkit | **Slint 1.19**, decided, under the Slint Royalty-free License 2.0 (below). Its text layout handles right-to-left languages, which egui's cannot. Memory is the same and CPU about the same | egui 0.38 was the alternative: MIT/Apache, the toolkit of `tolmachuk-gui`, half the binary size, a faster first frame, but no bidi. Tauri was ruled out |
+| Who downloads | A `tolmachukd models … --json` child process, as with `devices --json`. It works without the GUI and keeps HTTP and archive code out of it | A downloader crate linked into the GUI: progress in-process, no child to manage |
 | Where settings live | `app.toml`, plus a pure generator that writes today's `config.toml` and keeps what it does not own. A hash detects hand edits | The app writes its own `app-config.toml`; the CLI then needs `-c` |
 | Model list | Compiled into the binary; the simple app offers tested packages only | A remote, signed catalogue (updates without a release), later |
 | Unsupported pair | Not offered; the picker lists the pairs that exist | Offer an LLM translator as "experimental": any pair, slower, a GPU helps |
@@ -1586,7 +1586,7 @@ laptop, with release builds. On macOS only the snapshots are taken so far
 Notes:
 
 - Both toolkits need the font chosen by language for Han text. That is why
-  Phase 5 has `tolmach-client::text`.
+  Phase 5 has `tolmachuk-client::text`.
 - egui's memory above is without the per-language fonts. The prototype reads
   those files whole (47 MB for three), which raised its private memory to
   90–99 MB. Mapping the files instead is untried.
@@ -1620,7 +1620,7 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 - **Text display.** Han text needs a font picked by language, and
   right-to-left lines need alignment set by the app. Check each language on
   real text, on macOS and Windows, before offering it.
-- **Slint's license covers desktop apps only.** Shipping Tolmach on an
+- **Slint's license covers desktop apps only.** Shipping Tolmachuk on an
   embedded device would need a commercial Slint license.
 - **Two GUIs on one config file.** Handled by owned fields plus the hash, but
   this needs tests and a clear banner.
@@ -1641,22 +1641,22 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
   a phrase ends.
 - **Startup time.** Models take seconds to load. Without the Phase 4
   progress, users will click Start again.
-- **Echo.** Echo cancellation removes Tolmach's own sound from the
-  microphone (`tolmach-aec`, on by default); the call's original or other
+- **Echo.** Echo cancellation removes Tolmachuk's own sound from the
+  microphone (`tolmachuk-aec`, on by default); the call's original or other
   programs played through speakers are not removed. Not yet tried in a
   live call: until it is, the hint still recommends headphones.
 
 ## 8. Docs to update along the way
 
-- `README.md`: the "What is real" table, Quick start (`tolmach`, `tolmachd
-  setup`, `tolmachd models`), the crates table. A macOS section (build,
+- `README.md`: the "What is real" table, Quick start (`tolmachuk`, `tolmachukd
+  setup`, `tolmachukd models`), the crates table. A macOS section (build,
   Metal, the audio plug-in, permissions) goes before the Linux and Windows
   ones, in the platform order.
 - `docs/models.md`: a test checks that it has a row for every package (done
   in Phase 1); the new models folder on Windows.
 - `CLAUDE.md`: the new crates; new model families go into
-  `config/model-catalog.toml`; the simple app (Slint) and `tolmach-gui`
-  (egui) share `tolmach-client`, which stays free of both toolkits. The
+  `config/model-catalog.toml`; the simple app (Slint) and `tolmachuk-gui`
+  (egui) share `tolmachuk-client`, which stays free of both toolkits. The
   platform order: macOS, then Windows, then Linux.
 - With the code of `ast-plan.md`:
   - the README and `CLAUDE.md` describe the `ast` path instead of the

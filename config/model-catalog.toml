@@ -1,6 +1,6 @@
-# The model catalogue: every model Tolmach can install, with pinned files,
-# licenses and the languages each one handles. Compiled into tolmach-core
-# (`tolmach_core::models`); the simple app offers `tested` packages only.
+# The model catalogue: every model Tolmachuk can install, with pinned files,
+# licenses and the languages each one handles. Compiled into tolmachuk-core
+# (`tolmachuk_core::models`); the simple app offers `tested` packages only.
 #
 # Fields of a [[package]]:
 #   id                 also the preset name in scripts/download-models.sh
@@ -24,11 +24,11 @@
 #                      archives, whose unpacked files are pinned in
 #                      `contents`: their number, total size, and the SHA-256
 #                      of their SHA256SUMS listing (see `Contents` in
-#                      tolmach-core/src/models.rs)
+#                      tolmachuk-core/src/models.rs)
 #   [package.engine]   the engine section to write, {dir} = the install folder
 #
-# `tolmachd models pin` fills in size, sha256 and contents:
-#   cargo run -p tolmachd -- models pin [ID...] [--local DIR]
+# `tolmachukd models pin` fills in size, sha256 and contents:
+#   cargo run -p tolmachukd -- models pin [ID...] [--local DIR]
 
 # ---------------------------------------------- speech -> translated text --
 

@@ -4,9 +4,9 @@
 #   scripts/download-models.sh                 # the default set (English <-> Russian)
 #   scripts/download-models.sh ast-gemma-4-e4b tts-piper-uk
 #   scripts/download-models.sh --list
-#   TOLMACH_MODELS=/data/models scripts/download-models.sh
+#   TOLMACHUK_MODELS=/data/models scripts/download-models.sh
 #
-# Models go to $TOLMACH_MODELS (default ~/.local/share/tolmach/models), one
+# Models go to $TOLMACHUK_MODELS (default ~/.local/share/tolmachuk/models), one
 # directory per model. Already present models are skipped. Each downloaded
 # file's SHA-256 is written to SHA256SUMS in that directory the first time and
 # checked on later downloads, so a changed upstream file is noticed.
@@ -24,10 +24,10 @@
 #                          it has conditions (docs/models.md, "Attribution")
 set -euo pipefail
 
-DIR="${TOLMACH_MODELS:-$HOME/.local/share/tolmach/models}"
-# Mirrors can be set with TOLMACH_SHERPA_BASE / TOLMACH_HF_BASE.
-SHERPA="${TOLMACH_SHERPA_BASE:-https://github.com/k2-fsa/sherpa-onnx/releases/download}"
-HF="${TOLMACH_HF_BASE:-https://huggingface.co}"
+DIR="${TOLMACHUK_MODELS:-$HOME/.local/share/tolmachuk/models}"
+# Mirrors can be set with TOLMACHUK_SHERPA_BASE / TOLMACHUK_HF_BASE.
+SHERPA="${TOLMACHUK_SHERPA_BASE:-https://github.com/k2-fsa/sherpa-onnx/releases/download}"
+HF="${TOLMACHUK_HF_BASE:-https://huggingface.co}"
 QUICKMT_FILES=(model.bin config.json source_vocabulary.json target_vocabulary.json src.spm.model tgt.spm.model)
 
 # desc MODEL: one-line description (a function, not an associative array:

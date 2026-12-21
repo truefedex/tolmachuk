@@ -2,10 +2,10 @@
 # a `stub` engine with a tiny file from ./files, so setup, download, start
 # and the conversation run in seconds, with no real models.
 #
-#   TOLMACH_CATALOG=config/dev-catalog/catalog.toml TOLMACH_MODELS=<scratch> tolmach -c <scratch>/config.toml
+#   TOLMACHUK_CATALOG=config/dev-catalog/catalog.toml TOLMACHUK_MODELS=<scratch> tolmachuk -c <scratch>/config.toml
 #
 # `{here}` in a URL is this file's folder. `file://` URLs are accepted only in
-# a catalogue loaded from TOLMACH_CATALOG, never in the built-in one.
+# a catalogue loaded from TOLMACHUK_CATALOG, never in the built-in one.
 
 [[package]]
 id = "ast-stub"
@@ -25,8 +25,8 @@ install_dir = "dev-ast-stub"
 
 [[package.files]]
 url = "file://{here}/files/stub-ast.bin"
-size = 66
-sha256 = "c2f055ada13f09c1805664c0016f79ae8ce125892852c721218d504ab52c51cb"
+size = 68
+sha256 = "809873dbf712e978fc39a5fab3659edf794084f1aa1c9d359f292b4c53b1cca5"
 
 [package.engine]
 model = "{dir}/stub-ast.bin"
@@ -50,8 +50,8 @@ install_dir = "dev-ast-stub-big"
 
 [[package.files]]
 url = "file://{here}/files/stub-ast.bin"
-size = 66
-sha256 = "c2f055ada13f09c1805664c0016f79ae8ce125892852c721218d504ab52c51cb"
+size = 68
+sha256 = "809873dbf712e978fc39a5fab3659edf794084f1aa1c9d359f292b4c53b1cca5"
 
 [package.engine]
 model = "{dir}/stub-ast.bin"
@@ -74,8 +74,8 @@ install_dir = "dev-tts-stub-en"
 
 [[package.files]]
 url = "file://{here}/files/stub-voice.bin"
-size = 47
-sha256 = "322488b34a20920565772b6647ee4a72bb0f8bce6b529fdcc484d6601d516e3a"
+size = 49
+sha256 = "69d933d9e8f4f8910ad59dc969535a5e9dea7c804723c01773f627285edcf5f9"
 
 [package.engine]
 model = "{dir}/stub-voice.bin"
@@ -98,8 +98,8 @@ install_dir = "dev-tts-stub-ru"
 
 [[package.files]]
 url = "file://{here}/files/stub-voice.bin"
-size = 47
-sha256 = "322488b34a20920565772b6647ee4a72bb0f8bce6b529fdcc484d6601d516e3a"
+size = 49
+sha256 = "69d933d9e8f4f8910ad59dc969535a5e9dea7c804723c01773f627285edcf5f9"
 
 [package.engine]
 model = "{dir}/stub-voice.bin"
@@ -122,8 +122,8 @@ install_dir = "dev-tts-stub-uk"
 
 [[package.files]]
 url = "file://{here}/files/stub-voice.bin"
-size = 47
-sha256 = "322488b34a20920565772b6647ee4a72bb0f8bce6b529fdcc484d6601d516e3a"
+size = 49
+sha256 = "69d933d9e8f4f8910ad59dc969535a5e9dea7c804723c01773f627285edcf5f9"
 
 [package.engine]
 model = "{dir}/stub-voice.bin"

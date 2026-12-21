@@ -1,4 +1,4 @@
 /target
 *.wav
 !/assets/*.wav
-/drivers/macos/tolmach-audio/build/
+/drivers/macos/tolmachuk-audio/build/

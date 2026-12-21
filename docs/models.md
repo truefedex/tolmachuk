@@ -1,8 +1,8 @@
 # Models
 
-Tolmach runs open models locally. `scripts/download-models.sh` fetches the
-set below into `~/.local/share/tolmach/models` (override with
-`TOLMACH_MODELS`), and `config/models.example.toml` wires them into an
+Tolmachuk runs open models locally. `scripts/download-models.sh` fetches the
+set below into `~/.local/share/tolmachuk/models` (override with
+`TOLMACHUK_MODELS`), and `config/models.example.toml` wires them into an
 English ↔ Russian setup. `scripts/download-models.sh --list` shows every
 preset.
 
@@ -59,24 +59,24 @@ preset.
 | `tts-piper-vi` | TTS | Piper vi_VN-vais1000-medium | same as `tts-piper-ru` | vi | CC-BY-4.0; see `MODEL_CARD` |
 | `tts-piper-zh` | TTS | Piper zh_CN-chaowen-medium | same as `tts-piper-ru` | zh | CC0-1.0; see `MODEL_CARD` |
 
-The packages Tolmach can install are also listed, pinned to exact sizes and
-SHA-256, in `config/model-catalog.toml` (`tolmachd models list`);
-`tolmachd models recommend --mine ru --theirs en` shows the set for a pair,
-and `tolmachd models download --mine ru --theirs en` installs it (or name
-packages: `tolmachd models download tts-piper-uk`), resuming an interrupted
+The packages Tolmachuk can install are also listed, pinned to exact sizes and
+SHA-256, in `config/model-catalog.toml` (`tolmachukd models list`);
+`tolmachukd models recommend --mine ru --theirs en` shows the set for a pair,
+and `tolmachukd models download --mine ru --theirs en` installs it (or name
+packages: `tolmachukd models download tts-piper-uk`), resuming an interrupted
 download. It installs into the system's own folder:
-`~/Library/Application Support/tolmach/models` on macOS,
-`%LOCALAPPDATA%\tolmach\models` on Windows, `~/.local/share/tolmach/models`
-on Linux (`TOLMACH_MODELS` overrides it); models the script put into
-`~/.local/share/tolmach/models` are found there too. The example config
-still points at the script's folder: set `TOLMACH_MODELS` to it to keep one
+`~/Library/Application Support/tolmachuk/models` on macOS,
+`%LOCALAPPDATA%\tolmachuk\models` on Windows, `~/.local/share/tolmachuk/models`
+on Linux (`TOLMACHUK_MODELS` overrides it); models the script put into
+`~/.local/share/tolmachuk/models` are found there too. The example config
+still points at the script's folder: set `TOLMACHUK_MODELS` to it to keep one
 folder for both.
 The cascade's ASR and MT presets are not in it: they go with the cascade.
 
-`tolmachd engines` shows which languages each configured engine handles,
-and `tolmachd check` and the GUI warn when a session's language is not one
+`tolmachukd engines` shows which languages each configured engine handles,
+and `tolmachukd check` and the GUI warn when a session's language is not one
 of them. The languages come from this catalogue (models are recognized by
-their file or directory name, see `tolmach-core/src/catalog.rs`), from the
+their file or directory name, see `tolmachuk-core/src/catalog.rs`), from the
 language pair of a CTranslate2 model, or are "any" for LLM translators.
 Gemma 4 lists only the languages we have tested. For more, or for a model
 the catalogue does not know, state them in its engine section:
@@ -97,7 +97,7 @@ non-commercial terms.
 
 Libraries: sherpa-onnx (Apache-2.0), ONNX Runtime (MIT), CTranslate2 and
 ct2rs (MIT), SentencePiece (Apache-2.0). `espeak-ng` (GPL-3.0) is only run as
-a separate program for Piper phonemes and is not linked into Tolmach.
+a separate program for Piper phonemes and is not linked into Tolmachuk.
 
 ## Attribution
 
@@ -158,11 +158,11 @@ can be updated.
 ## Measuring on your computer
 
 ```sh
-tolmachd bench --say "Привет! Как у тебя дела сегодня?"           # first enabled session
-tolmachd bench -s them-to-me --say "Hello, how are you today?"
-tolmachd bench --wav my-voice.wav --runs 10 --save-dir /tmp/bench  # your own recording
-tolmachd bench --json ... > results.json
-tolmachd bench --wav long.wav --vad    # speech -> translated text: cut by the VAD, as live
+tolmachukd bench --say "Привет! Как у тебя дела сегодня?"           # first enabled session
+tolmachukd bench -s them-to-me --say "Hello, how are you today?"
+tolmachukd bench --wav my-voice.wav --runs 10 --save-dir /tmp/bench  # your own recording
+tolmachukd bench --json ... > results.json
+tolmachukd bench --wav long.wav --vad    # speech -> translated text: cut by the VAD, as live
 ```
 
 `--say` speaks the phrase with a TTS engine of the other session (one that
@@ -244,7 +244,7 @@ Both sessions can share the one engine.
 
 ### Measured: Gemma 4 on an i5-1335U (Windows, Vulkan on Iris Xe), 2026-12-17
 
-`tolmachd bench` with `ast` sessions on 24 FLEURS sentences per direction
+`tolmachukd bench` with `ast` sessions on 24 FLEURS sentences per direction
 (3–17 s, median 8–10 s), `gpu_layers = 99`, lazy mode on, stub TTS. Times
 from the end of speech, medians over the four directions ru → en, uk → en,
 en → ru, en → uk:
@@ -265,7 +265,7 @@ en → ru (Piper: 0.22 s), VAD wait included.
 That is as fast as `llama-server` b13413 on the same sentences. The
 translation is the same as the server's for 85 of 96 (E2B) and 94 of 96
 (E4B); the rest differ by a word, a name or a clause. This needs the
-llama.cpp of December 2026, so `tolmach-llama` takes `llama-cpp-2` from git:
+llama.cpp of December 2026, so `tolmachuk-llama` takes `llama-cpp-2` from git:
 with the 0.1.161 release, two months older, it was 13–23% slower
 (`docs/ast-plan.md`, A4). Quality against the cascade:
 `docs/s2s-evaluation.md`, section 6.
@@ -286,12 +286,12 @@ GPU support is vendor-neutral: no CUDA-only paths.
   NVIDIA, AMD or Intel GPU; needs the Vulkan SDK at build time) and set
   `gpu_layers = 99` to put the whole model on the GPU.
   * Windows: `.\scripts\build-vulkan.ps1` builds it and copies it into
-    `target\release` next to `tolmach-gui`. A plain `cargo build` fails there:
+    `target\release` next to `tolmachuk-gui`. A plain `cargo build` fails there:
     llama.cpp's shader generator is a nested CMake project whose MSBuild paths
     exceed 260 characters, so the script builds with Ninja from a Visual Studio
     developer shell into a short path (`target` mapped to `T:` with `subst`,
     output in `target\vk`). A later plain `cargo build --release` puts a
-    non-Vulkan `tolmachd` back into `target\release`.
+    non-Vulkan `tolmachukd` back into `target\release`.
 * sherpa-onnx (ASR, TTS): on Windows and Linux its releases have CPU and CUDA
   libraries only; a GPU needs sherpa-onnx built with ONNX Runtime's DirectML
   provider, then `provider = "directml"`. The macOS release already includes

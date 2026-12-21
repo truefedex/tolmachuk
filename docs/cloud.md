@@ -1,7 +1,7 @@
 # Cloud backend protocol (draft, v1)
 
 The optional paid backend is for machines that cannot run the local models.
-The **client** (`crates/tolmach-cloud`) is open source so users can audit what
+The **client** (`crates/tolmachuk-cloud`) is open source so users can audit what
 leaves their machine; the server, accounts and billing are closed.
 
 Status in this prototype: the client validates its config and the message
@@ -16,7 +16,7 @@ clear error.
 role = "mt"                 # asr | mt | tts | s2s; one engine per role
 kind = "cloud"
 endpoint = "wss://api.example.invalid/v1/translate"   # wss:// or https:// only
-api_key_env = "TOLMACH_CLOUD_KEY"   # the key itself is never written to the config
+api_key_env = "TOLMACHUK_CLOUD_KEY"   # the key itself is never written to the config
 ```
 
 Roles can be mixed freely: local ASR + cloud MT + local TTS is a valid session,

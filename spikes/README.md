@@ -18,8 +18,8 @@ main build never compiles it.
 ```sh
 cd spikes
 cargo build --release
-target/release/tolmach-slint-spike
-target/release/tolmach-egui-spike
+target/release/tolmachuk-slint-spike
+target/release/tolmachuk-egui-spike
 ```
 
 ## Measurement modes

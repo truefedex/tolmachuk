@@ -1,0 +1,928 @@
+# Russian translation of the Tolmachuk app. The English text is the msgid
+# (no context), for both ui/app.slint and src/ (see src/i18n.rs).
+# Machine-written first draft: to be read by a native speaker.
+msgid ""
+msgstr ""
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Source"
+msgstr "Исходный код"
+
+msgid "I speak"
+msgstr "Мой язык"
+
+msgid "They speak"
+msgstr "Язык собеседника"
+
+msgid "Both ways"
+msgstr "В обе стороны"
+
+msgid "Only what I say"
+msgstr "Только мои слова"
+
+msgid "Only what they say"
+msgstr "Только слова собеседника"
+
+msgid "What I say"
+msgstr "Что говорю я"
+
+msgid "Listen to"
+msgstr "Слушать"
+
+msgid "Speak to"
+msgstr "Говорить в"
+
+msgid "What they say"
+msgstr "Что говорит собеседник"
+
+msgid "Suppress echo (headphones are not needed)"
+msgstr "Подавлять эхо (наушники не обязательны)"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "Installed"
+msgstr "Установлено"
+
+msgid "Download"
+msgstr "Скачать"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Them"
+msgstr "Собеседник"
+
+msgid "Me"
+msgstr "Я"
+
+msgid "Not spoken: the translation fell too far behind"
+msgstr "Не озвучено: перевод слишком отстал"
+
+msgid "Partly spoken: the translation fell too far behind"
+msgstr "Озвучено частично: перевод слишком отстал"
+
+msgid "Stopped"
+msgstr "Остановлено"
+
+msgid "Languages"
+msgstr "Языки"
+
+msgid "Directions"
+msgstr "Направления"
+
+msgid "Sound"
+msgstr "Звук"
+
+msgid "Models"
+msgstr "Модели"
+
+msgid "Check"
+msgstr "Проверка"
+
+msgid "Ready"
+msgstr "Готово"
+
+msgid "Which languages?"
+msgstr "Какие языки?"
+
+msgid "What to translate?"
+msgstr "Что переводить?"
+
+msgid "Where the sound goes"
+msgstr "Куда идёт звук"
+
+msgid "Computer check"
+msgstr "Проверка компьютера"
+
+msgid "Tolmachuk loads the models and translates test speech, to see whether this computer is fast enough. It takes about a minute, and you can skip it and run it later from Settings."
+msgstr "Tolmachuk загружает модели и переводит тестовую речь, чтобы проверить, достаточно ли быстр этот компьютер. Это занимает около минуты; можно пропустить и запустить позже в Настройках."
+
+msgid "Check now"
+msgstr "Проверить сейчас"
+
+msgid "Check again"
+msgstr "Проверить ещё раз"
+
+msgid "Everything is set up. Start translation, then join your call."
+msgstr "Всё настроено. Запустите перевод, потом присоединяйтесь к звонку."
+
+msgid "Every choice can be changed later in Settings."
+msgstr "Любой выбор можно изменить позже в Настройках."
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Start translation"
+msgstr "Начать перевод"
+
+msgid "Skip"
+msgstr "Пропустить"
+
+msgid "Next"
+msgstr "Далее"
+
+msgid "A settings file is already there"
+msgstr "Файл настроек уже есть"
+
+msgid "Tolmachuk found settings made by hand. Set up automatically (your file is kept as config.toml.bak), or keep using it as it is; then languages and devices are changed in Advanced settings."
+msgstr "Tolmachuk нашёл настройки, сделанные вручную. Настройте автоматически (ваш файл сохранится как config.toml.bak) или пользуйтесь им как есть; тогда языки и устройства меняются в Расширенных настройках."
+
+msgid "Set up automatically"
+msgstr "Настроить автоматически"
+
+msgid "Keep my settings"
+msgstr "Оставить мои настройки"
+
+msgid "Stop translation"
+msgstr "Остановить перевод"
+
+msgid "Restart with my settings"
+msgstr "Перезапустить с моими настройками"
+
+msgid "Conversation"
+msgstr "Разговор"
+
+msgid "Show in:"
+msgstr "Показывать:"
+
+msgid "My language"
+msgstr "На моём языке"
+
+msgid "Their language"
+msgstr "На языке собеседника"
+
+msgid "The conversation appears here once translation runs."
+msgstr "Разговор появится здесь, как только начнётся перевод."
+
+msgid "Jump to latest"
+msgstr "К последнему"
+
+msgid "Both languages"
+msgstr "На обоих языках"
+
+msgid "Copy all"
+msgstr "Копировать всё"
+
+msgid "Save…"
+msgstr "Сохранить…"
+
+msgid "Clear"
+msgstr "Очистить"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Apply"
+msgstr "Применить"
+
+msgid "Reset to automatic setup"
+msgstr "Сбросить к автоматическим"
+
+msgid "Advanced settings…"
+msgstr "Расширенные настройки…"
+
+msgid "Check this computer again"
+msgstr "Проверить компьютер ещё раз"
+
+msgid "Models and storage"
+msgstr "Модели и место на диске"
+
+msgid "in use"
+msgstr "используется"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Models folder"
+msgstr "Папка моделей"
+
+msgid "Change…"
+msgstr "Изменить…"
+
+msgid "Use the default"
+msgstr "Стандартная"
+
+msgid "Language"
+msgstr "Язык"
+
+msgid "Tolmachuk in"
+msgstr "Язык Tolmachuk"
+
+msgid "Starting and closing"
+msgstr "Запуск и закрытие"
+
+msgid "Start Tolmachuk when I sign in"
+msgstr "Запускать Tolmachuk при входе в систему"
+
+msgid "About"
+msgstr "О программе"
+
+msgid "Offline speech translation. Nothing you say leaves this computer."
+msgstr "Офлайн-перевод речи. Ничего из вашего разговора не покидает этот компьютер."
+
+msgid "Tolmachuk is free. If it is useful to you, you can support its development."
+msgstr "Tolmachuk бесплатный. Если он вам полезен, вы можете поддержать его разработку."
+
+msgid "Support Tolmachuk"
+msgstr "Поддержать Tolmachuk"
+
+msgid "No models installed yet."
+msgstr "Модели ещё не установлены."
+
+msgid "Libraries and programs"
+msgstr "Библиотеки и программы"
+
+msgid "A download is running"
+msgstr "Идёт загрузка"
+
+msgid "Translation is still running"
+msgstr "Перевод ещё работает"
+
+msgid "Closing stops the download. It resumes where it stopped the next time."
+msgstr "Закрытие остановит загрузку. В следующий раз она продолжится с того же места."
+
+msgid "If you close the window, translation keeps running in the background and uses memory and some processor time."
+msgstr "Если закрыть окно, перевод продолжит работать в фоне и будет занимать память и немного времени процессора."
+
+msgid "Don't ask again"
+msgstr "Больше не спрашивать"
+
+msgid "Stop the download and close"
+msgstr "Остановить загрузку и закрыть"
+
+msgid "Stop translation and close"
+msgstr "Остановить перевод и закрыть"
+
+msgid "Keep running"
+msgstr "Оставить работать"
+
+msgid "Stop translation to check this computer?"
+msgstr "Остановить перевод, чтобы проверить компьютер?"
+
+msgid "The check loads the models on its own and measures how fast they translate. Translation running at the same time would make it slower and the result wrong."
+msgstr "Проверка сама загружает модели и измеряет, как быстро они переводят. Перевод, работающий одновременно, замедлил бы её, и результат был бы неверным."
+
+msgid "Stop translation and check"
+msgstr "Остановить перевод и проверить"
+
+msgid "Clear the conversation?"
+msgstr "Очистить разговор?"
+
+msgid "The lines on screen are removed. They cannot be brought back; save them first if you need them."
+msgstr "Строки на экране будут удалены. Вернуть их нельзя; если они нужны, сначала сохраните их."
+
+msgid "Settings were changed elsewhere"
+msgstr "Настройки изменены в другом месте"
+
+msgid "The settings file was changed outside Tolmachuk (in Advanced settings or by hand). Keep those changes, or reset them to what Tolmachuk chooses?"
+msgstr "Файл настроек изменён вне Tolmachuk (в Расширенных настройках или вручную). Оставить эти изменения или сбросить к тому, что выбирает Tolmachuk?"
+
+msgid "Keep my changes"
+msgstr "Оставить мои изменения"
+
+msgid "Reset"
+msgstr "Сбросить"
+
+msgid "…"
+msgstr "…"
+
+msgid "In the call app's audio settings, choose “{mic}” as the microphone."
+msgstr "В настройках звука программы для звонков выберите «{mic}» как микрофон."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none: Settings › System › Sound › Volume mixer, set the app's output device to “{speaker}”."
+msgstr "В настройках звука программы для звонков выберите «{speaker}» как динамик. Если такого выбора нет: Параметры › Система › Звук › Микшер громкости, задайте для программы устройство вывода «{speaker}»."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none, make “{speaker}” the Mac's output while you call (Control Center › Sound), and choose your headphones in Speak to below."
+msgstr "В настройках звука программы для звонков выберите «{speaker}» как динамик. Если такого выбора нет, сделайте «{speaker}» выходом Mac на время звонка (Пункт управления › Звук), а свои наушники выберите ниже, в «Говорить в»."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker."
+msgstr "В настройках звука программы для звонков выберите «{speaker}» как динамик."
+
+msgid "what you say"
+msgstr "ваша речь"
+
+msgid "what they say"
+msgstr "речь собеседника"
+
+msgid "Too slow: this computer cannot keep up with these models."
+msgstr "Слишком медленно: этот компьютер не успевает за этими моделями."
+
+msgid "The speed could not be measured."
+msgstr "Не удалось измерить скорость."
+
+msgid "Close other programs while you translate."
+msgstr "Закройте другие программы на время перевода."
+
+msgid "Try a lighter model set."
+msgstr "Попробуйте более лёгкий набор моделей."
+
+msgid "install espeak-ng from github.com/espeak-ng/espeak-ng/releases and add it to PATH"
+msgstr "установите espeak-ng с github.com/espeak-ng/espeak-ng/releases и добавьте его в PATH"
+
+msgid "sudo apt install espeak-ng (or your distribution's package)"
+msgstr "sudo apt install espeak-ng (или пакет вашего дистрибутива)"
+
+msgid "Loading the translation model"
+msgstr "Загрузка модели перевода"
+
+msgid "Loading the voice"
+msgstr "Загрузка голоса"
+
+msgid "Loading speech recognition"
+msgstr "Загрузка распознавания речи"
+
+msgid "Opening the audio devices"
+msgstr "Открытие аудиоустройств"
+
+msgid "Model files are missing. Download them in Settings › Models and storage, or set up again."
+msgstr "Не хватает файлов моделей. Скачайте их в Настройки › Модели и место на диске или настройте заново."
+
+msgid "The voice needs espeak-ng, which is not installed. macOS: `brew install espeak-ng`; Windows: install espeak-ng and add it to PATH."
+msgstr "Голосу нужен espeak-ng, а он не установлен. macOS: `brew install espeak-ng`; Windows: установите espeak-ng и добавьте его в PATH."
+
+msgid "Tolmachuk may not use the microphone. macOS: System Settings › Privacy & Security › Microphone; Windows: Settings › Privacy & security › Microphone."
+msgstr "У Tolmachuk нет разрешения на микрофон. macOS: Системные настройки › Конфиденциальность и безопасность › Микрофон; Windows: Параметры › Конфиденциальность и защита › Микрофон."
+
+msgid "Tolmachuk's audio device is not installed: install the Tolmachuk audio driver (Windows) or plug-in (macOS), or choose other devices."
+msgstr "Аудиоустройство Tolmachuk не установлено: установите аудиодрайвер Tolmachuk (Windows) или плагин (macOS) либо выберите другие устройства."
+
+msgid "An audio device in the settings is missing or used by another program. Plug it in, or choose another device."
+msgstr "Аудиоустройства из настроек нет или им пользуется другая программа. Подключите его или выберите другое."
+
+msgid "There is not enough memory for the models. Close other programs, or translate one way only."
+msgstr "Моделям не хватает памяти. Закройте другие программы или переводите только в одну сторону."
+
+msgid "call apps can neither hear the translation nor send their sound to Tolmachuk"
+msgstr "программы для звонков не слышат перевод и не передают свой звук в Tolmachuk"
+
+msgid "call apps cannot hear the translation"
+msgstr "программы для звонков не слышат перевод"
+
+msgid "Tolmachuk cannot hear the call"
+msgstr "Tolmachuk не слышит звонок"
+
+msgid "The system's default microphone is Tolmachuk's own device, so Tolmachuk would hear itself. Choose your microphone here."
+msgstr "Микрофон системы по умолчанию — это устройство самого Tolmachuk, так что Tolmachuk слышал бы сам себя. Выберите здесь свой микрофон."
+
+msgid "The system's default output is Tolmachuk's own device, so the translation would go back into the call. Choose your speakers or headphones here."
+msgstr "Вывод системы по умолчанию — это устройство самого Tolmachuk, так что перевод возвращался бы в звонок. Выберите здесь свои динамики или наушники."
+
+msgid "Windows made the Tolmachuk microphone its default microphone, so other programs hear nothing. Choose your own in Settings › System › Sound."
+msgstr "Windows сделала микрофон Tolmachuk микрофоном по умолчанию, так что другие программы ничего не слышат. Выберите свой в Параметры › Система › Звук."
+
+msgid "Windows made the Tolmachuk speaker its default output, so other programs play where nobody hears them. Choose your own in Settings › System › Sound."
+msgstr "Windows сделала динамик Tolmachuk выводом по умолчанию, так что другие программы звучат туда, где их никто не слышит. Выберите свой в Параметры › Система › Звук."
+
+msgid "Both directions listen to the same microphone, so each would translate everything said. Translate one direction at a time, or use a second microphone for the other person."
+msgstr "Оба направления слушают один и тот же микрофон, так что каждое переводило бы всё сказанное. Переводите в одну сторону за раз или дайте собеседнику второй микрофон."
+
+msgid "What you say: voice"
+msgstr "Ваша речь: голос"
+
+msgid "What they say: voice"
+msgstr "Речь собеседника: голос"
+
+msgid "What you say: translation model"
+msgstr "Ваша речь: модель перевода"
+
+msgid "What they say: translation model"
+msgstr "Речь собеседника: модель перевода"
+
+msgid "Speech translation"
+msgstr "Перевод речи"
+
+msgid "Voice"
+msgstr "Голос"
+
+msgid "Speech recognition"
+msgstr "Распознавание речи"
+
+msgid "Text translation"
+msgstr "Перевод текста"
+
+msgid "GB"
+msgstr "ГБ"
+
+msgid "B"
+msgstr "Б"
+
+msgid "KB"
+msgstr "КБ"
+
+msgid "MB"
+msgstr "МБ"
+
+msgid "TB"
+msgstr "ТБ"
+
+msgid "Keep Tolmachuk in the menu bar when I close the window"
+msgstr "Оставлять Tolmachuk в строке меню, когда я закрываю окно"
+
+msgid "Keep Tolmachuk in the tray when I close the window"
+msgstr "Оставлять Tolmachuk в трее, когда я закрываю окно"
+
+msgid "It starts in the menu bar, without a window."
+msgstr "Он запускается в строке меню, без окна."
+
+msgid "It starts in the tray, by the clock, without a window."
+msgstr "Он запускается в трее возле часов, без окна."
+
+msgid "It opens its window."
+msgstr "Он открывает своё окно."
+
+msgid "Translating {session} with both directions at once…"
+msgstr "Перевод ({session}), оба направления одновременно…"
+
+msgid "Translating {session}…"
+msgstr "Перевод ({session})…"
+
+msgid "The check did not finish: {error}"
+msgstr "Проверка не завершена: {error}"
+
+msgid "{n} s"
+msgstr "{n} с"
+
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. With both directions at once it may fall behind when people talk for long."
+msgstr "Достаточно быстро для одного направления за раз: вы слышите перевод примерно через {delay} после того, как говорящий замолчит. С обоими направлениями одновременно он может отставать, когда говорят долго."
+
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. Both directions at once are too slow."
+msgstr "Достаточно быстро для одного направления за раз: вы слышите перевод примерно через {delay} после того, как говорящий замолчит. Оба направления одновременно — слишком медленно."
+
+msgid "Fast enough: you hear the translation about {delay} after the speaker stops."
+msgstr "Достаточно быстро: вы слышите перевод примерно через {delay} после того, как говорящий замолчит."
+
+msgid "Borderline: you hear the translation about {delay} after the speaker stops, and it may fall behind when people talk for long."
+msgstr "На грани: вы слышите перевод примерно через {delay} после того, как говорящий замолчит, и он может отставать, когда говорят долго."
+
+msgid "Translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
+msgstr "Перевод ({session}) занимает {percent}% длительности речи: он отстаёт всё больше."
+
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
+msgstr "С обоими направлениями одновременно перевод ({session}) занимает {percent}% длительности речи: он отстаёт всё сильнее."
+
+msgid "Translating {session} takes {percent}% of the time it is spoken in: little to spare."
+msgstr "Перевод ({session}) занимает {percent}% длительности речи: запаса почти нет."
+
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: little to spare."
+msgstr "С обоими направлениями одновременно перевод ({session}) занимает {percent}% длительности речи: запаса почти нет."
+
+msgid "The translation of {session} comes {delay} after speech ends."
+msgstr "Перевод ({session}) звучит через {delay} после конца речи."
+
+msgid "{session} was not measured: {problem}."
+msgstr "{session}: не измерено ({problem})."
+
+msgid "Translate in one direction only: in Directions, choose “{choice}”. On its own that direction is fast enough."
+msgstr "Переводите только в одну сторону: в «Направлениях» выберите «{choice}». Отдельно это направление достаточно быстрое."
+
+msgid "Translate one direction at a time: in Directions, choose “{mine}” or “{theirs}”."
+msgstr "Переводите по одному направлению за раз: в «Направлениях» выберите «{mine}» или «{theirs}»."
+
+msgid "Not enough disk space: {need} needed, {free} free."
+msgstr "Не хватает места на диске: нужно {need}, свободно {free}."
+
+msgid "These models need about {need} of memory, and this computer has {total}. They may not start, or be very slow."
+msgstr "Этим моделям нужно около {need} памяти, а в этом компьютере {total}. Они могут не запуститься или работать очень медленно."
+
+msgid "These models need about {need} of memory, and {free} is free now. Close other programs before you translate."
+msgstr "Этим моделям нужно около {need} памяти, а сейчас свободно {free}. Закройте другие программы перед переводом."
+
+msgid "The voices need {program}, which is not installed: {how}."
+msgstr "Голосам нужен {program}, а он не установлен: {how}."
+
+msgid "No language can be translated with {language} yet."
+msgstr "С языком «{language}» пока не переводится ни один язык."
+
+msgid "For {language}: {count} languages, none of them tested yet"
+msgstr "Для языка «{language}»: языков — {count}, ни один ещё не проверен"
+
+msgid "For {language}: {list}"
+msgstr "Для языка «{language}»: {list}"
+
+msgid "{tested}; {count} more, not tested yet"
+msgstr "{tested}; ещё {count}, не проверены"
+
+msgid "{list} and {count} more"
+msgstr "{list} и ещё {count}"
+
+msgid "{language} · not tested"
+msgstr "{language} · не проверено"
+
+msgid "The Tolmachuk audio plug-in is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Аудиоплагин Tolmachuk не установлен, поэтому {what}. Установите его ({source}) и нажмите «Обновить». До тех пор Tolmachuk работает для разговора вживую: выберите здесь микрофон и свои динамики."
+
+msgid "The Tolmachuk audio driver is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Аудиодрайвер Tolmachuk не установлен, поэтому {what}. Установите его ({source}) и нажмите «Обновить». До тех пор Tolmachuk работает для разговора вживую: выберите здесь микрофон и свои динамики."
+
+msgid "Tolmachuk's audio driver cannot be used: {problem}"
+msgstr "Аудиодрайвером Tolmachuk нельзя воспользоваться: {problem}"
+
+msgid "Tolmachuk's devices appear while it translates: start translation, then choose “{mic}” in the call app."
+msgstr "Устройства Tolmachuk появляются, когда он переводит: запустите перевод, потом выберите «{mic}» в программе для звонков."
+
+msgid "{name} (default)"
+msgstr "{name} (по умолчанию)"
+
+msgid "Tolmachuk needs these models ({total} to download). They stay on this computer."
+msgstr "Tolmachuk нужны эти модели (скачать {total}). Они остаются на этом компьютере."
+
+msgid "about {size} of memory"
+msgstr "около {size} памяти"
+
+msgid "Also used: {folders}."
+msgstr "Также используются: {folders}."
+
+msgid "Not copied: {error}"
+msgstr "Не скопировано: {error}"
+
+msgid "Saved to {path}"
+msgstr "Сохранено в {path}"
+
+msgid "Not saved: {error}"
+msgstr "Не сохранено: {error}"
+
+msgid "Free disk space: {free}"
+msgstr "Свободно на диске: {free}"
+
+msgid "Downloading: {done} of {total}"
+msgstr "Загрузка: {done} из {total}"
+
+msgid "To quit, choose “{quit}” in its menu in the menu bar."
+msgstr "Чтобы выйти, выберите «{quit}» в его меню в строке меню."
+
+msgid "To quit, choose “{quit}” in the menu of its tray icon."
+msgstr "Чтобы выйти, выберите «{quit}» в меню его значка в трее."
+
+msgid "Loading models…"
+msgstr "Загрузка моделей…"
+
+msgid "Translating"
+msgstr "Перевод"
+
+msgid "Stopping…"
+msgstr "Остановка…"
+
+msgid "Failed"
+msgstr "Ошибка"
+
+msgid "Restarting with the new settings…"
+msgstr "Перезапуск с новыми настройками…"
+
+msgid "Echo suppression is off: use headphones, or your speakers would be translated again."
+msgstr "Подавление эха выключено: пользуйтесь наушниками, иначе звук из динамиков переводился бы снова."
+
+msgid "Tolmachuk removes the echo of your speakers from your microphone. Headphones still give the cleanest sound."
+msgstr "Tolmachuk убирает из микрофона эхо ваших динамиков. С наушниками звук всё равно чище всего."
+
+msgid "Looking for audio devices…"
+msgstr "Поиск аудиоустройств…"
+
+msgid "My microphone (system default)"
+msgstr "Мой микрофон (по умолчанию в системе)"
+
+msgid "My speakers or headphones (system default)"
+msgstr "Мои динамики или наушники (по умолчанию в системе)"
+
+msgid "The call (Tolmachuk virtual microphone)"
+msgstr "Звонок (виртуальный микрофон Tolmachuk)"
+
+msgid "The call (Tolmachuk virtual speaker)"
+msgstr "Звонок (виртуальный динамик Tolmachuk)"
+
+msgid "All models are installed."
+msgstr "Все модели установлены."
+
+msgid "not spoken"
+msgstr "не озвучено"
+
+msgid "partly spoken"
+msgstr "озвучено частично"
+
+msgid "not translated"
+msgstr "не переведено"
+
+msgid "Copied."
+msgstr "Скопировано."
+
+msgid "Text"
+msgstr "Текст"
+
+msgid "Download the models first, then apply."
+msgstr "Сначала скачайте модели, потом примените."
+
+msgid "Download stopped. It resumes where it stopped next time."
+msgstr "Загрузка остановлена. В следующий раз она продолжится с того же места."
+
+msgid "Downloaded."
+msgstr "Скачано."
+
+msgid "Reading the model list…"
+msgstr "Чтение списка моделей…"
+
+msgid "Translation is running with settings from somewhere else (Advanced settings or the command line)."
+msgstr "Перевод работает с настройками из другого места (Расширенные настройки или командная строка)."
+
+msgid "Translation is running, started from somewhere else."
+msgstr "Перевод работает, запущен из другого места."
+
+msgid "These settings were customized in Advanced settings. Use Reset to automatic setup to change them here."
+msgstr "Эти настройки изменены в Расширенных настройках. Чтобы менять их здесь, нажмите «Сбросить к автоматическим»."
+
+msgid "Settings saved."
+msgstr "Настройки сохранены."
+
+msgid "Loading the models…"
+msgstr "Загрузка моделей…"
+
+msgid "Check stopped."
+msgstr "Проверка остановлена."
+
+msgid "Not checked yet."
+msgstr "Ещё не проверено."
+
+msgid "The first time, macOS asks to let Tolmachuk use the microphone. If you said no: System Settings › Privacy & Security › Microphone, turn Tolmachuk on."
+msgstr "В первый раз macOS просит разрешить Tolmachuk пользоваться микрофоном. Если вы отказали: Системные настройки › Конфиденциальность и безопасность › Микрофон, включите Tolmachuk."
+
+msgid "What you say"
+msgstr "Ваша речь"
+
+msgid "Quiet"
+msgstr "Тихо"
+
+msgid "We hear you"
+msgstr "Вас слышно"
+
+msgid "The call's sound reaches Tolmachuk"
+msgstr "Звук звонка доходит до Tolmachuk"
+
+msgid "We hear them"
+msgstr "Собеседника слышно"
+
+msgid "Tolmachuk uses these models. They stay on this computer."
+msgstr "Tolmachuk использует эти модели. Они остаются на этом компьютере."
+
+msgid "New downloads go to this folder. Models downloaded before stay where they are and are still used."
+msgstr "Новые загрузки идут в эту папку. Модели, скачанные раньше, остаются на месте и по-прежнему используются."
+
+msgid "Set by TOLMACHUK_MODELS for this run."
+msgstr "Задано через TOLMACHUK_MODELS для этого запуска."
+
+msgid "Show Tolmachuk"
+msgstr "Показать Tolmachuk"
+
+msgid "Quit Tolmachuk"
+msgstr "Выйти из Tolmachuk"
+
+msgid "Tolmachuk"
+msgstr "Tolmachuk"
+
+msgid "Tolmachuk: translating"
+msgstr "Tolmachuk: переводит"
+
+msgid "As the system"
+msgstr "Как в системе"
+
+msgid "Not tested yet: the translation and the voice for these languages may be poor or fail."
+msgstr "Ещё не проверено: перевод и голос для этих языков могут быть плохими или не работать."
+
+msgid "Runs the speech translation model."
+msgstr "Запускает модель перевода речи."
+
+msgid "Removes the echo of the speakers from the microphone (WebRTC's echo canceller)."
+msgstr "Убирает из микрофона эхо динамиков (подавитель эха WebRTC)."
+
+msgid "Runs the voices."
+msgstr "Запускает голоса."
+
+msgid "Used by sherpa-onnx."
+msgstr "Используется в sherpa-onnx."
+
+msgid "Runs text translation models."
+msgstr "Запускает модели перевода текста."
+
+msgid "Used by CTranslate2."
+msgstr "Используется в CTranslate2."
+
+msgid "The user interface."
+msgstr "Интерфейс пользователя."
+
+msgid "Not part of Tolmachuk: Tolmachuk runs the copy installed on this computer, as a separate program, to pronounce text for some voices."
+msgstr "Не входит в Tolmachuk: Tolmachuk запускает копию, установленную на этом компьютере, как отдельную программу, чтобы произносить текст для некоторых голосов."
+
+msgid "The Tolmachuk audio driver is based on it."
+msgstr "На нём основан аудиодрайвер Tolmachuk."
+
+msgid "Afrikaans"
+msgstr "африкаанс"
+
+msgid "Albanian"
+msgstr "албанский"
+
+msgid "Arabic"
+msgstr "арабский"
+
+msgid "Armenian"
+msgstr "армянский"
+
+msgid "Azerbaijani"
+msgstr "азербайджанский"
+
+msgid "Basque"
+msgstr "баскский"
+
+msgid "Belarusian"
+msgstr "белорусский"
+
+msgid "Bengali"
+msgstr "бенгальский"
+
+msgid "Bosnian"
+msgstr "боснийский"
+
+msgid "Bulgarian"
+msgstr "болгарский"
+
+msgid "Catalan"
+msgstr "каталанский"
+
+msgid "Chinese"
+msgstr "китайский"
+
+msgid "Croatian"
+msgstr "хорватский"
+
+msgid "Czech"
+msgstr "чешский"
+
+msgid "Danish"
+msgstr "датский"
+
+msgid "Dutch"
+msgstr "нидерландский"
+
+msgid "English"
+msgstr "английский"
+
+msgid "Estonian"
+msgstr "эстонский"
+
+msgid "Filipino"
+msgstr "филиппинский"
+
+msgid "Finnish"
+msgstr "финский"
+
+msgid "French"
+msgstr "французский"
+
+msgid "Galician"
+msgstr "галисийский"
+
+msgid "Georgian"
+msgstr "грузинский"
+
+msgid "German"
+msgstr "немецкий"
+
+msgid "Greek"
+msgstr "греческий"
+
+msgid "Gujarati"
+msgstr "гуджарати"
+
+msgid "Hebrew"
+msgstr "иврит"
+
+msgid "Hindi"
+msgstr "хинди"
+
+msgid "Hungarian"
+msgstr "венгерский"
+
+msgid "Icelandic"
+msgstr "исландский"
+
+msgid "Indonesian"
+msgstr "индонезийский"
+
+msgid "Irish"
+msgstr "ирландский"
+
+msgid "Italian"
+msgstr "итальянский"
+
+msgid "Japanese"
+msgstr "японский"
+
+msgid "Kannada"
+msgstr "каннада"
+
+msgid "Kazakh"
+msgstr "казахский"
+
+msgid "Korean"
+msgstr "корейский"
+
+msgid "Kurdish"
+msgstr "курдский"
+
+msgid "Latvian"
+msgstr "латышский"
+
+msgid "Lithuanian"
+msgstr "литовский"
+
+msgid "Luxembourgish"
+msgstr "люксембургский"
+
+msgid "Macedonian"
+msgstr "македонский"
+
+msgid "Malay"
+msgstr "малайский"
+
+msgid "Malayalam"
+msgstr "малаялам"
+
+msgid "Maltese"
+msgstr "мальтийский"
+
+msgid "Marathi"
+msgstr "маратхи"
+
+msgid "Nepali"
+msgstr "непальский"
+
+msgid "Norwegian Bokmål"
+msgstr "норвежский (букмол)"
+
+msgid "Norwegian Nynorsk"
+msgstr "норвежский (нюнорск)"
+
+msgid "Persian"
+msgstr "персидский"
+
+msgid "Polish"
+msgstr "польский"
+
+msgid "Portuguese"
+msgstr "португальский"
+
+msgid "Punjabi"
+msgstr "панджаби"
+
+msgid "Romanian"
+msgstr "румынский"
+
+msgid "Russian"
+msgstr "русский"
+
+msgid "Serbian"
+msgstr "сербский"
+
+msgid "Slovak"
+msgstr "словацкий"
+
+msgid "Slovenian"
+msgstr "словенский"
+
+msgid "Spanish"
+msgstr "испанский"
+
+msgid "Swahili"
+msgstr "суахили"
+
+msgid "Swedish"
+msgstr "шведский"
+
+msgid "Tamil"
+msgstr "тамильский"
+
+msgid "Telugu"
+msgstr "телугу"
+
+msgid "Thai"
+msgstr "тайский"
+
+msgid "Turkish"
+msgstr "турецкий"
+
+msgid "Ukrainian"
+msgstr "украинский"
+
+msgid "Urdu"
+msgstr "урду"
+
+msgid "Uzbek"
+msgstr "узбекский"
+
+msgid "Vietnamese"
+msgstr "вьетнамский"
+
+msgid "Welsh"
+msgstr "валлийский"

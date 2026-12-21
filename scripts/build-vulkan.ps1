@@ -1,6 +1,6 @@
-# Builds tolmachd with GPU offload for llama.cpp through Vulkan (Windows) and
-# puts it into target\release next to tolmach-gui, so `.\target\release\tolmach-gui`
-# runs the GPU build. Also builds tolmach-gui (normal build) if it is missing.
+# Builds tolmachukd with GPU offload for llama.cpp through Vulkan (Windows) and
+# puts it into target\release next to tolmachuk-gui, so `.\target\release\tolmachuk-gui`
+# runs the GPU build. Also builds tolmachuk-gui (normal build) if it is missing.
 #
 # Needs: Visual Studio 2022 with the C++ workload, the Vulkan SDK (VULKAN_SDK
 # set by its installer), LLVM (libclang) and Rust.
@@ -15,7 +15,7 @@
 #   .\scripts\build-vulkan.ps1 -Drive U:    # if T: is taken
 #
 # Keep using the same drive letter: cargo remembers paths, another letter
-# means a full rebuild. Stop tolmachd/tolmach-gui before running it.
+# means a full rebuild. Stop tolmachukd/tolmachuk-gui before running it.
 param(
     [ValidatePattern('^[A-Za-z]:$')] [string] $Drive = 'T:'
 )
@@ -42,15 +42,15 @@ if (-not $env:LIBCLANG_PATH) {
     $env:LIBCLANG_PATH = $llvm
 }
 
-$running = Get-Process tolmachd, tolmach-gui -ErrorAction SilentlyContinue
-if ($running) { throw "stop tolmachd / tolmach-gui first (running: $($running.ProcessName -join ', '))" }
+$running = Get-Process tolmachukd, tolmachuk-gui -ErrorAction SilentlyContinue
+if ($running) { throw "stop tolmachukd / tolmachuk-gui first (running: $($running.ProcessName -join ', '))" }
 
 # --- the GUI: a normal build, if it is not there yet -------------------------
-if (-not (Test-Path (Join-Path $release 'tolmach-gui.exe'))) {
+if (-not (Test-Path (Join-Path $release 'tolmachuk-gui.exe'))) {
     Push-Location $repo
     try {
-        cargo build --release -p tolmach-gui
-        if ($LASTEXITCODE -ne 0) { throw "building tolmach-gui failed ($LASTEXITCODE)" }
+        cargo build --release -p tolmachuk-gui
+        if ($LASTEXITCODE -ne 0) { throw "building tolmachuk-gui failed ($LASTEXITCODE)" }
     } finally { Pop-Location }
 }
 
@@ -78,9 +78,9 @@ try {
 
     Push-Location $repo
     try {
-        cargo build --release -p tolmachd --features vulkan
+        cargo build --release -p tolmachukd --features vulkan
         if ($LASTEXITCODE -ne 0) {
-            throw "building tolmachd failed ($LASTEXITCODE). If CMake says the generator does not match, run: " +
+            throw "building tolmachukd failed ($LASTEXITCODE). If CMake says the generator does not match, run: " +
                 "`$env:CARGO_TARGET_DIR='$Drive\vk'; cargo clean --release -p llama-cpp-sys-2 -p ct2rs-sys -p sentencepiece-sys"
         }
     } finally { Pop-Location }
@@ -91,9 +91,9 @@ try {
 # --- into target\release -----------------------------------------------------
 $vk = Join-Path $target 'vk\release'
 New-Item -ItemType Directory -Force $release | Out-Null
-Copy-Item (Join-Path $vk 'tolmachd.exe') $release -Force
+Copy-Item (Join-Path $vk 'tolmachukd.exe') $release -Force
 # sherpa-onnx / ONNX Runtime libraries the binary loads from its own folder
 Get-ChildItem $vk -Filter *.dll | Copy-Item -Destination $release -Force
 
-Write-Host "`nVulkan build of tolmachd copied to $release"
+Write-Host "`nVulkan build of tolmachukd copied to $release"
 Write-Host 'Set gpu_layers = 99 in a `kind = "llama"` engine to run the model on the GPU.'

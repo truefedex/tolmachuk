@@ -253,7 +253,7 @@ impl App {
 
     fn models_page(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new(format!(
-            "Tolmach needs these models ({}). They stay on this computer.",
+            "Tolmachuk needs these models ({}). They stay on this computer.",
             human_size(self.total)
         ))
         .size(15.0));
@@ -506,8 +506,8 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let started = Instant::now();
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Tolmach (egui prototype)").with_inner_size([980.0, 680.0]),
+        viewport: egui::ViewportBuilder::default().with_title("Tolmachuk (egui prototype)").with_inner_size([980.0, 680.0]),
         ..Default::default()
     };
-    eframe::run_native("tolmach-egui-spike", options, Box::new(move |cc| Ok(Box::new(App::new(cc, started)))))
+    eframe::run_native("tolmachuk-egui-spike", options, Box::new(move |cc| Ok(Box::new(App::new(cc, started)))))
 }

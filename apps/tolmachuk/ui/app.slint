@@ -1,0 +1,1387 @@
+// The simple app's window. Texts are marked with @tr for translation
+// (Phase 10); texts the Rust side builds live in src/strings.rs.
+
+import { AboutSlint, Button, CheckBox, ComboBox, ListView, Palette, ProgressIndicator, ScrollView, TabWidget } from "std-widgets.slint";
+
+export struct ModelRow {
+    role: string,
+    name: string,
+    languages: string,
+    size: string,
+    license: string,
+    license-url: string,
+    source-url: string,
+    installed: bool,
+    progress: float,
+}
+
+export struct InstalledRow {
+    id: string,
+    name: string,
+    size: string,
+    used: bool,
+}
+
+export struct CreditItem {
+    title: string,
+    detail: string,
+    license: string,
+    license-url: string,
+    source-url: string,
+}
+
+export struct ChoiceRow {
+    label: string,
+    options: [string],
+    current: int,
+}
+
+export struct MeterItem {
+    label: string,
+    // 0..1
+    fill: float,
+    // loud enough to be taken as speech
+    heard: bool,
+    text: string,
+}
+
+export struct LineItem {
+    me: bool,
+    time: string,
+    text: string,
+    // not final yet, or the original standing in for a translation to come
+    grey: bool,
+    // 0 spoken (or not yet), 1 not spoken, 2 partly spoken
+    mark: int,
+    // the font for the text's language ("" = the default) and its direction
+    font: string,
+    rtl: bool,
+}
+
+component Heading inherits Text {
+    font-size: 20px;
+    font-weight: 700;
+    wrap: word-wrap;
+}
+
+component Note inherits Text {
+    color: #888;
+    wrap: word-wrap;
+}
+
+component Link inherits Rectangle {
+    in property <string> text;
+    in property <string> url;
+    callback open(string);
+    min-height: t.preferred-height;
+    preferred-width: t.preferred-width;
+    t := Text {
+        x: 0;
+        text: root.text;
+        color: ta.has-hover ? #6aa5ff : #3b7ddd;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open(root.url); }
+    }
+}
+
+// A model or library on the About page, with its license and source.
+component CreditRow inherits VerticalLayout {
+    in property <CreditItem> item;
+    callback open(string);
+    spacing: 2px;
+    Text {
+        text: root.item.title;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+    if root.item.detail != "": Note { text: root.item.detail; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 14px;
+        Link {
+            text: root.item.license;
+            url: root.item.license-url;
+            open(u) => { root.open(u); }
+        }
+        Link {
+            text: @tr("Source");
+            url: root.item.source-url;
+            open(u) => { root.open(u); }
+        }
+    }
+}
+
+component Labeled inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 10px;
+    Text {
+        text: root.label;
+        width: 150px;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+// ------------------------------------------------------------ pages ----
+
+component LanguagesPage inherits VerticalLayout {
+    in property <[string]> my-languages;
+    in property <[string]> their-languages;
+    in-out property <int> my-index;
+    in-out property <int> their-index;
+    in property <string> partners-note;
+    in property <bool> enabled: true;
+    callback changed();
+    spacing: 10px;
+    Labeled {
+        label: @tr("I speak");
+        ComboBox {
+            model: root.my-languages;
+            current-index <=> root.my-index;
+            enabled: root.enabled;
+            selected => { root.changed(); }
+        }
+    }
+    Labeled {
+        label: @tr("They speak");
+        ComboBox {
+            model: root.their-languages;
+            current-index <=> root.their-index;
+            enabled: root.enabled;
+            selected => { root.changed(); }
+        }
+    }
+    Note { text: root.partners-note; }
+}
+
+// One item of a radio list.
+component RadioItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: row.preferred-height;
+    row := HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            border-width: 2px;
+            border-color: !root.enabled ? #555 : root.selected ? Palette.accent-background : ta.has-hover ? #aaa : #888;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: !root.enabled ? #555 : Palette.accent-background;
+                visible: root.selected;
+            }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            color: root.enabled ? Palette.foreground : #777;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component DirectionsPage inherits VerticalLayout {
+    in-out property <int> directions;
+    in property <[bool]> direction-ok: [true, true, true];
+    in property <bool> enabled: true;
+    callback changed();
+    spacing: 8px;
+    // one choice of three: a radio list (a checkable Button would keep
+    // its own checked state and leave the others checked)
+    for label[i] in [@tr("Both ways"), @tr("Only what I say"), @tr("Only what they say")]: RadioItem {
+        text: label;
+        selected: root.directions == i;
+        enabled: root.enabled && root.direction-ok[i];
+        clicked => {
+            if root.directions != i {
+                root.directions = i;
+                root.changed();
+            }
+        }
+    }
+}
+
+
+component DevicesPage inherits VerticalLayout {
+    in property <bool> show-out;
+    in property <bool> show-in;
+    in property <[string]> out-listen-options;
+    in property <[string]> out-speak-options;
+    in property <[string]> in-listen-options;
+    in property <[string]> in-speak-options;
+    in-out property <int> out-listen;
+    in-out property <int> out-speak;
+    in-out property <int> in-listen;
+    in-out property <int> in-speak;
+    // remove what Tolmachuk plays to speakers from the microphone (shown
+    // when a direction listens to a microphone)
+    in property <bool> show-echo;
+    in-out property <bool> echo-cancel;
+    in property <string> note;
+    in property <bool> enabled: true;
+    // warnings about the routing, and where the devices go in the call app
+    in property <[string]> warnings;
+    in property <string> out-help;
+    in property <string> in-help;
+    callback changed();
+    callback refresh();
+    spacing: 10px;
+    for w in root.warnings: Rectangle {
+        background: #dca02822;
+        border-radius: 4px;
+        VerticalLayout {
+            padding: 8px;
+            Text {
+                text: w;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.show-out: VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: @tr("What I say");
+            font-weight: 600;
+        }
+        Labeled {
+            label: @tr("Listen to");
+            ComboBox {
+                model: root.out-listen-options;
+                current-index <=> root.out-listen;
+                enabled: root.enabled;
+                selected => { root.changed(); }
+            }
+        }
+        Labeled {
+            label: @tr("Speak to");
+            ComboBox {
+                model: root.out-speak-options;
+                current-index <=> root.out-speak;
+                enabled: root.enabled;
+                selected => { root.changed(); }
+            }
+        }
+        if root.out-help != "": Note { text: root.out-help; }
+    }
+    if root.show-in: VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: @tr("What they say");
+            font-weight: 600;
+        }
+        Labeled {
+            label: @tr("Listen to");
+            ComboBox {
+                model: root.in-listen-options;
+                current-index <=> root.in-listen;
+                enabled: root.enabled;
+                selected => { root.changed(); }
+            }
+        }
+        Labeled {
+            label: @tr("Speak to");
+            ComboBox {
+                model: root.in-speak-options;
+                current-index <=> root.in-speak;
+                enabled: root.enabled;
+                selected => { root.changed(); }
+            }
+        }
+        if root.in-help != "": Note { text: root.in-help; }
+    }
+    if root.show-echo: CheckBox {
+        text: @tr("Suppress echo (headphones are not needed)");
+        checked <=> root.echo-cancel;
+        enabled: root.enabled;
+        toggled => { root.changed(); }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        Note {
+            text: root.note;
+            vertical-alignment: center;
+        }
+        Button {
+            text: @tr("Refresh");
+            clicked => { root.refresh(); }
+        }
+    }
+}
+
+// The places where another package can be chosen (the translation model).
+component PackageChoices inherits VerticalLayout {
+    in property <[ChoiceRow]> rows;
+    in property <bool> enabled: true;
+    callback choose(int, int);
+    spacing: 8px;
+    for r[i] in root.rows: VerticalLayout {
+        spacing: 4px;
+        Text {
+            text: r.label;
+            wrap: word-wrap;
+        }
+        ComboBox {
+            model: r.options;
+            current-index: r.current;
+            enabled: root.enabled;
+            selected => { root.choose(i, self.current-index); }
+        }
+    }
+}
+
+component ModelsPage inherits VerticalLayout {
+    in property <[ModelRow]> rows;
+    in property <string> total;
+    in property <string> free;
+    in property <bool> downloading;
+    in property <bool> ready;
+    in property <float> overall;
+    in property <string> status;
+    // what the static check found (memory, disk, programs), one per line
+    in property <string> warning;
+    in property <bool> can-download: true;
+    callback download();
+    callback cancel();
+    callback open-url(string);
+    spacing: 10px;
+    Text {
+        text: root.total;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    for m in root.rows: Rectangle {
+        border-width: 1px;
+        border-color: #8884;
+        border-radius: 6px;
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 14px;
+            VerticalLayout {
+                horizontal-stretch: 2;
+                Note { text: m.role; font-size: 12px; }
+                Text { text: m.name; font-weight: 600; }
+                Text { text: m.languages; font-size: 12px; }
+            }
+            Text {
+                text: m.size;
+                width: 80px;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                horizontal-stretch: 2;
+                alignment: center;
+                Link {
+                    text: m.license;
+                    url: m.license-url;
+                    open(u) => { root.open-url(u); }
+                }
+                Link {
+                    text: @tr("Source");
+                    url: m.source-url;
+                    open(u) => { root.open-url(u); }
+                }
+            }
+            VerticalLayout {
+                width: 150px;
+                alignment: center;
+                if m.installed: Text { text: @tr("Installed"); color: #2e9d63; }
+                if !m.installed: ProgressIndicator { progress: m.progress; }
+            }
+        }
+    }
+    Note { text: root.free; }
+    if root.warning != "": Text {
+        text: root.warning;
+        color: #c08a1e;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        Note {
+            text: root.status;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.downloading: ProgressIndicator {
+            width: 200px;
+            progress: root.overall;
+        }
+        if !root.ready && !root.downloading: Button {
+            text: @tr("Download");
+            horizontal-stretch: 0;
+            primary: true;
+            enabled: root.can-download;
+            clicked => { root.download(); }
+        }
+        if root.downloading: Button {
+            text: @tr("Cancel");
+            clicked => { root.cancel(); }
+        }
+    }
+}
+
+// The computer check: its result, and a button to run it.
+component CheckPanel inherits VerticalLayout {
+    in property <bool> checking;
+    in property <float> progress;
+    in property <string> status;
+    // -1 not checked, 0 fast enough, 1 borderline, 2 too slow, 3 not measured
+    in property <int> level: -1;
+    in property <string> headline;
+    in property <[string]> details;
+    in property <bool> can-check;
+    in property <string> button-text;
+    callback check();
+    callback cancel();
+    spacing: 8px;
+    if root.level >= 0 && !root.checking: Text {
+        text: root.headline;
+        font-size: 15px;
+        font-weight: 600;
+        wrap: word-wrap;
+        color: root.level == 0 ? #2e9d63 : root.level == 1 ? #c08a1e : root.level == 2 ? #d0453a : Palette.foreground;
+    }
+    if !root.checking: VerticalLayout {
+        spacing: 4px;
+        for d in root.details: Text {
+            text: "• " + d;
+            wrap: word-wrap;
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        if !root.checking: Button {
+            text: root.button-text;
+            primary: root.level < 0;
+            enabled: root.can-check;
+            clicked => { root.check(); }
+        }
+        if root.checking: ProgressIndicator {
+            width: 200px;
+            progress: root.progress;
+        }
+        if root.checking: Button {
+            text: @tr("Cancel");
+            clicked => { root.cancel(); }
+        }
+        Note {
+            text: root.status;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <bool> me;
+    // as wide as the longer label in every row, so the texts line up
+    width: max(56px, them.preferred-width + 16px);
+    them := Text {
+        text: @tr("Them");
+        font-size: 12px;
+        font-weight: 600;
+        visible: false;
+    }
+    height: 22px;
+    border-radius: 11px;
+    background: root.me ? #2f6fde : #2e9d63;
+    Text {
+        text: root.me ? @tr("Me") : @tr("Them");
+        color: white;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// One phrase: who, when, and its text in the chosen language. The text is a
+// read-only TextInput, so part of it can be selected and copied.
+component LineRow inherits Rectangle {
+    in property <LineItem> line;
+    background: root.line.me ? #2f6fde18 : #2e9d6318;
+    border-radius: 6px;
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: start;
+            Chip { me: root.line.me; }
+        }
+        Text {
+            text: root.line.time;
+            color: #888;
+            font-size: 12px;
+            width: 60px;
+            vertical-alignment: top;
+        }
+        VerticalLayout {
+            spacing: 2px;
+            TextInput {
+                text: root.line.text;
+                read-only: true;
+                wrap: word-wrap;
+                color: root.line.grey ? #999 : Palette.foreground;
+                font-size: 15px;
+                font-family: root.line.font;
+                horizontal-alignment: root.line.rtl ? right : left;
+            }
+            if root.line.mark != 0: Text {
+                text: root.line.mark == 1 ? @tr("Not spoken: the translation fell too far behind") : @tr("Partly spoken: the translation fell too far behind");
+                color: #c08a1e;
+                font-size: 11px;
+            }
+        }
+    }
+}
+
+component Modal inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <length> box-height: 210px;
+    background: #00000088;
+    TouchArea { }
+    Rectangle {
+        width: min(520px, root.width - 40px);
+        height: root.box-height;
+        background: Palette.background;
+        border-radius: 8px;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #0006;
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            Text {
+                text: root.title;
+                font-size: 17px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.text;
+                wrap: word-wrap;
+            }
+            @children
+        }
+    }
+}
+
+// ----------------------------------------------------------- window ----
+
+export component AppWindow inherits Window {
+    title: "Tolmachuk";
+    preferred-width: 900px;
+    preferred-height: 680px;
+    min-width: 620px;
+    min-height: 480px;
+
+    // 0 = setup, 1 = main window, 2 = a hand-written config was found
+    in-out property <int> screen;
+    in-out property <int> step;
+    in property <bool> can-next;
+    in property <string> setup-error;
+
+    // shared by setup and Settings
+    in property <[string]> my-languages;
+    in property <[string]> their-languages;
+    in-out property <int> my-index;
+    in-out property <int> their-index;
+    in property <string> partners-note;
+    in-out property <int> directions;
+    in property <[bool]> direction-ok: [true, true, true];
+    in property <bool> show-out: true;
+    in property <bool> show-in: true;
+    in property <[string]> out-listen-options;
+    in property <[string]> out-speak-options;
+    in property <[string]> in-listen-options;
+    in property <[string]> in-speak-options;
+    in-out property <int> out-listen;
+    in-out property <int> out-speak;
+    in-out property <int> in-listen;
+    in-out property <int> in-speak;
+    in property <string> devices-note;
+    in property <bool> show-echo;
+    in-out property <bool> echo-cancel: true;
+    in property <[string]> route-warnings;
+    in property <string> out-help;
+    in property <string> in-help;
+    in property <[MeterItem]> meters;
+
+    in property <[ModelRow]> model-rows;
+    in property <string> models-total;
+    in property <string> free-space;
+    in property <bool> downloading;
+    in property <bool> models-ready;
+    in property <float> overall;
+    in property <string> download-status;
+    in property <string> models-warning;
+    in property <bool> can-download: true;
+    in property <bool> checking;
+    in property <bool> can-check;
+    in property <float> check-progress;
+    in property <string> check-status;
+    in property <int> check-level: -1;
+    in property <string> check-headline;
+    in property <[string]> check-details;
+    in-out property <bool> ask-check-stop;
+
+    // main window
+    in property <bool> translating;
+    in property <int> state-kind; // 0 stopped, 1 busy, 2 running, 3 failed
+    in property <string> state-text: @tr("Stopped");
+    in property <string> hint-text;
+    in property <string> banner;
+    in property <bool> offer-restart;
+    in-out property <int> tab;
+    in property <[LineItem]> lines;
+    in-out property <bool> show-theirs;
+    in-out property <bool> save-both;
+    in-out property <bool> follow: true;
+    in property <string> conversation-note;
+    in-out property <bool> ask-clear;
+    in property <bool> settings-readonly;
+    in property <bool> settings-dirty;
+    in property <string> settings-note;
+    in property <[InstalledRow]> installed;
+    in property <string> version;
+    in property <[CreditItem]> model-credits;
+    in property <[ChoiceRow]> package-choices;
+    in-out property <bool> autostart;
+    in property <[string]> ui-languages;
+    in-out property <int> ui-language;
+    callback language-changed(int);
+    in property <string> autostart-note;
+    callback autostart-toggled(bool);
+    in-out property <bool> keep-in-tray;
+    in property <string> keep-in-tray-text;
+    in property <string> keep-in-tray-note;
+    // shown once the tray icon is made (none on some Linux desktops)
+    in property <bool> has-tray;
+    callback keep-in-tray-toggled(bool);
+    callback choose-package(int, int);
+    in property <string> models-folder;
+    in property <string> models-folder-note;
+    in property <bool> can-change-folder: true;
+    in property <bool> folder-chosen;
+    callback choose-models-folder();
+    callback default-models-folder();
+    in property <[CreditItem]> library-credits;
+
+    // modals
+    in-out property <bool> ask-close;
+    in property <bool> ask-close-download;
+    in-out property <bool> dont-ask;
+    in-out property <bool> ask-edited;
+
+    callback next();
+    callback back();
+    callback settings-changed();
+    callback refresh-devices();
+    callback download();
+    callback cancel-download();
+    callback open-url(string);
+    callback toggle();
+    callback restart-with-ours();
+    callback apply();
+    callback reset-setup();
+    callback advanced();
+    callback remove-model(string);
+    callback hand-choice(int);
+    callback close-choice(int);
+    callback edited-choice(int);
+    callback show-changed();
+    callback copy-all();
+    callback save-conversation();
+    callback clear-conversation();
+    callback check-computer();
+    callback cancel-check();
+    callback check-stop-choice(int);
+
+    if root.screen == 0: VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 6px;
+            for name[i] in [@tr("Languages"), @tr("Directions"), @tr("Sound"), @tr("Models"), @tr("Check"), @tr("Ready")]: Text {
+                text: (i + 1) + ". " + name;
+                color: i == root.step ? Palette.foreground : #999;
+                font-weight: i == root.step ? 700 : 400;
+            }
+        }
+        if root.step == 0: VerticalLayout {
+            spacing: 12px;
+            Heading { text: @tr("Which languages?"); }
+            LanguagesPage {
+                my-languages: root.my-languages;
+                their-languages: root.their-languages;
+                my-index <=> root.my-index;
+                their-index <=> root.their-index;
+                partners-note: root.partners-note;
+                changed => { root.settings-changed(); }
+            }
+        }
+        if root.step == 1: VerticalLayout {
+            spacing: 12px;
+            Heading { text: @tr("What to translate?"); }
+            DirectionsPage {
+                directions <=> root.directions;
+                direction-ok: root.direction-ok;
+                changed => { root.settings-changed(); }
+            }
+        }
+        if root.step == 2: ScrollView {
+          vertical-stretch: 1;
+          VerticalLayout {
+            alignment: start;
+            spacing: 12px;
+            Heading { text: @tr("Where the sound goes"); }
+            DevicesPage {
+                show-out: root.show-out;
+                show-in: root.show-in;
+                out-listen-options: root.out-listen-options;
+                out-speak-options: root.out-speak-options;
+                in-listen-options: root.in-listen-options;
+                in-speak-options: root.in-speak-options;
+                out-listen <=> root.out-listen;
+                out-speak <=> root.out-speak;
+                in-listen <=> root.in-listen;
+                in-speak <=> root.in-speak;
+                show-echo: root.show-echo;
+                echo-cancel <=> root.echo-cancel;
+                note: root.devices-note;
+                warnings: root.route-warnings;
+                out-help: root.out-help;
+                in-help: root.in-help;
+                changed => { root.settings-changed(); }
+                refresh => { root.refresh-devices(); }
+            }
+          }
+        }
+        if root.step == 3: ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 12px;
+                Heading { text: @tr("Models"); }
+                PackageChoices {
+                    rows: root.package-choices;
+                    enabled: !root.downloading;
+                    choose(i, k) => { root.choose-package(i, k); }
+                }
+                ModelsPage {
+                    rows: root.model-rows;
+                    total: root.models-total;
+                    free: root.free-space;
+                    downloading: root.downloading;
+                    ready: root.models-ready;
+                    overall: root.overall;
+                    status: root.download-status;
+                    warning: root.models-warning;
+                    can-download: root.can-download;
+                    download => { root.download(); }
+                    cancel => { root.cancel-download(); }
+                    open-url(u) => { root.open-url(u); }
+                }
+            }
+        }
+        if root.step == 4: VerticalLayout {
+            spacing: 12px;
+            Heading { text: @tr("Computer check"); }
+            Text {
+                text: @tr("Tolmachuk loads the models and translates test speech, to see whether this computer is fast enough. It takes about a minute, and you can skip it and run it later from Settings.");
+                wrap: word-wrap;
+            }
+            CheckPanel {
+                checking: root.checking;
+                progress: root.check-progress;
+                status: root.check-status;
+                level: root.check-level;
+                headline: root.check-headline;
+                details: root.check-details;
+                can-check: root.can-check;
+                button-text: root.check-level < 0 ? @tr("Check now") : @tr("Check again");
+                check => { root.check-computer(); }
+                cancel => { root.cancel-check(); }
+            }
+        }
+        if root.step == 5: VerticalLayout {
+            spacing: 12px;
+            Heading { text: @tr("Ready"); }
+            Text {
+                text: @tr("Everything is set up. Start translation, then join your call.");
+                wrap: word-wrap;
+            }
+            Note { text: @tr("Every choice can be changed later in Settings."); }
+        }
+        if root.step != 2 && root.step != 3: Rectangle { vertical-stretch: 1; }
+        Text {
+            text: root.setup-error;
+            color: #d0453a;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            if root.step > 0: Button {
+                text: @tr("Back");
+                enabled: !root.downloading && !root.checking;
+                clicked => { root.back(); }
+            }
+            Button {
+                text: root.step == 5 ? @tr("Start translation") : root.step == 4 && root.check-level < 0 ? @tr("Skip") : @tr("Next");
+                primary: true;
+                enabled: root.can-next && !root.downloading && !root.checking;
+                clicked => { root.next(); }
+            }
+        }
+    }
+
+    if root.screen == 2: VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        alignment: start;
+        Heading { text: @tr("A settings file is already there"); }
+        Text {
+            text: @tr("Tolmachuk found settings made by hand. Set up automatically (your file is kept as config.toml.bak), or keep using it as it is; then languages and devices are changed in Advanced settings.");
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Button {
+                text: @tr("Set up automatically");
+                primary: true;
+                clicked => { root.hand-choice(0); }
+            }
+            Button {
+                text: @tr("Keep my settings");
+                clicked => { root.hand-choice(1); }
+            }
+        }
+    }
+
+    if root.screen == 1: VerticalLayout {
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 14px;
+            Button {
+                text: root.translating ? @tr("Stop translation") : @tr("Start translation");
+                primary: !root.translating;
+                min-width: 180px;
+                horizontal-stretch: 0;
+                enabled: !root.checking;
+                clicked => { root.toggle(); }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 5px;
+                        background: root.state-kind == 2 ? #2e9d63 : root.state-kind == 1 ? #dca028 : root.state-kind == 3 ? #d0453a : #999;
+                    }
+                    Text {
+                        text: root.state-text;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.hint-text != "": Text {
+                    text: root.hint-text;
+                    color: #c08a1e;
+                    wrap: word-wrap;
+                }
+                for m in root.meters: HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: m.label;
+                        width: 170px;
+                        color: #888;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 140px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: #8884;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * m.fill;
+                            height: parent.height;
+                            border-radius: 4px;
+                            background: m.heard ? #2e9d63 : #999;
+                            animate width { duration: 400ms; }
+                        }
+                    }
+                    Text {
+                        text: m.text;
+                        color: m.heard ? #2e9d63 : #888;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        if root.banner != "": Rectangle {
+            background: #dca02822;
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 10px;
+                Text {
+                    text: root.banner;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                if root.offer-restart: Button {
+                    text: @tr("Restart with my settings");
+                    clicked => { root.restart-with-ours(); }
+                }
+            }
+        }
+        TabWidget {
+            current-index <=> root.tab;
+            Tab {
+                title: @tr("Conversation");
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Show in:");
+                            vertical-alignment: center;
+                        }
+                        Button {
+                            text: @tr("My language");
+                            primary: !root.show-theirs;
+                            clicked => {
+                                root.show-theirs = false;
+                                root.show-changed();
+                            }
+                        }
+                        Button {
+                            text: @tr("Their language");
+                            primary: root.show-theirs;
+                            clicked => {
+                                root.show-theirs = true;
+                                root.show-changed();
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    if root.conversation-note != "": Note {
+                        text: root.conversation-note;
+                        wrap: word-wrap;
+                    }
+                    if root.lines.length == 0: Note {
+                        text: @tr("The conversation appears here once translation runs.");
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        list := ListView {
+                            width: parent.width;
+                            height: parent.height;
+                            for line in root.lines: VerticalLayout {
+                                padding-bottom: 4px;
+                                LineRow { line: line; }
+                            }
+                            // Stick to the bottom while the user is there.
+                            changed content-height => {
+                                if (root.follow) {
+                                    self.content-y = min(0px, self.visible-height - self.content-height);
+                                }
+                            }
+                            scrolled => {
+                                root.follow = self.content-y <= self.visible-height - self.content-height + 4px;
+                            }
+                        }
+                        if !root.follow && root.lines.length > 0: Button {
+                            text: @tr("Jump to latest");
+                            primary: true;
+                            x: parent.width - self.width - 20px;
+                            y: parent.height - self.height - 12px;
+                            clicked => {
+                                root.follow = true;
+                                list.content-y = min(0px, list.visible-height - list.content-height);
+                            }
+                        }
+                    }
+                    // Below the conversation, so the two rows of buttons fit
+                    // a narrow window in every language.
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle { horizontal-stretch: 1; }
+                        CheckBox {
+                            text: @tr("Both languages");
+                            checked <=> root.save-both;
+                        }
+                        Button {
+                            text: @tr("Copy all");
+                            enabled: root.lines.length > 0;
+                            clicked => { root.copy-all(); }
+                        }
+                        Button {
+                            text: @tr("Save…");
+                            enabled: root.lines.length > 0;
+                            clicked => { root.save-conversation(); }
+                        }
+                        Button {
+                            text: @tr("Clear");
+                            enabled: root.lines.length > 0;
+                            clicked => { root.ask-clear = true; }
+                        }
+                    }
+                }
+            }
+            Tab {
+                title: @tr("Settings");
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 14px;
+                        if root.settings-note != "": Text {
+                            text: root.settings-note;
+                            color: #c08a1e;
+                            wrap: word-wrap;
+                        }
+                        LanguagesPage {
+                            enabled: !root.settings-readonly;
+                            my-languages: root.my-languages;
+                            their-languages: root.their-languages;
+                            my-index <=> root.my-index;
+                            their-index <=> root.their-index;
+                            partners-note: root.partners-note;
+                            changed => { root.settings-changed(); }
+                        }
+                        DirectionsPage {
+                            enabled: !root.settings-readonly;
+                            directions <=> root.directions;
+                            direction-ok: root.direction-ok;
+                            changed => { root.settings-changed(); }
+                        }
+                        DevicesPage {
+                            enabled: !root.settings-readonly;
+                            show-out: root.show-out;
+                            show-in: root.show-in;
+                            out-listen-options: root.out-listen-options;
+                            out-speak-options: root.out-speak-options;
+                            in-listen-options: root.in-listen-options;
+                            in-speak-options: root.in-speak-options;
+                            out-listen <=> root.out-listen;
+                            out-speak <=> root.out-speak;
+                            in-listen <=> root.in-listen;
+                            in-speak <=> root.in-speak;
+                            show-echo: root.show-echo;
+                            echo-cancel <=> root.echo-cancel;
+                            note: root.devices-note;
+                            warnings: root.route-warnings;
+                            out-help: root.out-help;
+                            in-help: root.in-help;
+                            changed => { root.settings-changed(); }
+                            refresh => { root.refresh-devices(); }
+                        }
+                        PackageChoices {
+                            rows: root.package-choices;
+                            enabled: !root.settings-readonly && !root.downloading;
+                            choose(i, k) => { root.choose-package(i, k); }
+                        }
+                        if !root.models-ready || root.downloading: ModelsPage {
+                            rows: root.model-rows;
+                            total: root.models-total;
+                            free: root.free-space;
+                            downloading: root.downloading;
+                            ready: root.models-ready;
+                            overall: root.overall;
+                            status: root.download-status;
+                            warning: root.models-warning;
+                            can-download: root.can-download;
+                            download => { root.download(); }
+                            cancel => { root.cancel-download(); }
+                            open-url(u) => { root.open-url(u); }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            Button {
+                                text: @tr("Apply");
+                                primary: true;
+                                enabled: root.settings-dirty && root.models-ready && !root.settings-readonly && !root.downloading;
+                                clicked => { root.apply(); }
+                            }
+                            Button {
+                                text: @tr("Reset to automatic setup");
+                                clicked => { root.reset-setup(); }
+                            }
+                            Button {
+                                text: @tr("Advanced settings…");
+                                clicked => { root.advanced(); }
+                            }
+                        }
+                        Text {
+                            text: @tr("Computer check");
+                            font-weight: 600;
+                        }
+                        CheckPanel {
+                            checking: root.checking;
+                            progress: root.check-progress;
+                            status: root.check-status;
+                            level: root.check-level;
+                            headline: root.check-headline;
+                            details: root.check-details;
+                            can-check: root.can-check;
+                            button-text: @tr("Check this computer again");
+                            check => { root.check-computer(); }
+                            cancel => { root.cancel-check(); }
+                        }
+                        Text {
+                            text: @tr("Models and storage");
+                            font-weight: 600;
+                        }
+                        for m in root.installed: HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: m.name;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: m.size;
+                                width: 90px;
+                                vertical-alignment: center;
+                            }
+                            if m.used: Note {
+                                text: @tr("in use");
+                                width: 130px;
+                                vertical-alignment: center;
+                            }
+                            if !m.used: Button {
+                                text: @tr("Delete");
+                                enabled: !root.translating;
+                                clicked => { root.remove-model(m.id); }
+                            }
+                        }
+                        Note { text: root.free-space; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: @tr("Models folder");
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.models-folder;
+                                color: #888;
+                                horizontal-stretch: 1;
+                                // a path has no spaces: break it anywhere
+                                wrap: char-wrap;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                text: @tr("Change…");
+                                enabled: root.can-change-folder && !root.translating && !root.downloading && !root.checking;
+                                clicked => { root.choose-models-folder(); }
+                            }
+                            if root.folder-chosen: Button {
+                                text: @tr("Use the default");
+                                enabled: root.can-change-folder && !root.translating && !root.downloading && !root.checking;
+                                clicked => { root.default-models-folder(); }
+                            }
+                        }
+                        Note { text: root.models-folder-note; }
+                        Text {
+                            text: @tr("Language");
+                            font-weight: 600;
+                        }
+                        Labeled {
+                            label: @tr("Tolmachuk in");
+                            ComboBox {
+                                model: root.ui-languages;
+                                current-index <=> root.ui-language;
+                                selected => { root.language-changed(self.current-index); }
+                            }
+                        }
+                        Text {
+                            text: @tr("Starting and closing");
+                            font-weight: 600;
+                        }
+                        CheckBox {
+                            text: @tr("Start Tolmachuk when I sign in");
+                            checked <=> root.autostart;
+                            toggled => { root.autostart-toggled(self.checked); }
+                        }
+                        Note { text: root.autostart-note; }
+                        if root.has-tray: CheckBox {
+                            text: root.keep-in-tray-text;
+                            checked <=> root.keep-in-tray;
+                            toggled => { root.keep-in-tray-toggled(self.checked); }
+                        }
+                        if root.has-tray: Note { text: root.keep-in-tray-note; }
+                    }
+                }
+            }
+            Tab {
+                title: @tr("About");
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 10px;
+                        Heading { text: "Tolmachuk " + root.version; }
+                        Text {
+                            text: @tr("Offline speech translation. Nothing you say leaves this computer.");
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Tolmachuk is free. If it is useful to you, you can support its development.");
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Link {
+                                text: @tr("Support Tolmachuk") + " (donatello.to/truefedex)";
+                                url: "https://donatello.to/truefedex";
+                                open(u) => { root.open-url(u); }
+                            }
+                        }
+                        Text {
+                            text: @tr("Models");
+                            font-weight: 600;
+                        }
+                        if root.model-credits.length == 0: Note { text: @tr("No models installed yet."); }
+                        for c in root.model-credits: CreditRow {
+                            item: c;
+                            open(u) => { root.open-url(u); }
+                        }
+                        Text {
+                            text: @tr("Libraries and programs");
+                            font-weight: 600;
+                        }
+                        for c in root.library-credits: CreditRow {
+                            item: c;
+                            open(u) => { root.open-url(u); }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            AboutSlint {
+                                preferred-height: 160px;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.ask-close: Modal {
+        title: root.ask-close-download ? @tr("A download is running") : @tr("Translation is still running");
+        text: root.ask-close-download
+            ? @tr("Closing stops the download. It resumes where it stopped the next time.")
+            : @tr("If you close the window, translation keeps running in the background and uses memory and some processor time.");
+        if !root.ask-close-download: CheckBox {
+            text: @tr("Don't ask again");
+            checked <=> root.dont-ask;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button {
+                text: root.ask-close-download ? @tr("Stop the download and close") : @tr("Stop translation and close");
+                primary: true;
+                clicked => { root.close-choice(0); }
+            }
+            if !root.ask-close-download: Button {
+                text: @tr("Keep running");
+                clicked => { root.close-choice(1); }
+            }
+            Button {
+                text: @tr("Cancel");
+                clicked => { root.close-choice(2); }
+            }
+        }
+    }
+
+    if root.ask-check-stop: Modal {
+        title: @tr("Stop translation to check this computer?");
+        text: @tr("The check loads the models on its own and measures how fast they translate. Translation running at the same time would make it slower and the result wrong.");
+        box-height: 200px;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button {
+                text: @tr("Stop translation and check");
+                primary: true;
+                clicked => { root.check-stop-choice(0); }
+            }
+            Button {
+                text: @tr("Cancel");
+                clicked => { root.check-stop-choice(1); }
+            }
+        }
+    }
+
+    if root.ask-clear: Modal {
+        title: @tr("Clear the conversation?");
+        text: @tr("The lines on screen are removed. They cannot be brought back; save them first if you need them.");
+        box-height: 190px;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button {
+                text: @tr("Clear");
+                primary: true;
+                clicked => {
+                    root.ask-clear = false;
+                    root.clear-conversation();
+                }
+            }
+            Button {
+                text: @tr("Cancel");
+                clicked => { root.ask-clear = false; }
+            }
+        }
+    }
+
+    if root.ask-edited: Modal {
+        title: @tr("Settings were changed elsewhere");
+        text: @tr("The settings file was changed outside Tolmachuk (in Advanced settings or by hand). Keep those changes, or reset them to what Tolmachuk chooses?");
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button {
+                text: @tr("Keep my changes");
+                primary: true;
+                clicked => { root.edited-choice(0); }
+            }
+            Button {
+                text: @tr("Reset");
+                clicked => { root.edited-choice(1); }
+            }
+            Button {
+                text: @tr("Cancel");
+                clicked => { root.edited-choice(2); }
+            }
+        }
+    }
+}

@@ -6,7 +6,7 @@ L = several weeks.
 
 ## Decision
 
-`tolmachd` moves from the cascade (ASR → MT → TTS) to `ast` + TTS:
+`tolmachukd` moves from the cascade (ASR → MT → TTS) to `ast` + TTS:
 
 - one model hears the speech and gives both the source text and the
   translation;
@@ -102,7 +102,7 @@ Costs:
   - its audio encoder (`gemma4a` in `mtmd`);
   - `llama_lazy_mode` in `llama.h`.
 - **`mtmd`.** `llama-cpp-2` has an `mtmd` feature with audio input
-  (`MtmdBitmap::from_audio_data`). `tolmach-llama` does not enable it yet.
+  (`MtmdBitmap::from_audio_data`). `tolmachuk-llama` does not enable it yet.
 - **Lazy mode is not reachable from Rust.**
   - `llama-cpp-2` keeps its raw model params crate-private and has no setter
     for `lazy_mode`.
@@ -136,9 +136,9 @@ Costs:
 | Step | Size | Done when |
 |---|---|---|
 | **A1. Short replies, ru ↔ uk and the Mac** | S | Gemma 4 E2B and E4B, and Canary, run on three sets. First, our short replies in en, ru and uk ("Да", "Привет!", "Пока!", "Ok", numbers, names, times). Second, FLEURS ru ↔ uk. Third, the FLEURS sets on the M4 Pro (Metal). Failures are written down, with a fix to try: the prompt, a minimum length, or a list of fixed phrases |
-| **A2. The `ast` role in `tolmach-core`** | S/M | Dry runs and the pipeline tests pass with a stub `ast` engine (details below) |
+| **A2. The `ast` role in `tolmachuk-core`** | S/M | Dry runs and the pipeline tests pass with a stub `ast` engine (details below) |
 | **A3. The Gemma 4 engine** | M | `bench` through the `ast` path gives the section 6 numbers again on the i5 for E2B and E4B, within noise, with lazy mode on |
-| **A4. Config, tools and downloads** | S/M | Someone can set up the `ast` path with the tools we have today: `check`, `engines`, `bench`, `tolmach-gui`, the example configs and `download-models.sh` |
+| **A4. Config, tools and downloads** | S/M | Someone can set up the `ast` path with the tools we have today: `check`, `engines`, `bench`, `tolmachuk-gui`, the example configs and `download-models.sh` |
 | **A5. Live calls** | S | Both directions run with TTS in a real call for 30 minutes or more, on the Mac (Metal) and on Windows (Vulkan). We judge en ↔ ru and en ↔ uk by ear, and prefer the result to the cascade. Memory with TTS is within 6 GB |
 | **A6. The cascade goes** | S/M | The ASR and MT code, crates and presets are removed (list below). The docs describe the `ast` path |
 | **A7. Canary-1B-v2** | S to check, M to add | A short link test of each route on macOS and Windows, then an engine on the route that passes. It is the fast option for en ↔ X on weak computers |
@@ -166,7 +166,7 @@ Order:
 ### A2. The `ast` role
 
 Done on 2026-12-17: the trait, the role, the `ast` session field, the stage,
-a stub engine, `tolmachd dry-run --ast`, and a third mode in `tolmach-gui`.
+a stub engine, `tolmachukd dry-run --ast`, and a third mode in `tolmachuk-gui`.
 
 - **Trait.** `AstEngine` (`Send + Sync`) gives the sample rate and opens a
   per-session `AstSession`.
@@ -196,7 +196,7 @@ a stub engine, `tolmachd dry-run --ast`, and a third mode in `tolmach-gui`.
 
 ### A3. The Gemma 4 engine
 
-- A new kind in `tolmach-llama`, `llama_ast`, with `model`, `mmproj`,
+- A new kind in `tolmachuk-llama`, `llama_ast`, with `model`, `mmproj`,
   `gpu_layers` and `lazy = true` in its config.
 - It uses the speech-translation prompt from the model card:
   - the audio goes after the text;
@@ -221,7 +221,7 @@ a stub engine, `tolmachd dry-run --ast`, and a third mode in `tolmach-gui`.
   Letting `on_partial` return "stop" is cheap while no real engine implements
   the trait, and costs a change to every engine later.
 
-**Done on 2026-12-17** in `crates/tolmach-llama/src/ast.rs`:
+**Done on 2026-12-17** in `crates/tolmachuk-llama/src/ast.rs`:
 
 - **Config.** `model`, `mmproj`, `gpu_layers`, `lazy` (default on), and
   `threads`, `context_size`, `batch_size`, `max_tokens`, `prompt`.
@@ -293,10 +293,10 @@ release.
 
 ### A4. Config, tools and downloads
 
-A2 already did some of this: `tolmach-gui` has a third session mode (speech
-to translated text, then TTS) with an `ast` engine picker, `tolmachd check`
-shows `ast` sessions, `tolmachd engines` lists `ast` kinds, and
-`tolmachd dry-run --ast` runs the path with a stub. `bench` still refuses
+A2 already did some of this: `tolmachuk-gui` has a third session mode (speech
+to translated text, then TTS) with an `ast` engine picker, `tolmachukd check`
+shows `ast` sessions, `tolmachukd engines` lists `ast` kinds, and
+`tolmachukd dry-run --ast` runs the path with a stub. `bench` still refuses
 `ast` sessions.
 
 - `catalog.rs` knows Gemma 4's languages. The card says "35+" without a
@@ -305,7 +305,7 @@ shows `ast` sessions, `tolmachd engines` lists `ast` kinds, and
 - `bench` measures the `ast` path: the time to the first piece of
   translation, to the whole translation, then TTS. Then it gives A3's check:
   the section 6 numbers again for E2B and E4B.
-- `tolmach-gui` edits `ast` engines and sessions.
+- `tolmachuk-gui` edits `ast` engines and sessions.
 - `config/models.example.toml` uses the `ast` path.
 - `download-models.sh` gets presets `ast-gemma-4-e2b` and `ast-gemma-4-e4b`,
   pinned to a commit and a SHA-256.
@@ -344,7 +344,7 @@ shows `ast` sessions, `tolmachd engines` lists `ast` kinds, and
     as `llama-server` does: E2B's two directions take 4.19 GB (peak working
     set; private 4.70 GB) instead of 4.29 GB.
   - A debug log gives the time to tokenize, to evaluate the prompt and to
-    generate (`--log tolmach_llama=debug`).
+    generate (`--log tolmachuk_llama=debug`).
 
 **A3's check**: `bench` on the 24 FLEURS sentences per direction of section
 6, stub TTS, Vulkan on the Iris Xe, `gpu_layers = 99`, lazy mode on.
@@ -540,7 +540,7 @@ original levels: their loud frames (95th percentile) are at −48 to
   splits.
 
 **Soak: both directions with real TTS for 30 minutes**, on the i5 (Vulkan,
-Iris Xe). `tolmachd run` ran the example config, each session reading a WAV
+Iris Xe). `tolmachukd run` ran the example config, each session reading a WAV
 in real time and writing one.
 - **The input**: a made-up conversation of the FLEURS sentences
   (normalized), ru on one side and en on the other, taking turns with 1–2 s
@@ -619,8 +619,8 @@ in real time and writing one.
     said around it is either the recited instruction or real speech
     misheard or cut short ("Chef", "Scoliosis", "Супергигант", "Доброе
     утро"). None is another answer to noise.
-  - A dropped phrase leaves nothing on screen: `tolmach-gui` and
-    `tolmachd run` show only the final source text.
+  - A dropped phrase leaves nothing on screen: `tolmachuk-gui` and
+    `tolmachukd run` show only the final source text.
 - **Checked first on the saved answers**, with no GPU: it catches all 16
   noise answers and the 16 other "Когда", and drops none of the real
   phrases (the answers to the 96 FLEURS sentences, the soak's 244). The
@@ -691,44 +691,44 @@ into the call. The log is the only record.
   - an ordinary conversation, with short replies, numbers and names,
     sometimes talking at once, and some noise (typing, a cough).
 - **On the Mac (Metal):**
-  1. `git pull`, then `cargo build --release -p tolmachd -p tolmach-gui`.
+  1. `git pull`, then `cargo build --release -p tolmachukd -p tolmachuk-gui`.
      The first build at the new `llama-cpp-2` pin fetches llama.cpp's
      history, about 450 MB. Metal is on by default. This pin has not been
      built on the Mac yet.
   2. Models: `scripts/download-models.sh`, then `scripts/download-models.sh
      ast-gemma-4-e4b tts-piper-uk`. Piper needs `brew install espeak-ng`.
   3. The real tests first (commands in `CLAUDE.md`): `real_ast` with E2B,
-     then E4B, `TOLMACH_TEST_GPU_LAYERS=99`. Note their times.
-  4. The audio plug-in, `drivers/macos/tolmach-audio` (`build.sh --test`,
+     then E4B, `TOLMACHUK_TEST_GPU_LAYERS=99`. Note their times.
+  4. The audio plug-in, `drivers/macos/tolmachuk-audio` (`build.sh --test`,
      `install.sh`). `virtual_mic` and `virtual_speaker` in the config are
-     its "Tolmach Mic" and "Tolmach Speaker". In the call app, the mic is
-     "Tolmach Mic" and the speaker "Tolmach Speaker".
+     its "Tolmachuk Mic" and "Tolmachuk Speaker". In the call app, the mic is
+     "Tolmachuk Mic" and the speaker "Tolmachuk Speaker".
 - **On Windows (Vulkan):**
   1. `scripts/build-vulkan.ps1` (Vulkan SDK, VS 2022 and LLVM).
-  2. The audio driver, `drivers/windows/tolmach-vad` (`build.ps1`). It is
-     installed on the team's laptop. In the call app, the mic is "Tolmach
-     Virtual Microphone" and the speaker "Tolmach Virtual Speaker".
+  2. The audio driver, `drivers/windows/tolmachuk-vad` (`build.ps1`). It is
+     installed on the team's laptop. In the call app, the mic is "Tolmachuk
+     Virtual Microphone" and the speaker "Tolmachuk Virtual Speaker".
 - **On both:**
-  - **The config.** `tolmachd` and `tolmach-gui` read the default path
-    unless given `-c`: `~/Library/Application Support/tolmach/config.toml`
-    on macOS, `%APPDATA%\tolmach\config.toml` on Windows. A config from
-    before A4 there is a cascade; with no file, `tolmach-gui` shows the
+  - **The config.** `tolmachukd` and `tolmachuk-gui` read the default path
+    unless given `-c`: `~/Library/Application Support/tolmachuk/config.toml`
+    on macOS, `%APPDATA%\tolmachuk\config.toml` on Windows. A config from
+    before A4 there is a cascade; with no file, `tolmachuk-gui` shows the
     stub example, also a cascade. Keep the old file for the comparison
     and copy `config/models.example.toml` in its place, or load it in
-    `tolmach-gui` (the path, then Load, then Save). `tolmachd check` shows
+    `tolmachuk-gui` (the path, then Load, then Save). `tolmachukd check` shows
     `ast=…` for each session.
   - **For en ↔ uk**, in both sessions write `uk` for `ru`, and in
     `them-to-me` `tts = "tts_uk"`.
   - You hear the other side's translation on the default output.
-  - Run `tolmachd -c <config> --log info,tolmachd=debug,tolmach_llama=debug
-    run > call.log 2> call.err` in a terminal. `tolmach-gui` shows the
+  - Run `tolmachukd -c <config> --log info,tolmachukd=debug,tolmachuk_llama=debug
+    run > call.log 2> call.err` in a terminal. `tolmachuk-gui` shows the
     subtitles of that daemon too; a daemon it starts itself keeps no
     log.
-  - Before the call, `tolmachd -c <config> bench --say "…"` once per
+  - Before the call, `tolmachukd -c <config> bench --say "…"` once per
     session checks the models and voices.
   - Note memory every 30 s. On the Mac:
-    `while sleep 30; do date +%T; ps -o rss= -p $(pgrep -x tolmachd); done > call.mem`
-    (kB). On Windows, the working set and private bytes of `tolmachd`.
+    `while sleep 30; do date +%T; ps -o rss= -p $(pgrep -x tolmachukd); done > call.mem`
+    (kB). On Windows, the working set and private bytes of `tolmachukd`.
   - Speak first and check that every phrase gets a `heard:` line. If
     phrases are missing, lower `min_level_dbfs` to −55.
   - Read the `warmed up … silence="…"` lines in `call.err`: what each
@@ -763,14 +763,14 @@ into the call. The log is the only record.
   - `asr_stage` and `mt_stage`, and `Processor::Cascade`;
   - the `asr` and `mt` config fields and registry roles.
 - **Crates:**
-  - `tolmach-ct2`, the whole crate, with its CTranslate2 build;
-  - the ASR modules of `tolmach-sherpa` (`online.rs`, `offline.rs`).
+  - `tolmachuk-ct2`, the whole crate, with its CTranslate2 build;
+  - the ASR modules of `tolmachuk-sherpa` (`online.rs`, `offline.rs`).
     `tts.rs` and `espeak.rs` stay;
-  - the MT kind of `tolmach-llama` (TranslateGemma).
+  - the MT kind of `tolmachuk-llama` (TranslateGemma).
 - **Models and presets:** Nemotron, Parakeet, quickmt and TranslateGemma, in
   `download-models.sh`, `catalog.rs`, the example configs and the tests.
-- **Tools:** the ASR and MT parts of `bench`, `check` and `tolmach-gui`.
-- **`tolmachd translate`** (text only) uses an MT engine today. Gemma 4
+- **Tools:** the ASR and MT parts of `bench`, `check` and `tolmachuk-gui`.
+- **`tolmachukd translate`** (text only) uses an MT engine today. Gemma 4
   also translates text, so the `ast` engine can get a text mode, or the
   command goes. Decide in A6.
 - **Old configs.** A config with `asr`/`mt` sessions fails `check` with a
