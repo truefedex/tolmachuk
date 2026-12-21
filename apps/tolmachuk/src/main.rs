@@ -487,8 +487,7 @@ impl App {
             self.partners.push(self.draft.their_language.clone());
         }
         let cat = self.cat;
-        let tested = flow::tested_languages(cat);
-        let option = |l: &Lang| s::language_option(l, tested.iter().any(|t| t.same_language(l)));
+        let option = |l: &Lang| s::language_label(l);
         ui.set_my_languages(strings(self.my_langs.iter().map(option)));
         ui.set_my_index(self.my_langs.iter().position(|l| *l == self.draft.my_language).unwrap_or(0) as i32);
         let mine = &self.draft.my_language;

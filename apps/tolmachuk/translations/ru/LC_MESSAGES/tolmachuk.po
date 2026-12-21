@@ -513,9 +513,6 @@ msgstr "{tested}; ещё {count}, не проверены"
 msgid "{list} and {count} more"
 msgstr "{list} и ещё {count}"
 
-msgid "{language} · not tested"
-msgstr "{language} · не проверено"
-
 msgid "The Tolmachuk audio plug-in is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmachuk works in person: choose a microphone and your speakers here."
 msgstr "Аудиоплагин Tolmachuk не установлен, поэтому {what}. Установите его ({source}) и нажмите «Обновить». До тех пор Tolmachuk работает для разговора вживую: выберите здесь микрофон и свои динамики."
 

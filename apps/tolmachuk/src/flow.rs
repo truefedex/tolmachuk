@@ -148,12 +148,6 @@ pub fn my_languages(cat: &Catalogue) -> Vec<Lang> {
     v
 }
 
-/// The languages the team has tried in some pair: tested packages and
-/// pairs only.
-pub fn tested_languages(cat: &Catalogue) -> Vec<Lang> {
-    cat.my_languages(&RecommendOptions::default())
-}
-
 /// Whether `mine` and `theirs` were tried together, in some direction.
 pub fn pair_tested(cat: &Catalogue, mine: &Lang, theirs: &Lang) -> bool {
     Directions::ALL.iter().any(|d| cat.works(mine, theirs, *d, &RecommendOptions::default()))

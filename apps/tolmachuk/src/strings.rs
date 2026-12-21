@@ -304,15 +304,6 @@ pub fn language_list(all: &[&str], chosen: &[&str]) -> String {
     trf("{list} and {count} more", &[("list", &named.join(", ")), ("count", &count)])
 }
 
-/// A language in a list, marked when the team has not tried it.
-pub fn language_option(l: &Lang, tested: bool) -> String {
-    if tested {
-        language_label(l)
-    } else {
-        trf("{language} · not tested", &[("language", &language_label(l))])
-    }
-}
-
 /// The state line's languages: "Russian → English".
 pub fn route(source: &Lang, target: &Lang) -> String {
     format!("{} → {}", lang_name(source), lang_name(target))
@@ -630,7 +621,6 @@ mod tests {
             "For Russian: English; 40 more, not tested yet"
         );
         assert_eq!(partners_note(&Lang::new("de"), &[], 42), "For German: 42 languages, none of them tested yet");
-        assert_eq!(language_option(&Lang::new("de"), false), "Deutsch (German) · not tested");
         assert_eq!(language_list(&["English", "Russian"], &["Russian"]), "English, Russian");
         let many = ["A", "B", "C", "D", "E", "F", "G", "H"];
         assert_eq!(language_list(&many, &["B", "H"]), "B, H and 6 more");
