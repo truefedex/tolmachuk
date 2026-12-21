@@ -35,8 +35,15 @@ pub fn list() -> tolmachuk_core::Result<Vec<DeviceInfo>> {
 
 fn find(host: &cpal::Host, name: Option<&str>, input: bool) -> tolmachuk_core::Result<cpal::Device> {
     match name {
+        // With no device of that direction (a Mac mini has no microphone)
+        // cpal on macOS still returns one, the unknown object, which fails
+        // later with an obscure OSStatus '!obj'.
         None => if input { host.default_input_device() } else { host.default_output_device() }
-            .ok_or_else(|| anyhow!("no default {} device", if input { "input" } else { "output" })),
+            .filter(|d| if input { d.supports_input() } else { d.supports_output() })
+            .ok_or_else(|| match input {
+                true => anyhow!("no default input device: connect a microphone, or choose an input in the settings"),
+                false => anyhow!("no default output device: connect speakers or headphones, or choose an output in the settings"),
+            }),
         Some(want) => find_named(host, want, input, false),
     }
 }
