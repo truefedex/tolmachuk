@@ -344,6 +344,8 @@ fn show_report(ui: &AppWindow, report: Option<&SelftestReport>) {
     ui.set_check_level(match r.verdict.level {
         Level::Pass => 0,
         Level::Borderline => 1,
+        // usable one direction at a time: a warning, not a failure
+        Level::Fail if r.verdict.one_at_a_time == Some(Level::Pass) => 1,
         Level::Fail => 2,
         Level::Unknown => 3,
     });
@@ -525,7 +527,7 @@ impl App {
         self.show_dirty();
     }
 
-    /// The Sound step's warnings and the call app's help.
+    /// The Sound step's warnings and where the devices go in the call app.
     fn show_routing(&self) {
         let ui = self.ui();
         let os = Os::current();
@@ -539,27 +541,15 @@ impl App {
         }
         ui.set_route_warnings(strings(texts));
         let (mic, speaker) = flow::call_routes(&self.draft);
-        let app = routing::app(self.app_file.call_app.as_deref());
-        ui.set_show_call_app(mic || speaker);
-        ui.set_call_app(routing::apps().iter().position(|a| a.id == app.id).unwrap_or(0) as i32);
         let mut out_help = Vec::new();
         if mic {
-            out_help.push(app.mic_help(os));
+            out_help.push(routing::mic_help(os));
         }
         if os == Os::MacOs {
             out_help.push(s::MIC_PERMISSION_MACOS().to_string());
         }
         ui.set_out_help(out_help.join("\n").into());
-        ui.set_in_help(if speaker { app.speaker_help(os) } else { String::new() }.into());
-    }
-
-    fn call_app_changed(&mut self) {
-        let i = self.ui().get_call_app().max(0) as usize;
-        if let Some(a) = routing::apps().get(i) {
-            self.app_file.call_app = Some(a.id.clone());
-            let _ = self.app_file.save(&self.app_path);
-        }
-        self.show_routing();
+        ui.set_in_help(if speaker { routing::speaker_help(os) } else { String::new() }.into());
     }
 
     /// Apply is offered only when the draft differs from what was saved
@@ -615,7 +605,7 @@ impl App {
                 .map(|c| ChoiceRow {
                     label: s::package_place(c.direction, c.role).into(),
                     options: strings(c.options.iter().filter_map(|id| self.cat.get(id)).map(|p| {
-                        s::package_option(p, c.recommended.as_deref() == Some(p.id.as_str()))
+                        s::package_option(p)
                     })),
                     current: c.current as i32,
                 })
@@ -1037,7 +1027,6 @@ impl App {
     /// language changes).
     fn show_texts(&self) {
         let ui = self.ui();
-        ui.set_call_apps(strings(routing::apps().iter().map(|a| a.label())));
         ui.set_library_credits(credit_items(credits::libraries(Os::current())));
         ui.set_autostart_note(s::autostart_note(Os::current()).into());
         let system = i18n::LANGUAGES.iter().find(|(c, _)| *c == app_language(None)).map_or("English", |l| l.1);
@@ -1423,7 +1412,6 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     on!(on_next, |a| a.next());
     on!(on_back, |a| a.back());
     on!(on_settings_changed, |a| a.settings_changed());
-    on!(on_call_app_changed, |a| a.call_app_changed());
     on!(on_refresh_devices, |a| {
         a.device_list = None;
         a.devices.refresh();
@@ -1654,11 +1642,8 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 let os = Os::current();
                 let notes = [flow::RouteNote::Missing { mic: true, speaker: true }, flow::RouteNote::SameMicrophone];
                 ui.set_route_warnings(strings(notes.iter().map(|n| s::route_note(n, os))));
-                let zoom = routing::app(Some("zoom"));
-                ui.set_show_call_app(true);
-                ui.set_call_app(0);
-                ui.set_out_help(zoom.mic_help(os).into());
-                ui.set_in_help(zoom.speaker_help(os).into());
+                ui.set_out_help(routing::mic_help(os).into());
+                ui.set_in_help(routing::speaker_help(os).into());
             }
             34 => snap("sound-warnings.png"),
             35 => {

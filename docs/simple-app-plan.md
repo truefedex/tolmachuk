@@ -55,9 +55,8 @@ Settings.
    - **What they say.** Listen to *the call* (Tolmach virtual speaker) or a
      microphone. Speak to *my headphones* (the system default or a chosen
      device).
-   - **Help text** for each operating system and call app (Zoom, Teams,
-     Meet in a browser, Discord, Telegram): what to choose there and where
-     that setting is.
+   - **Help text** for each operating system: which of Tolmach's devices
+     to choose in the call app (no help per call app: see phase 9).
    - **Warnings.** Use headphones, because there is no echo suppression.
      - On macOS: the microphone permission is not granted, or the Tolmach
        audio device is not installed.
@@ -1352,31 +1351,21 @@ device choices:
   said; translate one direction at a time, or use a second microphone.
   This is the "not handled" case of the original plan, now reported.
 
-**Help for the call app**, as data: `apps/tolmach/data/call-apps.toml`,
-compiled in (`src/routing.rs`). One text per app and system (`windows`,
-`macos`, `linux`, or `any`), with `{mic}` and `{speaker}` replaced by
-that system's names of Tolmach's devices. The apps are Zoom, Microsoft
-Teams, Google Meet (Chrome or Edge, "reload the page if it is not in the
-list"), Discord, Telegram, WhatsApp and "Another app".
+**Where the devices go in the call app** (`src/routing.rs`): one general
+hint per device, with that system's names of Tolmach's devices.
 
-- A *Call app* choice on the Sound step and in Settings, shown when a
-  direction uses the call. It is kept in `app.toml` (`call_app`), not in
-  the config.
-- The app's text for the microphone is shown under *What I say*, and the
-  one for the speaker under *What they say*. On Windows the speaker text
-  of an app without its own speaker setting adds *Settings › System ›
-  Sound › Volume mixer*.
+- Under *What I say*: in the call app's audio settings, choose Tolmach's
+  microphone. Under *What they say*: choose Tolmach's speaker. On Windows
+  the speaker hint adds *Settings › System › Sound › Volume mixer* for an
+  app without its own speaker setting.
 - On macOS such an app needs the Mac's output set to Tolmach Speaker, so
-  the text also says to choose your headphones in *Speak to*. Otherwise
+  the hint also says to choose your headphones in *Speak to*. Otherwise
   the default-device check above fires.
 - On macOS, *What I say* also explains the microphone permission (System
   Settings › Privacy & Security › Microphone).
-- **The texts are not checked by hand** (`checked = ""` for every app). The
-  Zoom, Teams, Meet and Discord paths are what those apps have shown for
-  years. For Telegram and WhatsApp no reliable path was found, so their
-  texts are generic ("in its call settings"; "during a call, the menu
-  (…)") with the system-level fallback. Try them in the apps, then fill
-  in `checked`.
+- **No help per call app (removed 2026-12-21).** A *Call app* choice
+  (Zoom, Teams, Meet, Discord, Telegram, WhatsApp) with a text for each
+  looked redundant in the team's tests: the general hint says the same.
 
 **Level meters** on the main screen while translating (`flow::meters`), one
 per running session:

@@ -243,9 +243,20 @@ pub enum Level {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Reason {
     /// Cannot keep up (real-time factor at or over [`RTF_FAIL`]).
-    TooSlow { session: String, rtf: f64 },
+    /// `together`: measured with every direction running at once.
+    TooSlow {
+        session: String,
+        rtf: f64,
+        #[serde(default)]
+        together: bool,
+    },
     /// Keeps up with little headroom ([`RTF_PASS`] or over).
-    Slow { session: String, rtf: f64 },
+    Slow {
+        session: String,
+        rtf: f64,
+        #[serde(default)]
+        together: bool,
+    },
     /// The translation comes late.
     LongDelay { session: String, end_to_end_ms: f64 },
     NotMeasured { session: String, problem: String },
@@ -256,6 +267,8 @@ pub enum Reason {
 pub enum Suggestion {
     /// Translate only this direction: on its own it is fast enough.
     OneDirection { session: String },
+    /// Every direction on its own is fast enough: translate one at a time.
+    OneAtATime,
     CloseOtherPrograms,
     /// The catalogue has lighter models for these languages.
     LighterModels,
@@ -272,6 +285,10 @@ pub struct Verdict {
     pub reasons: Vec<Reason>,
     #[serde(default)]
     pub suggestions: Vec<Suggestion>,
+    /// With two directions: the level of each running on its own (the
+    /// worst of them), when both were measured that way.
+    #[serde(default)]
+    pub one_at_a_time: Option<Level>,
 }
 
 /// `speed` decides the real-time factor, `delay` the end-to-end delay.
@@ -303,19 +320,31 @@ pub fn verdict(results: &[DirectionResult], lighter: bool) -> Verdict {
         let session = r.session.clone();
         let delay = r.alone.as_ref().unwrap_or(t);
         end_to_end = Some(end_to_end.map_or(delay.end_to_end_ms, |e| e.max(delay.end_to_end_ms)));
+        let together = r.together.is_some();
         if t.rtf >= RTF_FAIL {
-            reasons.push(Reason::TooSlow { session: session.clone(), rtf: t.rtf });
+            reasons.push(Reason::TooSlow { session: session.clone(), rtf: t.rtf, together });
         } else if t.rtf >= RTF_PASS {
-            reasons.push(Reason::Slow { session: session.clone(), rtf: t.rtf });
+            reasons.push(Reason::Slow { session: session.clone(), rtf: t.rtf, together });
         }
         if delay.end_to_end_ms > END_TO_END_BORDERLINE_MS {
             reasons.push(Reason::LongDelay { session, end_to_end_ms: delay.end_to_end_ms });
         }
         level = level.max(level_of(t, delay));
     }
+    let one_at_a_time = (results.len() > 1)
+        .then(|| {
+            results
+                .iter()
+                .map(|r| r.alone.as_ref().filter(|_| r.problem.is_none()).map(|t| level_of(t, t)))
+                .collect::<Option<Vec<Level>>>()
+        })
+        .flatten()
+        .and_then(|levels| levels.into_iter().max());
     let mut suggestions = Vec::new();
     if matches!(level, Level::Borderline | Level::Fail) {
-        if results.len() > 1 {
+        if one_at_a_time == Some(Level::Pass) {
+            suggestions.push(Suggestion::OneAtATime);
+        } else if results.len() > 1 {
             // the direction that is best on its own, if that is enough
             let alone_ok = results
                 .iter()
@@ -332,7 +361,7 @@ pub fn verdict(results: &[DirectionResult], lighter: bool) -> Verdict {
             suggestions.push(Suggestion::LighterModels);
         }
     }
-    Verdict { level, end_to_end_ms: end_to_end, reasons, suggestions }
+    Verdict { level, end_to_end_ms: end_to_end, reasons, suggestions, one_at_a_time }
 }
 
 /// What `tolmachd selftest --json` prints, one object a line.
@@ -460,23 +489,24 @@ mod tests {
 
     #[test]
     fn together_counts_and_one_direction_is_offered() {
-        // fine alone, too slow when both run: translate one direction
+        // both fine alone, too slow when both run: one at a time
         let me = dir("me-to-them", Some(timing(0.4, 2_500.0)), Some(timing(1.1, 6_000.0)));
         let them = dir("them-to-me", Some(timing(0.5, 2_800.0)), Some(timing(0.9, 5_500.0)));
-        let v = verdict(&[me.clone(), them], true);
+        let v = verdict(&[me.clone(), them.clone()], true);
         assert_eq!(v.level, Level::Fail);
+        assert_eq!(v.one_at_a_time, Some(Level::Pass));
         // the delay of one person at a time; the speed of both at once
         assert_eq!(v.end_to_end_ms, Some(2_800.0));
         assert!(!v.reasons.iter().any(|r| matches!(r, Reason::LongDelay { .. })), "{:?}", v.reasons);
-        assert_eq!(
-            v.suggestions,
-            [
-                Suggestion::OneDirection { session: "me-to-them".into() },
-                Suggestion::CloseOtherPrograms,
-                Suggestion::LighterModels
-            ]
-        );
-        assert!(v.reasons.contains(&Reason::TooSlow { session: "me-to-them".into(), rtf: 1.1 }));
+        assert_eq!(v.suggestions, [Suggestion::OneAtATime, Suggestion::CloseOtherPrograms, Suggestion::LighterModels]);
+        assert!(v.reasons.contains(&Reason::TooSlow { session: "me-to-them".into(), rtf: 1.1, together: true }));
+        // only one is fine alone: that one
+        let slow_alone = dir("them-to-me", Some(timing(0.8, 2_800.0)), Some(timing(1.2, 5_500.0)));
+        let v = verdict(&[me.clone(), slow_alone], true);
+        assert_eq!(v.one_at_a_time, Some(Level::Borderline));
+        assert_eq!(v.suggestions[0], Suggestion::OneDirection { session: "me-to-them".into() });
+        // a single direction has no "one at a time"
+        assert_eq!(verdict(&[them], false).one_at_a_time, None);
         // too slow even alone: no point in one direction
         let slow = dir("them-to-me", Some(timing(1.2, 7_000.0)), Some(timing(1.5, 9_000.0)));
         let slow_me = dir("me-to-them", Some(timing(1.1, 7_000.0)), Some(timing(1.5, 9_000.0)));

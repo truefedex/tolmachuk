@@ -492,11 +492,13 @@ fn print_report(r: &SelftestReport) {
     }
     for reason in &v.reasons {
         match reason {
-            Reason::TooSlow { session, rtf } => {
-                println!("  {session}: cannot keep up (real-time factor {rtf:.2}, at least {:.1})", check::RTF_FAIL)
+            Reason::TooSlow { session, rtf, together } => {
+                let when = if *together { ", both directions at once" } else { "" };
+                println!("  {session}: cannot keep up (real-time factor {rtf:.2}{when}, at least {:.1})", check::RTF_FAIL)
             }
-            Reason::Slow { session, rtf } => {
-                println!("  {session}: little headroom (real-time factor {rtf:.2}, aim below {:.1})", check::RTF_PASS)
+            Reason::Slow { session, rtf, together } => {
+                let when = if *together { ", both directions at once" } else { "" };
+                println!("  {session}: little headroom (real-time factor {rtf:.2}{when}, aim below {:.1})", check::RTF_PASS)
             }
             Reason::LongDelay { session, end_to_end_ms } => {
                 println!("  {session}: the translation comes {:.1} s after speech ends", end_to_end_ms / 1000.0)
@@ -507,6 +509,7 @@ fn print_report(r: &SelftestReport) {
     for s in &v.suggestions {
         match s {
             Suggestion::OneDirection { session } => println!("  try: translate one direction only ({session})"),
+            Suggestion::OneAtATime => println!("  try: translate one direction at a time (each is fast enough on its own)"),
             Suggestion::CloseOtherPrograms => println!("  try: close other programs"),
             Suggestion::LighterModels => println!("  try: a lighter model set"),
         }

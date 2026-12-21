@@ -276,7 +276,6 @@ pub(crate) mod tests {
             }
         }
         v.extend(crate::strings::ALL_TEXTS.iter().map(|s| s.to_string()));
-        v.extend(crate::routing::all_texts());
         v.extend(crate::credits::library_notes());
         v.extend(tolmach_core::lang::LANGUAGES.iter().map(|l| l.english.to_string()));
         v.retain(|s| !s.is_empty());

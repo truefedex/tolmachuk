@@ -190,15 +190,11 @@ component DevicesPage inherits VerticalLayout {
     in-out property <int> in-speak;
     in property <string> note;
     in property <bool> enabled: true;
-    // warnings about the routing, and the call app's help
+    // warnings about the routing, and where the devices go in the call app
     in property <[string]> warnings;
-    in property <bool> show-call-app;
-    in property <[string]> call-apps;
-    in-out property <int> call-app;
     in property <string> out-help;
     in property <string> in-help;
     callback changed();
-    callback call-app-changed();
     callback refresh();
     spacing: 10px;
     for w in root.warnings: Rectangle {
@@ -210,14 +206,6 @@ component DevicesPage inherits VerticalLayout {
                 text: w;
                 wrap: word-wrap;
             }
-        }
-    }
-    if root.show-call-app: Labeled {
-        label: @tr("Call app");
-        ComboBox {
-            model: root.call-apps;
-            current-index <=> root.call-app;
-            selected => { root.call-app-changed(); }
         }
     }
     if root.show-out: VerticalLayout {
@@ -580,9 +568,6 @@ export component AppWindow inherits Window {
     in-out property <int> in-speak;
     in property <string> devices-note;
     in property <[string]> route-warnings;
-    in property <bool> show-call-app;
-    in property <[string]> call-apps;
-    in-out property <int> call-app;
     in property <string> out-help;
     in property <string> in-help;
     in property <[MeterItem]> meters;
@@ -651,7 +636,6 @@ export component AppWindow inherits Window {
     callback back();
     callback settings-changed();
     callback refresh-devices();
-    callback call-app-changed();
     callback download();
     callback cancel-download();
     callback open-url(string);
@@ -723,13 +707,9 @@ export component AppWindow inherits Window {
                 in-speak <=> root.in-speak;
                 note: root.devices-note;
                 warnings: root.route-warnings;
-                show-call-app: root.show-call-app;
-                call-apps: root.call-apps;
-                call-app <=> root.call-app;
                 out-help: root.out-help;
                 in-help: root.in-help;
                 changed => { root.settings-changed(); }
-                call-app-changed => { root.call-app-changed(); }
                 refresh => { root.refresh-devices(); }
             }
           }
@@ -1055,13 +1035,9 @@ export component AppWindow inherits Window {
                             in-speak <=> root.in-speak;
                             note: root.devices-note;
                             warnings: root.route-warnings;
-                            show-call-app: root.show-call-app;
-                            call-apps: root.call-apps;
-                            call-app <=> root.call-app;
                             out-help: root.out-help;
                             in-help: root.in-help;
                             changed => { root.settings-changed(); }
-                            call-app-changed => { root.call-app-changed(); }
                             refresh => { root.refresh-devices(); }
                         }
                         PackageChoices {

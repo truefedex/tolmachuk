@@ -27,9 +27,6 @@ msgstr "Лише мої слова"
 msgid "Only what they say"
 msgstr "Лише слова співрозмовника"
 
-msgid "Call app"
-msgstr "Програма для дзвінків"
-
 msgid "What I say"
 msgstr "Що кажу я"
 
@@ -291,6 +288,18 @@ msgstr "Скинути"
 msgid "…"
 msgstr "…"
 
+msgid "In the call app's audio settings, choose “{mic}” as the microphone."
+msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{mic}» як мікрофон."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none: Settings › System › Sound › Volume mixer, set the app's output device to “{speaker}”."
+msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{speaker}» як динамік. Якщо такого вибору немає: Параметри › Система › Звук › Мікшер гучності, задайте для програми пристрій виведення «{speaker}»."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none, make “{speaker}” the Mac's output while you call (Control Center › Sound), and choose your headphones in Speak to below."
+msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{speaker}» як динамік. Якщо такого вибору немає, зробіть «{speaker}» виходом Mac на час дзвінка (Центр керування › Звук), а свої навушники виберіть нижче, у «Говорити в»."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker."
+msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{speaker}» як динамік."
+
 msgid "what you say"
 msgstr "ваше мовлення"
 
@@ -381,12 +390,6 @@ msgstr "Ваше мовлення: модель перекладу"
 msgid "What they say: translation model"
 msgstr "Мовлення співрозмовника: модель перекладу"
 
-msgid "recommended"
-msgstr "рекомендовано"
-
-msgid "not tested yet"
-msgstr "ще не перевірено"
-
 msgid "Speech translation"
 msgstr "Переклад мовлення"
 
@@ -435,6 +438,12 @@ msgstr "Перевірку не завершено: {error}"
 msgid "{n} s"
 msgstr "{n} с"
 
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. With both directions at once it may fall behind when people talk for long."
+msgstr "Достатньо швидко для одного напрямку за раз: ви чуєте переклад приблизно через {delay} після того, як мовець замовкне. З обома напрямками одночасно він може відставати, коли говорять довго."
+
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. Both directions at once are too slow."
+msgstr "Достатньо швидко для одного напрямку за раз: ви чуєте переклад приблизно через {delay} після того, як мовець замовкне. Обидва напрямки одночасно — надто повільно."
+
 msgid "Fast enough: you hear the translation about {delay} after the speaker stops."
 msgstr "Достатньо швидко: ви чуєте переклад приблизно через {delay} після того, як мовець замовкне."
 
@@ -444,8 +453,14 @@ msgstr "На межі: ви чуєте переклад приблизно че�
 msgid "Translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
 msgstr "Переклад ({session}) займає {percent}% тривалості мовлення: він відстає дедалі більше."
 
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
+msgstr "З обома напрямками одночасно переклад ({session}) займає {percent}% тривалості мовлення: він відстає дедалі більше."
+
 msgid "Translating {session} takes {percent}% of the time it is spoken in: little to spare."
 msgstr "Переклад ({session}) займає {percent}% тривалості мовлення: запасу майже немає."
+
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: little to spare."
+msgstr "З обома напрямками одночасно переклад ({session}) займає {percent}% тривалості мовлення: запасу майже немає."
 
 msgid "The translation of {session} comes {delay} after speech ends."
 msgstr "Переклад ({session}) звучить через {delay} після кінця мовлення."
@@ -453,8 +468,11 @@ msgstr "Переклад ({session}) звучить через {delay} післ�
 msgid "{session} was not measured: {problem}."
 msgstr "{session}: не виміряно ({problem})."
 
-msgid "Try translating one direction only ({session}): on its own it is fast enough."
-msgstr "Спробуйте перекладати лише в один бік ({session}): окремо він достатньо швидкий."
+msgid "Translate in one direction only: in Directions, choose “{choice}”. On its own that direction is fast enough."
+msgstr "Перекладайте лише в один бік: у «Напрямках» виберіть «{choice}». Окремо цей напрямок достатньо швидкий."
+
+msgid "Translate one direction at a time: in Directions, choose “{mine}” or “{theirs}”."
+msgstr "Перекладайте по одному напрямку за раз: у «Напрямках» виберіть «{mine}» або «{theirs}»."
 
 msgid "Not enough disk space: {need} needed, {free} free."
 msgstr "Бракує місця на диску: потрібно {need}, вільно {free}."
@@ -653,69 +671,6 @@ msgstr "Як у системі"
 
 msgid "Not tested yet: the translation and the voice for these languages may be poor or fail."
 msgstr "Ще не перевірено: переклад і голос для цих мов можуть бути поганими або не працювати."
-
-msgid "In Zoom: Settings › Audio, choose “{mic}” as the microphone. In a meeting, the arrow next to Mute has the same list."
-msgstr "У Zoom: Налаштування › Аудіо, виберіть «{mic}» як мікрофон. Під час зустрічі такий самий список відкриває стрілка біля кнопки вимкнення звуку."
-
-msgid "In Zoom: Settings › Audio, choose “{speaker}” as the speaker. In a meeting, the arrow next to Mute has the same list."
-msgstr "У Zoom: Налаштування › Аудіо, виберіть «{speaker}» як динамік. Під час зустрічі такий самий список відкриває стрілка біля кнопки вимкнення звуку."
-
-msgid "In Teams: Settings and more (…) › Settings › Devices, choose “{mic}” as the microphone. In a meeting: More › Settings › Device settings."
-msgstr "У Teams: Параметри та інше (…) › Параметри › Пристрої, виберіть «{mic}» як мікрофон. Під час наради: Більше › Параметри › Параметри пристрою."
-
-msgid "In Teams: Settings and more (…) › Settings › Devices, choose “{speaker}” as the speaker. In a meeting: More › Settings › Device settings."
-msgstr "У Teams: Параметри та інше (…) › Параметри › Пристрої, виберіть «{speaker}» як динамік. Під час наради: Більше › Параметри › Параметри пристрою."
-
-msgid "In Meet: More options (⋮) › Settings › Audio, choose “{mic}” as the microphone. If it is not in the list, reload the page."
-msgstr "У Meet: Інші параметри (⋮) › Налаштування › Аудіо, виберіть «{mic}» як мікрофон. Якщо його немає в списку, перезавантажте сторінку."
-
-msgid "In Meet: More options (⋮) › Settings › Audio, choose “{speaker}” as the speaker. If it is not in the list, reload the page."
-msgstr "У Meet: Інші параметри (⋮) › Налаштування › Аудіо, виберіть «{speaker}» як динамік. Якщо його немає в списку, перезавантажте сторінку."
-
-msgid "In Discord: User Settings (the gear by your name) › Voice & Video, choose “{mic}” as the input device."
-msgstr "У Discord: Налаштування користувача (шестерня біля вашого імені) › Голос і відео, виберіть «{mic}» як пристрій введення."
-
-msgid "In Discord: User Settings (the gear by your name) › Voice & Video, choose “{speaker}” as the output device."
-msgstr "У Discord: Налаштування користувача (шестерня біля вашого імені) › Голос і відео, виберіть «{speaker}» як пристрій виведення."
-
-msgid "In Telegram, choose “{mic}” as the microphone in its call settings (during a call, or in Settings). If it has none, make “{mic}” the system's microphone while you call, and choose your own microphone in Listen to above."
-msgstr "У Telegram виберіть «{mic}» як мікрофон у налаштуваннях дзвінків (під час дзвінка або в Налаштуваннях). Якщо такого вибору немає, зробіть «{mic}» мікрофоном системи на час дзвінка, а свій мікрофон виберіть вище, у «Слухати»."
-
-msgid "In Telegram, choose “{speaker}” as the speaker in its call settings (during a call, or in Settings). If it has none: Settings › System › Sound › Volume mixer, set Telegram's output device to “{speaker}”."
-msgstr "У Telegram виберіть «{speaker}» як динамік у налаштуваннях дзвінків (під час дзвінка або в Налаштуваннях). Якщо такого вибору немає: Параметри › Система › Звук › Мікшер гучності, задайте для Telegram пристрій виведення «{speaker}»."
-
-msgid "In Telegram, choose “{speaker}” as the speaker in its call settings (during a call, or in Settings). If it has none, make “{speaker}” the Mac's output while you call (Control Center › Sound), and choose your headphones in Speak to below."
-msgstr "У Telegram виберіть «{speaker}» як динамік у налаштуваннях дзвінків (під час дзвінка або в Налаштуваннях). Якщо такого вибору немає, зробіть «{speaker}» виходом Mac на час дзвінка (Центр керування › Звук), а свої навушники виберіть нижче, у «Говорити в»."
-
-msgid "In Telegram, choose “{speaker}” as the speaker in its call settings (during a call, or in Settings)."
-msgstr "У Telegram виберіть «{speaker}» як динамік у налаштуваннях дзвінків (під час дзвінка або в Налаштуваннях)."
-
-msgid "In WhatsApp, during a call, the menu (…) lets you choose the microphone: choose “{mic}”. If it has none, make “{mic}” the system's microphone while you call, and choose your own microphone in Listen to above."
-msgstr "У WhatsApp під час дзвінка меню (…) дає вибрати мікрофон: виберіть «{mic}». Якщо такого вибору немає, зробіть «{mic}» мікрофоном системи на час дзвінка, а свій мікрофон виберіть вище, у «Слухати»."
-
-msgid "In WhatsApp, during a call, the menu (…) lets you choose the speaker: choose “{speaker}”. If it has none: Settings › System › Sound › Volume mixer, set WhatsApp's output device to “{speaker}”."
-msgstr "У WhatsApp під час дзвінка меню (…) дає вибрати динамік: виберіть «{speaker}». Якщо такого вибору немає: Параметри › Система › Звук › Мікшер гучності, задайте для WhatsApp пристрій виведення «{speaker}»."
-
-msgid "In WhatsApp, during a call, the menu (…) lets you choose the speaker: choose “{speaker}”. If it has none, make “{speaker}” the Mac's output while you call (Control Center › Sound), and choose your headphones in Speak to below."
-msgstr "У WhatsApp під час дзвінка меню (…) дає вибрати динамік: виберіть «{speaker}». Якщо такого вибору немає, зробіть «{speaker}» виходом Mac на час дзвінка (Центр керування › Звук), а свої навушники виберіть нижче, у «Говорити в»."
-
-msgid "In WhatsApp, during a call, the menu (…) lets you choose the speaker: choose “{speaker}”."
-msgstr "У WhatsApp під час дзвінка меню (…) дає вибрати динамік: виберіть «{speaker}»."
-
-msgid "Another app"
-msgstr "Інша програма"
-
-msgid "In the call app's audio settings, choose “{mic}” as the microphone."
-msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{mic}» як мікрофон."
-
-msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none: Settings › System › Sound › Volume mixer, set the app's output device to “{speaker}”."
-msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{speaker}» як динамік. Якщо такого вибору немає: Параметри › Система › Звук › Мікшер гучності, задайте для програми пристрій виведення «{speaker}»."
-
-msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none, make “{speaker}” the Mac's output while you call (Control Center › Sound), and choose your headphones in Speak to below."
-msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{speaker}» як динамік. Якщо такого вибору немає, зробіть «{speaker}» виходом Mac на час дзвінка (Центр керування › Звук), а свої навушники виберіть нижче, у «Говорити в»."
-
-msgid "In the call app's audio settings, choose “{speaker}” as the speaker."
-msgstr "У налаштуваннях звуку програми для дзвінків виберіть «{speaker}» як динамік."
 
 msgid "Runs the speech translation model."
 msgstr "Запускає модель перекладу мовлення."

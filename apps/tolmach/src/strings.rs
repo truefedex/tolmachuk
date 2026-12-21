@@ -118,6 +118,24 @@ fn seconds(ms: f64) -> String {
 /// The check's result in one sentence.
 pub fn verdict_headline(v: &Verdict) -> String {
     let delay = v.end_to_end_ms.map(seconds).unwrap_or_default();
+    // each direction alone is fine, both at once are not
+    if v.one_at_a_time == Some(Level::Pass) {
+        match v.level {
+            Level::Borderline => {
+                return trf(
+                    "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. With both directions at once it may fall behind when people talk for long.",
+                    &[("delay", &delay)],
+                )
+            }
+            Level::Fail => {
+                return trf(
+                    "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. Both directions at once are too slow.",
+                    &[("delay", &delay)],
+                )
+            }
+            _ => {}
+        }
+    }
     match v.level {
         Level::Pass => trf("Fast enough: you hear the translation about {delay} after the speaker stops.", &[("delay", &delay)]),
         Level::Borderline => trf(
@@ -135,12 +153,20 @@ pub fn verdict_details(v: &Verdict) -> Vec<String> {
         .reasons
         .iter()
         .map(|r| match r {
-            Reason::TooSlow { session, rtf } => trf(
+            Reason::TooSlow { session, rtf, together: false } => trf(
                 "Translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind.",
                 &[("session", &session_label(session)), ("percent", &number(rtf * 100.0, 0))],
             ),
-            Reason::Slow { session, rtf } => trf(
+            Reason::TooSlow { session, rtf, together: true } => trf(
+                "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind.",
+                &[("session", &session_label(session)), ("percent", &number(rtf * 100.0, 0))],
+            ),
+            Reason::Slow { session, rtf, together: false } => trf(
                 "Translating {session} takes {percent}% of the time it is spoken in: little to spare.",
+                &[("session", &session_label(session)), ("percent", &number(rtf * 100.0, 0))],
+            ),
+            Reason::Slow { session, rtf, together: true } => trf(
+                "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: little to spare.",
                 &[("session", &session_label(session)), ("percent", &number(rtf * 100.0, 0))],
             ),
             Reason::LongDelay { session, end_to_end_ms } => trf(
@@ -155,13 +181,26 @@ pub fn verdict_details(v: &Verdict) -> Vec<String> {
         .collect();
     lines.extend(v.suggestions.iter().map(|s| match s {
         Suggestion::OneDirection { session } => trf(
-            "Try translating one direction only ({session}): on its own it is fast enough.",
-            &[("session", &session_label(session))],
+            "Translate in one direction only: in Directions, choose “{choice}”. On its own that direction is fast enough.",
+            &[("choice", &direction_choice(session))],
+        ),
+        Suggestion::OneAtATime => trf(
+            "Translate one direction at a time: in Directions, choose “{mine}” or “{theirs}”.",
+            &[("mine", tr("Only what I say")), ("theirs", tr("Only what they say"))],
         ),
         Suggestion::CloseOtherPrograms => tr("Close other programs while you translate.").into(),
         Suggestion::LighterModels => tr("Try a lighter model set.").into(),
     }));
     lines
+}
+
+/// The Directions choice that runs only `session`.
+fn direction_choice(session: &str) -> String {
+    match session {
+        OUTGOING_SESSION => tr("Only what I say").into(),
+        INCOMING_SESSION => tr("Only what they say").into(),
+        other => other.into(),
+    }
 }
 
 fn capitalized(s: &str) -> String {
@@ -384,18 +423,12 @@ pub fn package_place(direction: tolmach_core::config::Direction, role: tolmach_c
     .to_string()
 }
 
-/// "Gemma 4 E4B · about 5.3 GB of memory · not tested yet", from the
+/// "Gemma 4 E4B · about 5.3 GB of memory", from the
 /// catalogue's own fields.
-pub fn package_option(p: &tolmach_core::models::Package, recommended: bool) -> String {
+pub fn package_option(p: &tolmach_core::models::Package) -> String {
     let mut parts = vec![p.name.clone()];
     if p.ram_mb > 0 {
         parts.push(trf("about {size} of memory", &[("size", &gigabytes(p.ram_mb as f64 / 1000.0))]));
-    }
-    if recommended {
-        parts.push(tr("recommended").into());
-    }
-    if !p.tested {
-        parts.push(tr("not tested yet").into());
     }
     parts.join(" · ")
 }
@@ -535,14 +568,29 @@ mod tests {
         assert_eq!(
             verdict_details(&fail),
             [
-                "Translating what you say takes 120% of the time it is spoken in: it falls further and further behind.",
+                "With both directions at once, translating what you say takes 120% of the time it is spoken in: it falls further and further behind.",
                 "The translation of what you say comes 6.0 s after speech ends.",
-                "Translating what they say takes 80% of the time it is spoken in: little to spare.",
-                "Try translating one direction only (what they say): on its own it is fast enough.",
+                "With both directions at once, translating what they say takes 80% of the time it is spoken in: little to spare.",
+                "Translate in one direction only: in Directions, choose “Only what they say”. On its own that direction is fast enough.",
                 "Close other programs while you translate.",
                 "Try a lighter model set.",
             ]
         );
+        // each fine alone, too slow together
+        let one_way = verdict(
+            &[
+                d(OUTGOING_SESSION, Some(t(0.4, 2_500.0)), Some(t(1.2, 9_000.0))),
+                d(INCOMING_SESSION, Some(t(0.5, 3_000.0)), Some(t(0.8, 5_000.0))),
+            ],
+            false,
+        );
+        assert_eq!(
+            verdict_headline(&one_way),
+            "Fast enough for one direction at a time: you hear the translation about 3.0 s after the speaker stops. Both directions at once are too slow."
+        );
+        assert!(verdict_details(&one_way).contains(
+            &"Translate one direction at a time: in Directions, choose “Only what I say” or “Only what they say”.".to_string()
+        ));
         let c = StaticCheck {
             disk_short: Some((5_000_000_000, 1_000_000_000)),
             ram_short: None,
