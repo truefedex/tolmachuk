@@ -57,6 +57,35 @@ use tolmachuk_core::registry::{Params, Registry};
 
 pub mod ast;
 
+/// A session's worker thread and the channel that feeds it jobs. Dropping it
+/// closes the channel and waits for the thread: the thread owns a context on
+/// the model, and a process that exits while it is still on the GPU aborts in
+/// llama.cpp's Metal clean-up (`GGML_ASSERT([rsets->data count] == 0)`).
+pub(crate) struct Worker<J> {
+    jobs: Option<Sender<J>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl<J> Worker<J> {
+    pub(crate) fn new(jobs: Sender<J>, thread: std::thread::JoinHandle<()>) -> Self {
+        Self { jobs: Some(jobs), thread: Some(thread) }
+    }
+
+    /// Hand a job to the thread; `Err` once it has stopped.
+    pub(crate) fn send(&self, job: J) -> Result<(), ()> {
+        self.jobs.as_ref().ok_or(())?.send(job).map_err(|_| ())
+    }
+}
+
+impl<J> Drop for Worker<J> {
+    fn drop(&mut self) {
+        self.jobs.take();
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
 pub const DEFAULT_SYSTEM_PROMPT: &str = "You are a professional simultaneous interpreter. \
 Translate the user's message from {source} to {target}. Keep the meaning, tone and names. \
 Output only the translation, without quotes or comments.";
@@ -188,11 +217,12 @@ impl Translator for LlamaTranslator {
         let model = self.model.clone();
         let opts = self.opts.clone();
         let langs = (params.source_lang.clone(), params.target_lang.clone());
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name(format!("{}:llama", params.session))
             .spawn(move || worker(model, opts, langs, req_rx, ready_tx))?;
+        let worker = Worker::new(req_tx, thread);
         ready_rx.recv().map_err(|_| anyhow!("llama worker died during start-up"))??;
-        Ok(Box::new(LlamaSession { jobs: req_tx }))
+        Ok(Box::new(LlamaSession { worker }))
     }
 }
 
@@ -207,13 +237,13 @@ enum Reply {
 }
 
 struct LlamaSession {
-    jobs: Sender<Job>,
+    worker: Worker<Job>,
 }
 
 impl TranslatorSession for LlamaSession {
     fn translate(&mut self, text: &str, on_partial: &mut dyn FnMut(&str)) -> tolmachuk_core::Result<String> {
         let (tx, rx) = crossbeam_channel::unbounded();
-        self.jobs
+        self.worker
             .send(Job { text: text.to_string(), reply: tx })
             .map_err(|_| anyhow!("llama worker stopped"))?;
         for r in rx {

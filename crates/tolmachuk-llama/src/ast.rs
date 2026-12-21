@@ -259,11 +259,12 @@ impl AstEngine for LlamaAst {
         let (ready_tx, ready_rx) = bounded::<tolmachuk_core::Result<()>>(1);
         let (loaded, opts) = (self.loaded.clone(), self.opts.clone());
         let prompt = Prompt::new(&self.opts.prompt, &params.source_lang, &params.target_lang);
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name(format!("{}:llama_ast", params.session))
             .spawn(move || worker(loaded, opts, prompt, jobs_rx, ready_tx))?;
+        let worker = crate::Worker::new(jobs_tx, thread);
         ready_rx.recv().map_err(|_| anyhow!("llama_ast worker died during start-up"))??;
-        Ok(Box::new(LlamaAstSession { jobs: jobs_tx }))
+        Ok(Box::new(LlamaAstSession { worker }))
     }
 }
 
@@ -283,7 +284,7 @@ enum Reply {
 }
 
 struct LlamaAstSession {
-    jobs: Sender<Job>,
+    worker: crate::Worker<Job>,
 }
 
 impl AstSession for LlamaAstSession {
@@ -297,7 +298,7 @@ impl AstSession for LlamaAstSession {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = crossbeam_channel::unbounded();
-        self.jobs
+        self.worker
             .send(Job { audio: audio.to_vec(), cancel: cancel.clone(), reply: tx, quiet: false })
             .map_err(|_| anyhow!("llama_ast worker stopped"))?;
         for r in rx {
