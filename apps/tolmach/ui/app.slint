@@ -658,6 +658,12 @@ export component AppWindow inherits Window {
     callback language-changed(int);
     in property <string> autostart-note;
     callback autostart-toggled(bool);
+    in-out property <bool> keep-in-tray;
+    in property <string> keep-in-tray-text;
+    in property <string> keep-in-tray-note;
+    // shown once the tray icon is made (none on some Linux desktops)
+    in property <bool> has-tray;
+    callback keep-in-tray-toggled(bool);
     callback choose-package(int, int);
     in property <string> models-folder;
     in property <string> models-folder-note;
@@ -1201,7 +1207,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Text {
-                            text: @tr("Starting");
+                            text: @tr("Starting and closing");
                             font-weight: 600;
                         }
                         CheckBox {
@@ -1210,6 +1216,12 @@ export component AppWindow inherits Window {
                             toggled => { root.autostart-toggled(self.checked); }
                         }
                         Note { text: root.autostart-note; }
+                        if root.has-tray: CheckBox {
+                            text: root.keep-in-tray-text;
+                            checked <=> root.keep-in-tray;
+                            toggled => { root.keep-in-tray-toggled(self.checked); }
+                        }
+                        if root.has-tray: Note { text: root.keep-in-tray-note; }
                     }
                 }
             }

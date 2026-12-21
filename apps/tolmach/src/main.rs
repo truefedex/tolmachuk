@@ -173,6 +173,9 @@ fn main() -> Result<(), slint::PlatformError> {
         Timer::single_shot(Duration::ZERO, move || {
             let tray = if with_tray { tray::Tray::new().ok() } else { None };
             let has = tray.is_some();
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_has_tray(has || !with_tray);
+            }
             app.borrow_mut().tray = tray;
             if !(hidden && has) {
                 if let Some(ui) = ui_weak.upgrade() {
@@ -423,6 +426,7 @@ impl App {
         self.models.models_dir = self.app_file.models_dir.clone();
         self.autostart = std::env::current_exe().is_ok_and(|e| autostart::runs(&e));
         ui.set_autostart(self.autostart);
+        ui.set_keep_in_tray(self.app_file.keep_in_tray);
         self.show_texts();
         let state = cs::config_state(Some(&self.app_file), &self.config, self.cat);
         let cfg = Config::load(&self.config).ok();
@@ -1029,6 +1033,8 @@ impl App {
         let ui = self.ui();
         ui.set_library_credits(credit_items(credits::libraries(Os::current())));
         ui.set_autostart_note(s::autostart_note(Os::current()).into());
+        ui.set_keep_in_tray_text(s::keep_in_tray(Os::current()).into());
+        ui.set_keep_in_tray_note(s::keep_in_tray_note(Os::current()).into());
         let system = i18n::LANGUAGES.iter().find(|(c, _)| *c == app_language(None)).map_or("English", |l| l.1);
         let mut names = vec![format!("{} ({system})", s::LANGUAGE_SYSTEM())];
         names.extend(i18n::LANGUAGES.iter().map(|(_, n)| n.to_string()));
@@ -1055,6 +1061,13 @@ impl App {
         self.conversation_rev = u64::MAX;
         if let Some(t) = &mut self.tray {
             t.retext();
+        }
+    }
+
+    fn set_keep_in_tray(&mut self, on: bool) {
+        self.app_file.keep_in_tray = on;
+        if let Err(e) = self.app_file.save(&self.app_path) {
+            self.ui().set_settings_note(format!("{e:#}").into());
         }
     }
 
@@ -1275,7 +1288,7 @@ impl App {
         // A check nobody sees would only keep the processor busy.
         self.end_check();
         let has_tray = self.tray.is_some() && !quit;
-        match flow::after_close(has_tray, keeps_translating, self.autostart) {
+        match flow::after_close(has_tray, keeps_translating, self.autostart, self.app_file.keep_in_tray) {
             flow::AfterClose::Quit => {
                 let _ = slint::quit_event_loop();
             }
@@ -1456,6 +1469,7 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     on!(on_clear_conversation, |a| a.clear_conversation());
     on!(on_default_models_folder, |a| a.set_models_dir(None));
     on!(on_autostart_toggled, |a, on| a.set_autostart(on));
+    on!(on_keep_in_tray_toggled, |a, on| a.set_keep_in_tray(on));
     on!(on_language_changed, |a, i| a.language_changed(i));
     on!(on_choose_package, |a, i, k| a.choose_package(i.max(0) as usize, k.max(0) as usize));
     {
@@ -1668,7 +1682,7 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_translating(false);
                 ui.set_tab(1);
                 // tall, so the end of Settings (models folder, starting) shows
-                ui.window().set_size(slint::LogicalSize::new(760.0, 1500.0));
+                ui.window().set_size(slint::LogicalSize::new(760.0, 2000.0));
             }
             38 => snap("settings-tall.png"),
             39 => {
@@ -1702,7 +1716,7 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 if let Some(k) = i {
                     a.choose_package(0, k);
                 }
-                ui.window().set_size(slint::LogicalSize::new(760.0, 1500.0));
+                ui.window().set_size(slint::LogicalSize::new(760.0, 2000.0));
             }
             44 => snap("settings-chosen.png"),
             45 => {

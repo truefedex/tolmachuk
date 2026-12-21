@@ -1427,8 +1427,10 @@ Tests:
   English.
 - **Tray icon** on Windows and macOS (`src/tray.rs`, `tray-icon`): Show,
   Stop, Quit; the icon shows when translation runs. Closing the window
-  hides it only when translation keeps running or autostart is on
-  (`flow::after_close`), else the app quits. Not on Linux.
+  hides it only when translation keeps running, autostart is on, or the
+  person chose Settings › "Keep Tolmach in the tray when I close the
+  window" (`app.toml` `keep_in_tray`; `flow::after_close`), else the app
+  quits. Not on Linux.
 - **Autostart** (`tolmach_client::autostart`): the Run key on Windows, a
   LaunchAgent on macOS, an XDG autostart entry on Linux, each starting
   `tolmach --hidden`. Not turned on in a live test.

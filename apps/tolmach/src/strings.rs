@@ -499,6 +499,22 @@ pub fn size(bytes: u64) -> String {
 // --------------------------------------------------------------- tray ----
 
 /// Under "Start Tolmach when I sign in".
+/// The choice to keep the app in the tray when its window closes.
+pub fn keep_in_tray(os: Os) -> &'static str {
+    match os {
+        Os::MacOs => tr("Keep Tolmach in the menu bar when I close the window"),
+        _ => tr("Keep Tolmach in the tray when I close the window"),
+    }
+}
+
+pub fn keep_in_tray_note(os: Os) -> String {
+    let quit = &[("quit", TRAY_QUIT())];
+    match os {
+        Os::MacOs => trf("To quit, choose “{quit}” in its menu in the menu bar.", quit),
+        _ => trf("To quit, choose “{quit}” in the menu of its tray icon.", quit),
+    }
+}
+
 pub fn autostart_note(os: Os) -> &'static str {
     match os {
         Os::MacOs => tr("It starts in the menu bar, without a window."),

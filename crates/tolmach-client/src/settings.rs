@@ -39,6 +39,10 @@ pub struct AppFile {
     /// The app's language ("en", "uk", "ru"); `None` = the system's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_language: Option<String>,
+    /// Closing the window keeps the app in the tray (menu bar), even with
+    /// nothing running; it quits from the tray's menu.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_in_tray: bool,
 }
 
 /// A computer check's report, kept with what it depends on ([`check_key`]).
@@ -232,6 +236,7 @@ mod tests {
             computer_check: Some(CheckRecord { key: "k".into(), report: report() }),
             models_dir: Some(PathBuf::from("D:/Tolmach models")),
             ui_language: Some("uk".into()),
+            keep_in_tray: true,
         };
         let dir = std::env::temp_dir().join(format!("tolmach-app-toml-{}", std::process::id()));
         let path = dir.join("app.toml");
@@ -346,7 +351,7 @@ mod tests {
         assert!(managed_by_app(Some(&app), &cfg, cat));
         assert!(!managed_by_app(None, &cfg, cat), "no app.toml");
         assert!(!managed_by_app(Some(&AppFile::default()), &cfg, cat));
-        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)), computer_check: None, models_dir: None, ui_language: None };
+        let other = AppFile { config_hash: None, close_while_translating: None, settings: Some(AppSettings::new(Lang::new("uk"), Lang::new("en"), Directions::Both)), computer_check: None, models_dir: None, ui_language: None, keep_in_tray: false };
         assert!(!managed_by_app(Some(&other), &cfg, cat), "other languages");
         assert!(!managed_by_app(Some(&app), &Config::example(), cat), "a hand-written config");
     }

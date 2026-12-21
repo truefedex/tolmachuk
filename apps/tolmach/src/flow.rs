@@ -358,10 +358,11 @@ pub enum AfterClose {
 }
 
 /// The tray is the place of a translation that keeps running with the
-/// window closed, and the app's home when it starts at sign-in. Otherwise
-/// closing the window quits, as without a tray.
-pub fn after_close(has_tray: bool, keeps_translating: bool, autostart: bool) -> AfterClose {
-    if has_tray && (keeps_translating || autostart) {
+/// window closed, and the app's home when it starts at sign-in or when the
+/// person chose to keep it there (`keep_in_tray`). Otherwise closing the
+/// window quits, as without a tray.
+pub fn after_close(has_tray: bool, keeps_translating: bool, autostart: bool, keep_in_tray: bool) -> AfterClose {
+    if has_tray && (keeps_translating || autostart || keep_in_tray) {
         AfterClose::Hide
     } else {
         AfterClose::Quit
@@ -798,12 +799,14 @@ mod tests {
     fn the_tray_keeps_only_what_has_a_reason_to_stay() {
         use AfterClose::*;
         // no tray (Linux): closing quits, translation or not
-        assert_eq!(after_close(false, true, true), Quit);
+        assert_eq!(after_close(false, true, true, true), Quit);
         // a translation kept running: the tray shows it
-        assert_eq!(after_close(true, true, false), Hide);
-        // nothing running: quit, unless the app lives in the tray (autostart)
-        assert_eq!(after_close(true, false, false), Quit);
-        assert_eq!(after_close(true, false, true), Hide);
+        assert_eq!(after_close(true, true, false, false), Hide);
+        // nothing running: quit, unless the app lives in the tray (autostart,
+        // or the person chose so)
+        assert_eq!(after_close(true, false, false, false), Quit);
+        assert_eq!(after_close(true, false, true, false), Hide);
+        assert_eq!(after_close(true, false, false, true), Hide);
     }
 
     #[test]

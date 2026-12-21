@@ -210,8 +210,8 @@ msgstr "Мова"
 msgid "Tolmach in"
 msgstr "Мова Tolmach"
 
-msgid "Starting"
-msgstr "Запуск"
+msgid "Starting and closing"
+msgstr "Запуск і закриття"
 
 msgid "Start Tolmach when I sign in"
 msgstr "Запускати Tolmach під час входу в систему"
@@ -417,6 +417,12 @@ msgstr "МБ"
 msgid "TB"
 msgstr "ТБ"
 
+msgid "Keep Tolmach in the menu bar when I close the window"
+msgstr "Залишати Tolmach у рядку меню, коли я закриваю вікно"
+
+msgid "Keep Tolmach in the tray when I close the window"
+msgstr "Залишати Tolmach у треї, коли я закриваю вікно"
+
 msgid "It starts in the menu bar, without a window."
 msgstr "Він запускається в рядку меню, без вікна."
 
@@ -542,6 +548,12 @@ msgstr "Вільно на диску: {free}"
 
 msgid "Downloading: {done} of {total}"
 msgstr "Завантаження: {done} з {total}"
+
+msgid "To quit, choose “{quit}” in its menu in the menu bar."
+msgstr "Щоб вийти, виберіть «{quit}» у його меню в рядку меню."
+
+msgid "To quit, choose “{quit}” in the menu of its tray icon."
+msgstr "Щоб вийти, виберіть «{quit}» у меню його значка в треї."
 
 msgid "Loading models…"
 msgstr "Завантаження моделей…"
