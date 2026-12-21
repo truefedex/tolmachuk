@@ -156,26 +156,67 @@ component LanguagesPage inherits VerticalLayout {
     Note { text: root.partners-note; }
 }
 
+// One item of a radio list.
+component RadioItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: row.preferred-height;
+    row := HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            border-width: 2px;
+            border-color: !root.enabled ? #555 : root.selected ? Palette.accent-background : ta.has-hover ? #aaa : #888;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: !root.enabled ? #555 : Palette.accent-background;
+                visible: root.selected;
+            }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            color: root.enabled ? Palette.foreground : #777;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
 component DirectionsPage inherits VerticalLayout {
     in-out property <int> directions;
     in property <[bool]> direction-ok: [true, true, true];
     in property <bool> enabled: true;
     callback changed();
     spacing: 8px;
-    for label[i] in [@tr("Both ways"), @tr("Only what I say"), @tr("Only what they say")]: HorizontalLayout {
-        alignment: start;
-        Button {
-            text: label;
-            checkable: true;
-            checked: root.directions == i;
-            enabled: root.enabled && root.direction-ok[i];
-            clicked => {
+    // one choice of three: a radio list (a checkable Button would keep
+    // its own checked state and leave the others checked)
+    for label[i] in [@tr("Both ways"), @tr("Only what I say"), @tr("Only what they say")]: RadioItem {
+        text: label;
+        selected: root.directions == i;
+        enabled: root.enabled && root.direction-ok[i];
+        clicked => {
+            if root.directions != i {
                 root.directions = i;
                 root.changed();
             }
         }
     }
 }
+
 
 component DevicesPage inherits VerticalLayout {
     in property <bool> show-out;
