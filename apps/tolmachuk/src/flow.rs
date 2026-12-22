@@ -4,6 +4,7 @@
 
 use crate::strings as s;
 use std::path::{Path, PathBuf};
+use tolmachuk_client::audio_plugin::PluginState;
 use tolmachuk_client::settings::{AppFile, CloseChoice, ConfigState};
 use tolmachuk_client::text::Os;
 use tolmachuk_core::config::{Config, Direction, EngineRole, Endpoint};
@@ -611,6 +612,35 @@ pub fn call_routes(st: &AppSettings) -> (bool, bool) {
     )
 }
 
+// ------------------------------------------------------------ plug-in ----
+
+/// What the Sound step offers for Tolmachuk's audio plug-in (macOS), which
+/// the app installs with an administrator's password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginOffer {
+    Install,
+    Update,
+}
+
+/// Install when the call is chosen and its device is not there (or cannot
+/// be used: installing again restarts Core Audio); update an older one in
+/// any case, since this app's daemon may need the new one.
+pub fn plugin_offer(state: &PluginState, notes: &[RouteNote]) -> Option<PluginOffer> {
+    let missing = notes.iter().any(|n| matches!(n, RouteNote::Missing { .. } | RouteNote::Broken(_)));
+    match state {
+        PluginState::NotBundled => None,
+        PluginState::Outdated { .. } => Some(PluginOffer::Update),
+        _ if missing => Some(PluginOffer::Install),
+        _ => None,
+    }
+}
+
+/// Whether Settings offer to remove it: installed, by an app that can put
+/// it back. (Moving the app to the Bin leaves it installed.)
+pub fn plugin_removable(state: &PluginState) -> bool {
+    matches!(state, PluginState::Outdated { .. } | PluginState::Current)
+}
+
 // ------------------------------------------------------------- meters ----
 
 /// The lowest level a meter shows (an empty bar).
@@ -998,6 +1028,22 @@ mod tests {
         assert_eq!(route_notes(Os::Windows, &st, Some(&l)), []);
         assert_eq!(call_routes(&st), (false, false));
         assert_eq!(call_routes(&settings()), (true, true));
+    }
+
+    #[test]
+    fn the_plug_in_is_offered_when_needed() {
+        use PluginState::*;
+        let missing = [RouteNote::Missing { mic: true, speaker: false }];
+        let broken = [RouteNote::Broken("x".into())];
+        assert_eq!(plugin_offer(&NotBundled, &missing), None);
+        assert_eq!(plugin_offer(&Missing, &missing), Some(PluginOffer::Install));
+        // not needed (in person): not offered
+        assert_eq!(plugin_offer(&Missing, &[]), None);
+        // installed but not seen: install again
+        assert_eq!(plugin_offer(&Current, &broken), Some(PluginOffer::Install));
+        assert_eq!(plugin_offer(&Current, &[RouteNote::SameMicrophone]), None);
+        assert_eq!(plugin_offer(&Outdated { installed: 1, bundled: 2 }, &[]), Some(PluginOffer::Update));
+        assert!(plugin_removable(&Current) && !plugin_removable(&Missing) && !plugin_removable(&NotBundled));
     }
 
     #[test]

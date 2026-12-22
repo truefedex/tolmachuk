@@ -127,16 +127,19 @@ pub fn static_check(set: &ModelSet, space_needed: u64, sys: &SysInfo) -> StaticC
     }
 }
 
-/// Where `name` runs from: a folder of `PATH` (with `.exe` on Windows). On
-/// macOS an app started from Finder or the Dock gets a minimal `PATH`
-/// (`/usr/bin:/bin:/usr/sbin:/sbin`) without Homebrew's folders, so the
-/// Homebrew locations (Apple Silicon, then Intel) are tried too. The engines
-/// that run a program find it the same way.
+/// Where `name` runs from (with `.exe` on Windows): the folder of the running
+/// program first (an app that ships it: `Tolmachuk.app/Contents/MacOS` holds
+/// espeak-ng), then a folder of `PATH`. On macOS an app started from Finder
+/// or the Dock gets a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`)
+/// without Homebrew's folders, so the Homebrew locations (Apple Silicon, then
+/// Intel) are tried too. The engines that run a program find it the same way.
 pub fn find_program(name: &str) -> Option<std::path::PathBuf> {
     let file = if cfg!(windows) && !name.ends_with(".exe") { format!("{name}.exe") } else { name.to_string() };
-    let on_path = std::env::var_os("PATH")
-        .and_then(|p| std::env::split_paths(&p).map(|d| d.join(&file)).find(|f| f.is_file()));
-    on_path.or_else(|| {
+    let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(&file))).filter(|f| f.is_file());
+    let on_path = || {
+        std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(&file)).find(|f| f.is_file()))
+    };
+    beside.or_else(on_path).or_else(|| {
         if !cfg!(target_os = "macos") {
             return None;
         }

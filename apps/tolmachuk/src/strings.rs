@@ -2,7 +2,8 @@
 //! translation. Texts written in `ui/app.slint` are marked with `@tr(...)`
 //! there; both are translated from `translations/` ([`crate::i18n`]).
 
-use crate::flow::{RouteNote, Slot};
+use crate::flow::{PluginOffer, RouteNote, Slot};
+use tolmachuk_client::audio_plugin::PluginError;
 use crate::i18n::{number, tr, trf};
 use tolmachuk_client::text::Os;
 use tolmachuk_core::check::{Level, Reason, StaticCheck, Suggestion, Verdict};
@@ -37,6 +38,15 @@ texts! {
     HEADPHONES = "Echo suppression is off: use headphones, or your speakers would be translated again.";
     HEADPHONES_AEC = "Tolmachuk removes the echo of your speakers from your microphone. Headphones still give the cleanest sound.";
     DEVICES_LOADING = "Looking for audio devices…";
+
+    PLUGIN_INSTALL = "Install audio devices";
+    PLUGIN_UPDATE = "Update audio devices";
+    PLUGIN_BUSY = "Waiting for macOS…";
+    PLUGIN_OUTDATED = "This Tolmachuk comes with a newer audio plug-in. Update it: macOS asks for an administrator's password, and the sound stops for a moment.";
+    PLUGIN_STOP_FIRST = "Stop translation first: installing the audio devices restarts the Mac's sound.";
+    PLUGIN_REMOVED = "The audio devices are removed.";
+    /// The line in macOS's password dialog (removing).
+    PLUGIN_PROMPT_REMOVE = "Tolmachuk wants to remove its audio devices.";
 
     MIC_DEFAULT = "My microphone (system default)";
     SPEAKERS_DEFAULT = "My speakers or headphones (system default)";
@@ -342,7 +352,9 @@ pub fn hint(kind: HintKind, text: &str) -> String {
 
 // ------------------------------------------------------------ routing ----
 
-pub fn route_note(n: &RouteNote, os: Os) -> String {
+/// `installer`: the app can install the missing device itself (macOS, the
+/// plug-in in the app bundle), with the button `plugin_action` names.
+pub fn route_note(n: &RouteNote, os: Os, installer: bool) -> String {
     match n {
         RouteNote::Missing { mic, speaker } => {
             let what = match (mic, speaker) {
@@ -351,6 +363,12 @@ pub fn route_note(n: &RouteNote, os: Os) -> String {
                 _ => tr("Tolmachuk cannot hear the call"),
             };
             match os {
+                Os::MacOs if installer => trf(
+                    "The Tolmachuk audio plug-in is not installed, so {what}. Press “{button}”: macOS asks for an \
+                     administrator's password, and the sound stops for a moment. Until then Tolmachuk works in person: \
+                     choose a microphone and your speakers here.",
+                    &[("what", what), ("button", PLUGIN_INSTALL())],
+                ),
                 Os::MacOs => trf(
                     "The Tolmachuk audio plug-in is not installed, so {what}. Install it ({source}), then press Refresh. \
                      Until then Tolmachuk works in person: choose a microphone and your speakers here.",
@@ -386,6 +404,37 @@ pub fn route_note(n: &RouteNote, os: Os) -> String {
         RouteNote::SameMicrophone => tr("Both directions listen to the same microphone, so each would translate everything said. \
              Translate one direction at a time, or use a second microphone for the other person.")
         .into(),
+    }
+}
+
+// ------------------------------------------------------------ plug-in ----
+
+/// The button for Tolmachuk's audio plug-in.
+pub fn plugin_action(offer: PluginOffer) -> &'static str {
+    match offer {
+        PluginOffer::Install => PLUGIN_INSTALL(),
+        PluginOffer::Update => PLUGIN_UPDATE(),
+    }
+}
+
+fn plugin_devices() -> [(&'static str, &'static str); 2] {
+    use tolmachuk_core::config::{MACOS_VIRTUAL_MIC_DEVICE, MACOS_VIRTUAL_SPEAKER_DEVICE};
+    [("mic", MACOS_VIRTUAL_MIC_DEVICE), ("speaker", MACOS_VIRTUAL_SPEAKER_DEVICE)]
+}
+
+/// The line in macOS's password dialog (installing).
+pub fn plugin_prompt_install() -> String {
+    trf("Tolmachuk wants to install its audio devices, “{mic}” and “{speaker}”.", &plugin_devices())
+}
+
+/// What became of installing or removing it.
+pub fn plugin_result(removing: bool, r: &Result<(), PluginError>) -> String {
+    match (removing, r) {
+        (_, Err(PluginError::Cancelled)) => String::new(),
+        (false, Ok(())) => trf("The audio devices are installed: “{mic}” and “{speaker}”.", &plugin_devices()),
+        (true, Ok(())) => PLUGIN_REMOVED().into(),
+        (false, Err(PluginError::Failed(e))) => trf("The audio devices were not installed: {error}", &[("error", e)]),
+        (true, Err(PluginError::Failed(e))) => trf("The audio devices were not removed: {error}", &[("error", e)]),
     }
 }
 
@@ -522,17 +571,21 @@ mod tests {
     #[test]
     fn route_texts() {
         let n = RouteNote::Missing { mic: true, speaker: false };
-        let w = route_note(&n, Os::Windows);
+        let w = route_note(&n, Os::Windows, false);
         assert!(w.starts_with("The Tolmachuk audio driver is not installed, so call apps cannot hear the translation."), "{w}");
         assert!(w.contains("Install it (drivers/windows/tolmachuk-vad), then press Refresh. Until"), "{w}");
-        assert!(route_note(&n, Os::MacOs).contains("audio plug-in"));
-        assert!(route_note(&RouteNote::WhileTranslating, Os::Linux).contains("“Tolmachuk Mic (translated)”"));
+        assert!(route_note(&n, Os::MacOs, false).contains("Install it (drivers/macos/tolmachuk-audio)"));
+        let m = route_note(&n, Os::MacOs, true);
+        assert!(m.contains("Press “Install audio devices”: macOS asks for an administrator's password, and the sound"), "{m}");
+        assert_eq!(plugin_result(false, &Err(PluginError::Cancelled)), "");
+        assert!(plugin_result(true, &Err(PluginError::Failed("e".into()))).ends_with("removed: e"));
+        assert!(route_note(&RouteNote::WhileTranslating, Os::Linux, false).contains("“Tolmachuk Mic (translated)”"));
         for n in [
             RouteNote::DefaultIsTolmachuk(Slot::InSpeak),
             RouteNote::SystemDefaultIsTolmachuk { input: true },
             RouteNote::SameMicrophone,
         ] {
-            let t = route_note(&n, Os::Windows);
+            let t = route_note(&n, Os::Windows, false);
             assert!(!t.contains("  ") && t.ends_with('.'), "{t}");
         }
     }

@@ -1504,8 +1504,12 @@ comes first.
     loopback device by name (`device`, default the plug-in's two names), and
     `tolmachukd check` refuses one device for both directions.
   - It is installed into `/Library/Audio/Plug-Ins/HAL`, which needs an
-    administrator, and Core Audio then reloads it. For users: a signed and
-    notarized `.pkg` (next item).
+    administrator, and Core Audio then reloads it. For users the app does it
+    (2026-12-22): the plug-in ships in `Tolmachuk.app/Contents/Resources`,
+    and the Sound step offers "Install audio devices" (or "Update") when the
+    call is chosen and the device is missing; macOS asks for the password.
+    Settings offer "Remove audio devices". Not yet tried with a real
+    password dialog on a clean Mac.
   - For *Listen to the call*, Core Audio process taps (macOS 14.2 and later)
     could record the call app's output without a virtual speaker. To
     evaluate.
@@ -1524,11 +1528,18 @@ comes first.
 - **espeak-ng** for Piper voices, on every platform. Either bundle it as a
   separate program (GPL-3.0: ship its license and a source offer, never link
   it) or install it as a component. The app's readiness check reports
-  whether it is there.
+  whether it is there. macOS (2026-12-22): bundled. `scripts/macos/build-espeak.sh`
+  builds 1.52.0 from its pinned source (static, no audio output); the app
+  holds the program in `Contents/MacOS`, its data in
+  `Contents/Resources/espeak-ng-data` (`ESPEAK_DATA_PATH`, set by
+  `espeak.rs`), its license and source note in `Contents/Resources/espeak-ng`;
+  the source archive is published with every `.dmg`. Windows and Linux: to do.
 - **Installers and packages** with `tolmachuk`, `tolmachukd`, `tolmachuk-gui` and
   the sherpa-onnx and ONNX Runtime libraries:
-  - macOS: `Tolmachuk.app` in a `.dmg`, plus a `.pkg` for the audio plug-in,
-    which needs an administrator;
+  - macOS: `Tolmachuk.app` in a `.dmg`, built, signed and notarized by
+    `scripts/macos/package-dmg.sh` (Apple Silicon only); the app installs the
+    audio plug-in itself, so there is no `.pkg`. Still to do: an app icon,
+    the DMG window's layout;
   - Windows: MSI or MSIX, code-signed for SmartScreen;
   - Linux, later: .deb or Flatpak.
 - **Updates** of the app and, later, of the catalogue (a signed catalogue

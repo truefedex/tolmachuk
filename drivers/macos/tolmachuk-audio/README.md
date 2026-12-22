@@ -56,6 +56,22 @@ cargo test -p tolmachuk-audio --features cpal macos_plugin -- --ignored --nocapt
 Restarting `coreaudiod` interrupts all sound for a moment, and apps that
 were playing may need to be restarted to see the new devices.
 
+## In the app
+
+`scripts/macos/package-dmg.sh` puts the plug-in into
+`Tolmachuk.app/Contents/Resources`, and the app installs it itself
+(`tolmachuk_client::audio_plugin`): when a direction uses the call and the
+device is missing, the Sound step shows "Install audio devices". macOS asks
+for an administrator's password (`osascript … with administrator
+privileges`); the app copies the bundle into `/Library/Audio/Plug-Ins/HAL`
+without the download's quarantine, makes root its owner and restarts
+`coreaudiod`, as `install.sh` does. A plug-in older than the app's
+(`CFBundleVersion` in `Info.plist`: raise it with every change of the
+plug-in) is offered as "Update audio devices"; Settings offer "Remove audio
+devices", since moving the app to the Bin leaves the plug-in installed. To
+try it from a `cargo build`, point `TOLMACHUK_AUDIO_PLUGIN` at
+`build/TolmachukAudio.driver`.
+
 ## Status
 
 - Builds without warnings; the in-process harness passes (2026-12-16, macOS
@@ -69,5 +85,6 @@ were playing may need to be restarted to see the new devices.
   and `them-to-me` records and translates that. Not yet tried with a real
   call app (Zoom, Meet in a browser).
 - Signed ad hoc: enough for the machine it was built on. For other Macs it
-  needs Developer ID signing and notarization, and an installer `.pkg`
-  (see `docs/simple-app-plan.md`).
+  needs Developer ID signing and notarization, which
+  `scripts/macos/package-dmg.sh --sign … --notarize …` does with the app.
+  Not yet tried on a clean Mac.

@@ -5,8 +5,10 @@
 //! given phonemes. Piper voices were trained on espeak-ng IPA, so espeak-ng is
 //! still the right phonemizer. Tolmachuk runs it as a **separate process**
 //! (`espeak-ng -q --ipa -v <voice>`), which keeps the GPL-3.0 espeak-ng code
-//! out of the Tolmachuk binary; users install it from their distribution
-//! (`apt install espeak-ng`, `dnf install espeak-ng`, `brew install espeak-ng`).
+//! out of the Tolmachuk binary. The macOS app ships its own copy (beside
+//! `tolmachukd`, its data found through [`shipped_data`]); elsewhere users
+//! install it from their distribution (`apt install espeak-ng`,
+//! `dnf install espeak-ng`), and a `cargo build` on macOS uses Homebrew's.
 //!
 //! Piper's own phonemizer keeps punctuation (it is a pause token for the
 //! voice), while the espeak-ng command line drops it. So each sentence is split
@@ -18,6 +20,7 @@
 use tolmachuk_core::text::{split_clauses, Clause};
 use anyhow::{bail, Context};
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// `espeak-ng` from `PATH`, or Homebrew's folders on macOS
@@ -28,10 +31,22 @@ fn default_program() -> String {
     tolmachuk_core::check::find_program(NAME).map_or_else(|| NAME.to_string(), |p| p.to_string_lossy().into_owned())
 }
 
+/// Where a copy of espeak-ng shipped with Tolmachuk keeps its data: the
+/// folder that holds `espeak-ng-data`, beside the program (Windows, Linux
+/// packages) or in the app bundle's `Contents/Resources` (macOS, the program
+/// in `Contents/MacOS`). `None` for a system install, which knows its own.
+pub fn shipped_data(program: &Path) -> Option<PathBuf> {
+    let dir = program.parent().filter(|d| !d.as_os_str().is_empty())?;
+    [dir.to_path_buf(), dir.join("../Resources")].into_iter().find(|d| d.join("espeak-ng-data").is_dir())
+}
+
 #[derive(Debug, Clone)]
 pub struct Espeak {
     program: String,
     voice: String,
+    /// `ESPEAK_DATA_PATH` for a shipped copy ([`shipped_data`]): its data
+    /// path compiled in is the build machine's.
+    data: Option<PathBuf>,
 }
 
 impl Espeak {
@@ -40,7 +55,9 @@ impl Espeak {
     /// Checks that the program runs, so a missing install fails at load time.
     pub fn new(program: Option<&str>, voice: &str) -> tolmachuk_core::Result<Self> {
         let program = program.map(str::to_string).unwrap_or_else(default_program);
-        let out = Command::new(&program).arg("--version").output().with_context(|| {
+        let e = Self { data: shipped_data(Path::new(&program)), program, voice: voice.to_string() };
+        let program = &e.program;
+        let out = e.command().arg("--version").output().with_context(|| {
             format!(
                 "phonemizer: cannot run `{program}`; install espeak-ng (`brew install espeak-ng` on macOS, \
                  `sudo apt install espeak-ng` on Debian/Ubuntu) or set `espeak_program`"
@@ -51,17 +68,24 @@ impl Espeak {
         }
         // espeak-ng silently falls back to English on an unknown voice, so check
         // the voice list instead of trusting the exit status.
-        let list = Command::new(&program).arg("--voices").output().context("phonemizer: espeak-ng --voices")?;
+        let list = e.command().arg("--voices").output().context("phonemizer: espeak-ng --voices")?;
         if !voice_listed(&String::from_utf8_lossy(&list.stdout), voice) {
             bail!("phonemizer: espeak-ng has no voice {voice:?} (see `espeak-ng --voices`)");
         }
-        let e = Self { program, voice: voice.to_string() };
         e.phonemize("test").with_context(|| format!("phonemizer: espeak-ng voice {voice:?} does not work"))?;
         Ok(e)
     }
 
     pub fn voice(&self) -> &str {
         &self.voice
+    }
+
+    fn command(&self) -> Command {
+        let mut c = Command::new(&self.program);
+        if let Some(d) = &self.data {
+            c.env("ESPEAK_DATA_PATH", d);
+        }
+        c
     }
 
     /// IPA for one sentence, with clause punctuation kept, Piper style:
@@ -78,7 +102,8 @@ impl Espeak {
             input.push_str(&c.text.replace(['\n', '\r'], " "));
             input.push('\n');
         }
-        let mut child = Command::new(&self.program)
+        let mut child = self
+            .command()
             .args(["-q", "--ipa", "-v", &self.voice])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -193,6 +218,23 @@ mod tests {
         assert!(voice_listed(list, "gmw/en-US"));
         assert!(voice_listed(list, "cmn"));
         assert!(!voice_listed(list, "ru"));
+    }
+
+    #[test]
+    fn data_of_a_shipped_copy() {
+        let root = std::env::temp_dir().join(format!("tolmachuk-espeak-{}", std::process::id()));
+        let app = root.join("Tolmachuk.app/Contents");
+        std::fs::create_dir_all(app.join("MacOS")).unwrap();
+        std::fs::create_dir_all(app.join("Resources/espeak-ng-data")).unwrap();
+        let beside = root.join("bin");
+        std::fs::create_dir_all(beside.join("espeak-ng-data")).unwrap();
+        let found = shipped_data(&app.join("MacOS/espeak-ng")).unwrap();
+        assert!(found.join("espeak-ng-data").is_dir() && found.ends_with("MacOS/../Resources"), "{found:?}");
+        assert_eq!(shipped_data(&beside.join("espeak-ng")), Some(beside.clone()));
+        // a system install, and a bare name
+        assert_eq!(shipped_data(&root.join("elsewhere/espeak-ng")), None);
+        assert_eq!(shipped_data(Path::new("espeak-ng")), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// Runs only where espeak-ng is installed.

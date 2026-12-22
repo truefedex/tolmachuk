@@ -1,6 +1,8 @@
 //! Code the Tolmachuk apps share, free of any GUI toolkit: the simple app
 //! (Slint) and `tolmachuk-gui` (egui) each keep their own UI helpers.
 //!
+//! * [`audio_plugin`] – macOS: install, update or remove Tolmachuk's audio
+//!   plug-in from the app.
 //! * [`autostart`]    – start the app at sign-in, hidden in the tray.
 //! * [`daemon`]       – link to the daemon over the control socket; launch
 //!   and restart `tolmachukd`.
@@ -15,6 +17,7 @@
 //!
 //! Like the GUIs, it holds no audio or model code: that runs in `tolmachukd`.
 
+pub mod audio_plugin;
 pub mod autostart;
 pub mod conversation;
 pub mod daemon;

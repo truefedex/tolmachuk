@@ -926,3 +926,45 @@ msgstr "вьетнамский"
 
 msgid "Welsh"
 msgstr "валлийский"
+
+msgid "The Tolmachuk audio plug-in is not installed, so {what}. Press “{button}”: macOS asks for an administrator's password, and the sound stops for a moment. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Аудиоплагин Tolmachuk не установлен, поэтому {what}. Нажмите «{button}»: macOS попросит пароль администратора, и звук на мгновение пропадёт. До тех пор Tolmachuk работает для разговора вживую: выберите здесь микрофон и свои динамики."
+
+msgid "Install audio devices"
+msgstr "Установить аудиоустройства"
+
+msgid "Update audio devices"
+msgstr "Обновить аудиоустройства"
+
+msgid "Remove audio devices"
+msgstr "Удалить аудиоустройства"
+
+msgid "Waiting for macOS…"
+msgstr "Ждём macOS…"
+
+msgid "This Tolmachuk comes with a newer audio plug-in. Update it: macOS asks for an administrator's password, and the sound stops for a moment."
+msgstr "В этом Tolmachuk более новый аудиоплагин. Обновите его: macOS попросит пароль администратора, и звук на мгновение пропадёт."
+
+msgid "Stop translation first: installing the audio devices restarts the Mac's sound."
+msgstr "Сначала остановите перевод: установка аудиоустройств перезапускает звук на Mac."
+
+msgid "The audio devices are installed: “{mic}” and “{speaker}”."
+msgstr "Аудиоустройства установлены: «{mic}» и «{speaker}»."
+
+msgid "The audio devices are removed."
+msgstr "Аудиоустройства удалены."
+
+msgid "The audio devices were not installed: {error}"
+msgstr "Аудиоустройства не установлены: {error}"
+
+msgid "The audio devices were not removed: {error}"
+msgstr "Аудиоустройства не удалены: {error}"
+
+msgid "Tolmachuk wants to install its audio devices, “{mic}” and “{speaker}”."
+msgstr "Tolmachuk хочет установить свои аудиоустройства, «{mic}» и «{speaker}»."
+
+msgid "Tolmachuk wants to remove its audio devices."
+msgstr "Tolmachuk хочет удалить свои аудиоустройства."
+
+msgid "Comes with Tolmachuk as a separate program, not part of Tolmachuk's code, to pronounce text for some voices. Its license, and where its source is, are in Tolmachuk.app › Contents › Resources › espeak-ng."
+msgstr "Поставляется с Tolmachuk как отдельная программа, не входящая в код Tolmachuk, чтобы произносить текст для некоторых голосов. Её лицензия и то, где взять её исходный код, — в Tolmachuk.app › Contents › Resources › espeak-ng."

@@ -38,6 +38,7 @@ use strings as s;
 use tolmachuk_client::autostart;
 use tolmachuk_client::conversation::ConvLine;
 use tolmachuk_client::daemon::{sibling_executable, DaemonLink, LaunchOptions};
+use tolmachuk_client::audio_plugin::{self, PluginError};
 use tolmachuk_client::devices::{DeviceCatalog, DevicesView};
 use tolmachuk_client::text::Os;
 use tolmachuk_client::runner::{Models, ModelsRunner, Outcome, SelftestRunner};
@@ -57,6 +58,8 @@ enum Msg {
     Restarted(Result<u32, String>),
     Removed(Result<(), String>),
     SysInfo(Result<SysInfo, String>),
+    /// Installing (`false`) or removing (`true`) the audio plug-in ended.
+    Plugin(bool, Result<(), PluginError>),
 }
 
 #[derive(Default)]
@@ -132,6 +135,11 @@ struct App {
     autostart: bool,
     /// The close question came from the tray's Quit: the app quits after it.
     quitting: bool,
+    /// The audio plug-in is being installed or removed (macOS asks for a
+    /// password meanwhile).
+    plugin_busy: bool,
+    /// What became of that, under its button.
+    plugin_status: String,
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -414,6 +422,8 @@ impl App {
             single: None,
             autostart: false,
             quitting: false,
+            plugin_busy: false,
+            plugin_status: String::new(),
         }
     }
 
@@ -567,14 +577,23 @@ impl App {
         let ui = self.ui();
         let os = Os::current();
         let notes = flow::route_notes(os, &self.draft, self.device_list.as_ref());
+        let plugin = audio_plugin::state();
         // the same words for two choices (both listen to the default) once
         let mut texts: Vec<String> = Vec::new();
-        for t in notes.iter().map(|n| s::route_note(n, os)) {
+        for t in notes.iter().map(|n| s::route_note(n, os, plugin.installable())) {
             if !texts.contains(&t) {
                 texts.push(t);
             }
         }
+        let offer = flow::plugin_offer(&plugin, &notes);
+        if offer == Some(flow::PluginOffer::Update) {
+            texts.push(s::PLUGIN_OUTDATED().into());
+        }
         ui.set_route_warnings(strings(texts));
+        ui.set_plugin_action(offer.map(s::plugin_action).unwrap_or_default().into());
+        ui.set_plugin_removable(flow::plugin_removable(&plugin));
+        ui.set_plugin_busy(self.plugin_busy);
+        ui.set_plugin_status(if self.plugin_busy { s::PLUGIN_BUSY() } else { &self.plugin_status }.into());
         let (mic, speaker) = flow::call_routes(&self.draft);
         let mut out_help = Vec::new();
         if mic {
@@ -955,6 +974,14 @@ impl App {
                         self.ui().set_settings_note(e.into());
                     }
                     self.load_model_list();
+                }
+                Msg::Plugin(removing, r) => {
+                    self.plugin_busy = false;
+                    self.plugin_status = s::plugin_result(removing, &r);
+                    // Core Audio restarted: its device list is new
+                    self.device_list = None;
+                    self.devices.refresh();
+                    self.show_routing();
                 }
                 Msg::SysInfo(r) => {
                     // without it the check still runs; only the warnings and
@@ -1433,6 +1460,28 @@ impl App {
         });
     }
 
+    /// Installs (or updates) or removes the audio plug-in; macOS asks for an
+    /// administrator's password. Core Audio restarts, which a running
+    /// translation would not survive.
+    fn plugin(&mut self, removing: bool) {
+        if self.plugin_busy {
+            return;
+        }
+        if flow::state_line(self.link.view().status.as_ref(), None, self.restarting).translating() {
+            self.plugin_status = s::PLUGIN_STOP_FIRST().into();
+            self.show_routing();
+            return;
+        }
+        self.plugin_busy = true;
+        self.show_routing();
+        let tx = self.tx.clone();
+        let prompt = if removing { s::PLUGIN_PROMPT_REMOVE().to_string() } else { s::plugin_prompt_install() };
+        std::thread::spawn(move || {
+            let r = if removing { audio_plugin::remove(&prompt) } else { audio_plugin::install(&prompt) };
+            let _ = tx.send(Msg::Plugin(removing, r));
+        });
+    }
+
     fn hand_choice(&mut self, choice: i32) {
         if choice == 0 {
             self.start_setup();
@@ -1466,6 +1515,8 @@ fn wire(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         a.device_list = None;
         a.devices.refresh();
     });
+    on!(on_plugin, |a| a.plugin(false));
+    on!(on_remove_plugin, |a| a.plugin(true));
     on!(on_download, |a| a.start_download());
     on!(on_cancel_download, |a| {
         if let Some(r) = &a.runner {
@@ -1692,7 +1743,10 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_step(Step::Devices.index() as i32);
                 let os = Os::current();
                 let notes = [flow::RouteNote::Missing { mic: true, speaker: true }, flow::RouteNote::SameMicrophone];
-                ui.set_route_warnings(strings(notes.iter().map(|n| s::route_note(n, os))));
+                ui.set_route_warnings(strings(notes.iter().map(|n| s::route_note(n, os, os == Os::MacOs))));
+                if os == Os::MacOs {
+                    ui.set_plugin_action(s::PLUGIN_INSTALL().into());
+                }
                 ui.set_out_help(routing::mic_help(os).into());
                 ui.set_in_help(routing::speaker_help(os).into());
             }

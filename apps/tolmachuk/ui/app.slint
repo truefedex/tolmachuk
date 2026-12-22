@@ -239,8 +239,14 @@ component DevicesPage inherits VerticalLayout {
     in property <[string]> warnings;
     in property <string> out-help;
     in property <string> in-help;
+    // macOS: install or update Tolmachuk's audio plug-in ("" = no button),
+    // and what became of it
+    in property <string> plugin-action;
+    in property <bool> plugin-busy;
+    in property <string> plugin-status;
     callback changed();
     callback refresh();
+    callback plugin();
     spacing: 10px;
     for w in root.warnings: Rectangle {
         background: #dca02822;
@@ -251,6 +257,20 @@ component DevicesPage inherits VerticalLayout {
                 text: w;
                 wrap: word-wrap;
             }
+        }
+    }
+    if root.plugin-action != "" || root.plugin-status != "": HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        if root.plugin-action != "": Button {
+            text: root.plugin-action;
+            primary: true;
+            enabled: !root.plugin-busy;
+            clicked => { root.plugin(); }
+        }
+        Note {
+            text: root.plugin-status;
+            vertical-alignment: center;
         }
     }
     if root.show-out: VerticalLayout {
@@ -623,6 +643,10 @@ export component AppWindow inherits Window {
     in property <[string]> route-warnings;
     in property <string> out-help;
     in property <string> in-help;
+    in property <string> plugin-action;
+    in property <bool> plugin-busy;
+    in property <string> plugin-status;
+    in property <bool> plugin-removable;
     in property <[MeterItem]> meters;
 
     in property <[ModelRow]> model-rows;
@@ -696,6 +720,8 @@ export component AppWindow inherits Window {
     callback finish-later();
     callback settings-changed();
     callback refresh-devices();
+    callback plugin();
+    callback remove-plugin();
     callback download();
     callback cancel-download();
     callback open-url(string);
@@ -771,8 +797,12 @@ export component AppWindow inherits Window {
                 warnings: root.route-warnings;
                 out-help: root.out-help;
                 in-help: root.in-help;
+                plugin-action: root.plugin-action;
+                plugin-busy: root.plugin-busy;
+                plugin-status: root.plugin-status;
                 changed => { root.settings-changed(); }
                 refresh => { root.refresh-devices(); }
+                plugin => { root.plugin(); }
             }
           }
         }
@@ -1106,8 +1136,20 @@ export component AppWindow inherits Window {
                             warnings: root.route-warnings;
                             out-help: root.out-help;
                             in-help: root.in-help;
+                            plugin-action: root.plugin-action;
+                            plugin-busy: root.plugin-busy;
+                            plugin-status: root.plugin-status;
                             changed => { root.settings-changed(); }
                             refresh => { root.refresh-devices(); }
+                            plugin => { root.plugin(); }
+                        }
+                        if root.plugin-removable: HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                text: @tr("Remove audio devices");
+                                enabled: !root.plugin-busy;
+                                clicked => { root.remove-plugin(); }
+                            }
                         }
                         PackageChoices {
                             rows: root.package-choices;

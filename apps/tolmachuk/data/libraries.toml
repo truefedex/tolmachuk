@@ -60,13 +60,31 @@ license_url = "https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef
 source_url = "https://github.com/slint-ui/slint"
 os = "all"
 
+# macOS: the app ships it (scripts/macos/build-espeak.sh: keep the version
+# in source_url the same)
+[[library]]
+name = "eSpeak NG"
+note = "Comes with Tolmachuk as a separate program, not part of Tolmachuk's code, to pronounce text for some voices. Its license, and where its source is, are in Tolmachuk.app › Contents › Resources › espeak-ng."
+license = "GPL-3.0-or-later"
+license_url = "https://github.com/espeak-ng/espeak-ng/blob/1.52.0/COPYING"
+source_url = "https://github.com/espeak-ng/espeak-ng/tree/1.52.0"
+os = "macos"
+
 [[library]]
 name = "eSpeak NG"
 note = "Not part of Tolmachuk: Tolmachuk runs the copy installed on this computer, as a separate program, to pronounce text for some voices."
 license = "GPL-3.0-or-later"
 license_url = "https://github.com/espeak-ng/espeak-ng/blob/master/COPYING"
 source_url = "https://github.com/espeak-ng/espeak-ng"
-os = "all"
+os = "windows"
+
+[[library]]
+name = "eSpeak NG"
+note = "Not part of Tolmachuk: Tolmachuk runs the copy installed on this computer, as a separate program, to pronounce text for some voices."
+license = "GPL-3.0-or-later"
+license_url = "https://github.com/espeak-ng/espeak-ng/blob/master/COPYING"
+source_url = "https://github.com/espeak-ng/espeak-ng"
+os = "linux"
 
 [[library]]
 name = "Microsoft Windows driver samples (simpleaudiosample)"
