@@ -4,6 +4,7 @@ description = "Tolmachuk settings window: edits the config file and talks to the
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

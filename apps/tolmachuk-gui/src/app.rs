@@ -11,9 +11,9 @@ use tolmachuk_core::control;
 use tolmachuk_core::event::EventKind;
 use tolmachuk_core::lang::Lang;
 
-/// Implementations shipped in the open build. The daemon is the source of
+/// Implementations shipped with Tolmachuk. The daemon is the source of
 /// truth (`tolmachukd engines`); any other kind can still be typed in by hand,
-/// e.g. one added by a closed-source plugin crate.
+/// e.g. one added by another engine crate.
 fn known_kinds(role: EngineRole) -> &'static [&'static str] {
     match role {
         EngineRole::Asr => &["stub", "cloud"],

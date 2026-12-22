@@ -14,7 +14,7 @@ browser, Discord, Telegram) can use them without plugins:
   to your real headphones.
 
 Each direction is a separate *session*; several sessions run side by side.
-Everything runs locally by default. A paid cloud backend can replace any stage
+Everything runs locally by default. An optional cloud backend can replace any stage
 for weak machines (see [docs/cloud.md](docs/cloud.md)).
 
 > Status: a working skeleton. The pipeline, virtual devices, config, daemon,
@@ -248,7 +248,7 @@ llama context, its own recognizer state).
 | `crates/tolmachuk-sherpa` | `sherpa_online` / `sherpa_offline` ASR and `sherpa_tts` TTS on sherpa-onnx (ONNX Runtime); `espeak-ng` phonemizer as a child process. |
 | `crates/tolmachuk-ct2` | `kind = "ct2"` translator on CTranslate2 (quickmt, Opus-MT). |
 | `crates/tolmachuk-aec` | Echo cancellation: WebRTC's AEC3 through the pure-Rust `sonora` crate (BSD-3-Clause), behind `tolmachuk_core::echo::EchoCanceller`. |
-| `crates/tolmachuk-cloud` | `kind = "cloud"` client for the optional paid backend (protocol only, no transport yet). |
+| `crates/tolmachuk-cloud` | `kind = "cloud"` client for the optional cloud backend (protocol only, no transport yet). |
 | `apps/tolmachukd` | Daemon and CLI, including `tolmachukd bench` (latency of a session's engines on this computer) and the computer check: `tolmachukd sysinfo` (memory, GPU, disk, programs) and `tolmachukd selftest` (every enabled session on test speech, alone and all at once, then a verdict). |
 | `crates/tolmachuk-client` | What the GUIs share, free of any toolkit: the link to the daemon (status, events, conversation lines), launching and restarting `tolmachukd`, the device list, `tolmachukd models … --json` runners, the simple app's `app.toml`, autostart at sign-in, fonts and writing direction per language. |
 | `apps/tolmachuk` | The simple app (Slint, work in progress, see `docs/simple-app-plan.md`): setup (languages, directions, sound with a hint for the call app's devices and checks of Tolmachuk's devices, models, a computer check), start and stop with input level meters, the conversation (in either language, copy, save), settings, a close guard, an About page with licenses, a tray icon (Windows, macOS) and autostart (`--hidden` starts it in the tray), one app per user (a second start shows the first one's window), a model choice per slot, a models folder on another drive (passed to `tolmachukd` as `TOLMACHUK_MODELS_CHOSEN`). Texts in English, Ukrainian and Russian (`apps/tolmachuk/translations/*/LC_MESSAGES/tolmachuk.po`; `TOLMACHUK_LANG=en|uk|ru` overrides the choice). For a quick try without real models: `TOLMACHUK_CATALOG=config/dev-catalog/catalog.toml` (stub packages from local files) with a scratch `-c` config, `TOLMACHUK_MODELS` and `TOLMACHUK_SOCKET`. |
@@ -263,10 +263,9 @@ llama context, its own recognizer state).
   The daemon can run headless (autostart, systemd user unit, tray app later),
   and the GUI toolkit can be swapped without touching the engine.
 * **Engines behind traits, picked by `kind` in config.** The `Registry` maps
-  `role + kind` to a factory. The open build registers `stub`, `llama` and
-  `cloud`. This is the open-core seam: a closed crate (for example
-  `tolmachuk-pro`) registers more kinds (premium voices, better models, the
-  cloud transport) without forking the open code.
+  `role + kind` to a factory. A build registers `stub`, `llama`, `cloud`
+  and the others its cargo features turn on. A new engine is a new crate that
+  registers its kind; the core does not change.
 * **Cascade and direct S2S side by side.** A session uses either
   `asr + mt + tts` or one `s2s` engine. Any stage can be local or cloud.
 * **Languages are checked, not guessed.** `tolmachuk_core::catalog` knows
@@ -437,7 +436,7 @@ TOLMACHUK_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACHUK_TEST_PIPER_LANG=
    WASAPI loopback). Both tested with test tones, not yet on a live call. macOS: our own AudioServerPlugIn in
    `drivers/macos/tolmachuk-audio` ("Tolmachuk Mic", "Tolmachuk Speaker") runs in coreaudiod and carries
    translations both ways between `tolmachukd` sessions; not yet tried with a real call app.
-6. Closed `tolmachuk-pro` crate and the cloud transport; packaging (Flatpak,
+6. The cloud transport; packaging (Flatpak,
    .deb, MSI); tray icon; autostart.
 
 ## Known limitations
@@ -448,7 +447,28 @@ TOLMACHUK_TEST_PIPER=$M/vits-piper-ru_RU-irina-medium TOLMACHUK_TEST_PIPER_LANG=
 
 ## Licensing
 
-Not decided yet. Plan: open core, with the core, daemon, GUI and cloud client
-open source, and premium engines, voices and the cloud service closed. Check
-each model's license before shipping it by default; the models suggested in
-`docs/models.md` all allow commercial use (some ask for attribution).
+Copyright (C) 2026 Fedir Tsapana
+
+Tolmachuk is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (`GPL-3.0-or-later`). It comes with no warranty. See
+[LICENSE](LICENSE).
+
+In short: anyone may use, change and share Tolmachuk, and whoever distributes a
+changed version must give its source under the same license. Tolmachuk is free of
+charge and lives on [donations](https://donatello.to/truefedex).
+
+Not under the GPL:
+
+* **The Windows audio driver**, `drivers/windows/tolmachuk-vad`, is based on a
+  Microsoft sample and is under the Microsoft Public License
+  ([LICENSE-MS-PL.txt](drivers/windows/tolmachuk-vad/LICENSE-MS-PL.txt)). It is a
+  separate program: `tolmachukd` only talks to it through the system. Do not
+  copy code between it and the rest of the project.
+* **Models and voices** are downloaded separately, each under its own license
+  ([docs/models.md](docs/models.md)). Some voices do not allow commercial use,
+  and for some the license is not known.
+
+Libraries keep their own licenses, listed on the app's About page. Slint is used
+under its GPL-3.0 option.

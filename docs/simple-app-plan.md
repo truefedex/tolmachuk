@@ -949,8 +949,7 @@ Main window: Start/Stop with a coloured dot, the phase text and its hint
   page is read-only and says "customized in Advanced settings". *Reset to
   automatic setup* and *Advanced settings…* are below it. *Models and storage* lists the
   installed packages, marks those in use, and can delete the others.
-- *About*: version, the models' attributions, and Slint's `AboutSlint`
-  (the Royalty-free licence asks for it).
+- *About*: version, the models' attributions, and Slint's `AboutSlint`.
 
 Close guard (`flow::close`): when translation runs, closing asks *Stop
 translation and close*, *Keep running* or *Cancel*, with "Don't ask
@@ -1415,7 +1414,8 @@ Tests:
 
 - **About**: installed models with license and source links, libraries
   from `apps/tolmachuk/data/libraries.toml` (`src/credits.rs`), Slint's
-  `AboutSlint`. No license is stated for Tolmachuk itself (undecided). Still
+  `AboutSlint`, and since 2026-12-22 Tolmachuk's own license (GPL-3.0-or-later)
+  with a link to its source. Still
   for the installer: the Rust crates' MIT/Apache notices, and eSpeak NG's
   source offer if it is bundled.
 - **App translation**: English, Ukrainian, Russian. Slint's bundled
@@ -1459,8 +1459,7 @@ Tests:
     CC-BY models such as Canary-1B-v2). Gemma 4 is Apache-2.0.
   - Libraries: sherpa-onnx, ONNX Runtime, llama.cpp, and espeak-ng with its
     source offer.
-  - Slint's `AboutSlint` widget. This is required: it is the attribution
-    the Slint Royalty-free License asks for (section 6).
+  - Slint's `AboutSlint` widget (not required under the GPL, section 6).
 - **App translation.** English first, then Ukrainian and Russian.
 - **Menu bar icon on macOS, tray icon on Windows** (`tray-icon` crate), so
   *Keep running* has a visible place; an autostart option (a login item on
@@ -1560,7 +1559,7 @@ comes first.
 | question | recommendation | alternative |
 |---|---|---|
 | Separate app or a mode | A separate binary, `tolmachuk`. `tolmachuk-gui` stays and opens from Settings › Advanced | One binary with a hidden advanced mode |
-| Toolkit | **Slint 1.19**, decided, under the Slint Royalty-free License 2.0 (below). Its text layout handles right-to-left languages, which egui's cannot. Memory is the same and CPU about the same | egui 0.38 was the alternative: MIT/Apache, the toolkit of `tolmachuk-gui`, half the binary size, a faster first frame, but no bidi. Tauri was ruled out |
+| Toolkit | **Slint 1.19**, decided, under its GPL-3.0 option (below). Its text layout handles right-to-left languages, which egui's cannot. Memory is the same and CPU about the same | egui 0.38 was the alternative: MIT/Apache, the toolkit of `tolmachuk-gui`, half the binary size, a faster first frame, but no bidi. Tauri was ruled out |
 | Who downloads | A `tolmachukd models … --json` child process, as with `devices --json`. It works without the GUI and keeps HTTP and archive code out of it | A downloader crate linked into the GUI: progress in-process, no child to manage |
 | Where settings live | `app.toml`, plus a pure generator that writes today's `config.toml` and keeps what it does not own. A hash detects hand edits | The app writes its own `app-config.toml`; the CLI then needs `-c` |
 | Model list | Compiled into the binary; the simple app offers tested packages only | A remote, signed catalogue (updates without a release), later |
@@ -1609,11 +1608,10 @@ Notes:
 - Tauri 2 was built and measured too, then ruled out. Its numbers are not
   kept here.
 
-License: decided. The simple app uses Slint under the Slint Royalty-free
-License 2.0, which covers desktop apps but not embedded systems. It asks for
-attribution: the `AboutSlint` widget in the app (on the About and Licenses
-page, Phase 10) or a Slint badge on the download page. The other options were
-GPL-3.0, which does not fit a closed core, and a commercial license.
+License: decided. Tolmachuk is GPL-3.0-or-later (2026-12-22), so the simple app
+uses Slint under its GPL-3.0 option, which has no limit on embedded systems and
+needs no `AboutSlint` widget (kept as a courtesy). Until then it was the Slint
+Royalty-free License 2.0.
 
 ## 7. Risks
 
@@ -1631,8 +1629,6 @@ GPL-3.0, which does not fit a closed core, and a commercial license.
 - **Text display.** Han text needs a font picked by language, and
   right-to-left lines need alignment set by the app. Check each language on
   real text, on macOS and Windows, before offering it.
-- **Slint's license covers desktop apps only.** Shipping Tolmachuk on an
-  embedded device would need a commercial Slint license.
 - **Two GUIs on one config file.** Handled by owned fields plus the hash, but
   this needs tests and a clear banner.
 - **Model URLs move** (GitHub releases renamed, Hugging Face files replaced).

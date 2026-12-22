@@ -3,6 +3,7 @@ name = "spike-common"
 description = "Fake conversation feed and model list shared by the UI prototypes"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

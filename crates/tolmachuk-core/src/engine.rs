@@ -150,7 +150,7 @@ pub enum S2sOutput {
 }
 
 /// End-to-end speech-to-speech model (e.g. a future open Hibiki/Seamless-like
-/// model, or the paid cloud service). Replaces every other engine of a session.
+/// model, or a cloud service). Replaces every other engine of a session.
 pub trait S2sEngine: Send + Sync {
     fn name(&self) -> &str;
     fn input_sample_rate(&self) -> u32;

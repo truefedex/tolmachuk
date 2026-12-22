@@ -52,7 +52,7 @@ prompt_mode = "chat"
 system_prompt = "You are a professional simultaneous interpreter. Translate the user's message from {source} to {target}. Output only the translation."
 history = 4
 
-# Paid cloud backend for weak machines (client side only; protocol in docs/cloud.md).
+# Optional cloud backend for weak machines (client side only; protocol in docs/cloud.md).
 [engines.mt_cloud]
 role = "mt"
 kind = "cloud"

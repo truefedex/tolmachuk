@@ -1,8 +1,8 @@
 # Cloud backend protocol (draft, v1)
 
-The optional paid backend is for machines that cannot run the local models.
+The optional cloud backend is for machines that cannot run the local models.
 The **client** (`crates/tolmachuk-cloud`) is open source so users can audit what
-leaves their machine; the server, accounts and billing are closed.
+leaves their machine. There is no server yet.
 
 Status in this prototype: the client validates its config and the message
 types are defined (`ClientMessage`, `ServerMessage`), but no network transport
@@ -53,7 +53,7 @@ Server → client:
 | `translation` | `id?`, `text`, `is_final` | mt, s2s; partials allowed |
 | `audio_start` | `id?`, `sample_rate` | followed by binary frames |
 | `audio_end` | `id?` | |
-| `usage` | `seconds`, `characters` | for the billing display |
+| `usage` | `seconds`, `characters` | how much was processed |
 | `error` | `code`, `message` | e.g. `quota_exceeded`, `unsupported_language` |
 
 ## Open questions

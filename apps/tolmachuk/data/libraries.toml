@@ -55,8 +55,8 @@ os = "all"
 [[library]]
 name = "Slint"
 note = "The user interface."
-license = "Slint Royalty-free License 2.0"
-license_url = "https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md"
+license = "GPL-3.0"
+license_url = "https://github.com/slint-ui/slint/blob/master/LICENSES/GPL-3.0-only.txt"
 source_url = "https://github.com/slint-ui/slint"
 os = "all"
 

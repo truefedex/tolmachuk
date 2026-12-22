@@ -12,7 +12,8 @@
 # its source by scripts/macos/build-espeak.sh: the program in Contents/MacOS,
 # its data in Contents/Resources/espeak-ng-data, its license and where its
 # source is in Contents/Resources/espeak-ng; the source archive goes beside
-# the .dmg, to be published with it.
+# the .dmg, to be published with it. Tolmachuk's own license (GPL-3.0-or-later)
+# is Contents/Resources/LICENSE.
 #
 #   --sign IDENTITY    a "Developer ID Application: …" identity in the keychain
 #                      (or $TOLMACHUK_SIGN_ID). Without one everything is
@@ -44,7 +45,7 @@ while [[ $# -gt 0 ]]; do
         --notarize) NOTARY="$2"; shift 2 ;;
         --skip-build) BUILD=0; shift ;;
         --out) OUT="$2"; shift 2 ;;
-        -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -98,6 +99,7 @@ ditto "$DRIVER_DIR/build/TolmachukAudio.driver" "$APP/Contents/Resources/Tolmach
 cp "$ESPEAK/prefix/bin/espeak-ng" "$APP/Contents/MacOS/"
 ditto "$ESPEAK/prefix/share/espeak-ng-data" "$APP/Contents/Resources/espeak-ng-data"
 mkdir -p "$APP/Contents/Resources/espeak-ng"
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 cp "$ESPEAK/COPYING" "$ESPEAK/SOURCE.txt" "$APP/Contents/Resources/espeak-ng/"
 
 # The identifier is the LaunchAgent label of tolmachuk_client::autostart.

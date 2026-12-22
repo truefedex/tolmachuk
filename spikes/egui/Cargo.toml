@@ -3,6 +3,7 @@ name = "tolmachuk-egui-spike"
 description = "Prototype of the simple app's screens in egui (eframe), for comparison with Slint"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

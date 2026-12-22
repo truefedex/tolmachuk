@@ -20,7 +20,8 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.91"
 authors = ["Fedir"]
-# License is intentionally not decided yet (open-core: see README "Licensing").
+# drivers/windows/tolmachuk-vad is MS-PL instead: see README "Licensing".
+license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]

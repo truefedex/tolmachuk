@@ -1,14 +1,13 @@
 //! Engine registry: turns `[engines.<id>]` config sections into live engines.
 //!
-//! This is the open-core seam. The open-source build registers the built-in
-//! kinds (`stub`, `llama`, `cloud` client...). A proprietary crate (e.g.
-//! `tolmachuk-pro`) can register additional kinds — premium voices, voice
-//! cloning, a tuned direct S2S model — without the core knowing about it:
+//! This is the extension point: each engine crate registers its kinds
+//! (`llama`, `cloud`...) next to the built-in `stub`, without the core knowing
+//! about it:
 //!
 //! ```ignore
 //! let mut reg = Registry::with_builtin();
 //! tolmachuk_llama::register(&mut reg);
-//! tolmachuk_pro::register(&mut reg, &license)?; // closed source, optional
+//! my_engine::register(&mut reg);
 //! ```
 
 use crate::config::{Config, EngineConfig, EngineRole};

@@ -231,6 +231,9 @@ msgstr "Офлайн-перевод речи. Ничего из вашего р�
 msgid "Tolmachuk is free. If it is useful to you, you can support its development."
 msgstr "Tolmachuk бесплатный. Если он вам полезен, вы можете поддержать его разработку."
 
+msgid "Tolmachuk is open source, under the GNU General Public License, version 3 or later: you may use, change and share it. It comes with no warranty."
+msgstr "Tolmachuk — программа с открытым исходным кодом под лицензией GNU General Public License версии 3 или новее: её можно использовать, изменять и распространять. Гарантий нет."
+
 msgid "Support Tolmachuk"
 msgstr "Поддержать Tolmachuk"
 

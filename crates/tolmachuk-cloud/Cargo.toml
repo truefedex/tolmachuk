@@ -1,9 +1,10 @@
 [package]
 name = "tolmachuk-cloud"
-description = "Client side of the optional paid cloud backend for Tolmachuk (prototype: protocol types + stub)"
+description = "Client side of the optional cloud backend for Tolmachuk (prototype: protocol types + stub)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

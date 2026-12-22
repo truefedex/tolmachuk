@@ -4,6 +4,7 @@ description = "Tolmachuk daemon and CLI: runs translation sessions, virtual devi
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [features]

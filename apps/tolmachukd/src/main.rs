@@ -173,7 +173,7 @@ enum Cmd {
 }
 
 /// All engine kinds available in this build: core stubs + optional crates.
-/// A closed-source `tolmachuk-pro` crate would add its `register` call here.
+/// A new engine crate adds its `register` call here.
 pub fn registry() -> Registry {
     let mut r = Registry::with_builtin();
     #[cfg(feature = "llama")]

@@ -1,12 +1,12 @@
 //! # tolmachuk-cloud
 //!
-//! Client for the optional **paid cloud backend**, for machines that cannot run
+//! Client for the optional **cloud backend**, for machines that cannot run
 //! the local models. It registers `kind = "cloud"` for every role, so a session
 //! can mix and match, e.g. local ASR + cloud MT + local TTS, or a single cloud
 //! `s2s` engine.
 //!
-//! The client is open source (users can audit what leaves their machine); the
-//! server, billing and account system are closed. Wire protocol: see
+//! The client is open source (users can audit what leaves their machine);
+//! there is no server yet. Wire protocol: see
 //! `docs/cloud.md`. In this prototype the network transport is not implemented:
 //! the engines validate their config and fail with a clear message when a
 //! session starts, so the rest of the app can already be built around them.

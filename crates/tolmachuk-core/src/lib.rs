@@ -9,7 +9,7 @@
 //! * [`echo`]     – echo cancellation plumbing: what Tolmachuk plays, removed from a microphone.
 //! * [`engine`]   – ASR / MT / TTS / direct speech-to-speech engine traits.
 //! * [`registry`] – maps `kind = "..."` strings from the config to engine factories
-//!   (this is the open-core extension point: closed crates register more kinds).
+//!   (the extension point: engine crates register more kinds).
 //! * [`pipeline`] – the threaded streaming pipeline that runs one translation session.
 //! * [`config`]   – TOML configuration shared by the daemon and the settings GUI.
 //! * [`models`]   – the model catalogue (installable packages) and the recommender.

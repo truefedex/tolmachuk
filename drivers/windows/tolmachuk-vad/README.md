@@ -26,7 +26,8 @@ to make newly installed endpoints the default devices: switch back in Sound sett
   (a trimmed SYSVAD: one speaker, one mic, no APO/Bluetooth/USB sideband code),
   commit `bc620750290b6bd463a8168ade5e54255ab9cac7`. Builds cleanly (Debug and Release
   x64) against WDK 26100.6584 / SDK 26100 with the SDK pinned in `Directory.Build.props`;
-  InfVerif passes. MS-PL, see `LICENSE-MS-PL.txt`;
+  InfVerif passes. The whole driver, our changes included, is MS-PL (the rest of
+  Tolmachuk is GPL-3.0-or-later): see `LICENSE-MS-PL.txt`;
   Microsoft's notices in the sources are kept.
 - Changed vs. upstream: product names, hardware ID, service and binary names, INF converted
   from UTF-16 to ASCII, endpoint names, the IOCTL feed below (replaces the sample's sine
