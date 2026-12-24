@@ -17,6 +17,8 @@ macro_rules! texts {
         $(
             $(#[$m])*
             #[allow(non_snake_case)]
+            // the tray's texts: Linux has no tray icon
+            #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
             pub fn $name() -> &'static str {
                 tr($text)
             }

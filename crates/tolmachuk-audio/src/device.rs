@@ -1,6 +1,6 @@
-//! Physical devices through cpal (ALSA or PipeWire-ALSA on Linux, WASAPI on
-//! Windows, CoreAudio on macOS). Devices run at their native rate; the
-//! pipeline resamples.
+//! Physical devices through cpal (PipeWire on Linux, or ALSA where PipeWire
+//! does not run or is not built in, WASAPI on Windows, CoreAudio on macOS).
+//! Devices run at their native rate; the pipeline resamples.
 
 use crate::ring::{input_ring, ring, DeviceGuard, RingInput, RingOutput};
 use crate::DeviceInfo;
@@ -14,11 +14,36 @@ use tolmachuk_core::audio::{AudioInput, AudioOutput};
 use tolmachuk_core::echo::EchoBus;
 
 fn device_label(d: &cpal::Device) -> String {
-    d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| "<unknown>".into())
+    match d.description() {
+        // cpal's PipeWire names for "whatever the default is"
+        Ok(x) if matches!(x.name(), "default_input" | "default_output") => "default".into(),
+        Ok(x) => x.name().to_string(),
+        Err(_) => "<unknown>".into(),
+    }
+}
+
+/// The devices as PipeWire has them, when cpal uses PipeWire (see
+/// `pipewire_nodes` for why not cpal's own list).
+#[cfg(all(feature = "pipewire", target_os = "linux"))]
+fn pipewire_nodes(host: &cpal::Host) -> Option<tolmachuk_core::Result<Vec<crate::pipewire_nodes::Node>>> {
+    (host.id() == cpal::HostId::PipeWire).then(crate::pipewire_nodes::list)
 }
 
 pub fn list() -> tolmachuk_core::Result<Vec<DeviceInfo>> {
     let host = cpal::default_host();
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    if let Some(nodes) = pipewire_nodes(&host) {
+        return Ok(nodes?
+            .into_iter()
+            .map(|n| DeviceInfo {
+                name: n.label,
+                is_input: n.is_input,
+                is_output: n.is_output,
+                default_input: n.default_input,
+                default_output: n.default_output,
+            })
+            .collect());
+    }
     let def_in = host.default_input_device().map(|d| device_label(&d));
     let def_out = host.default_output_device().map(|d| device_label(&d));
     let mut out = Vec::new();
@@ -48,6 +73,26 @@ fn find(host: &cpal::Host, name: Option<&str>, input: bool) -> tolmachuk_core::R
     }
 }
 
+/// The devices that can be an input (or an output), with their names.
+fn candidates(host: &cpal::Host, input: bool) -> tolmachuk_core::Result<Vec<(String, cpal::Device)>> {
+    let devices = host.devices()?;
+    #[cfg(all(feature = "pipewire", target_os = "linux"))]
+    if let Some(nodes) = pipewire_nodes(host) {
+        let nodes: Vec<_> = nodes?.into_iter().filter(|n| if input { n.is_input } else { n.is_output }).collect();
+        return Ok(devices
+            .filter_map(|d| {
+                let id = d.id().ok()?;
+                let n = nodes.iter().find(|n| n.id == id.id())?;
+                Some((n.label.clone(), d))
+            })
+            .collect());
+    }
+    Ok(devices
+        .filter(|d| if input { d.supports_input() } else { d.supports_output() })
+        .map(|d| (device_label(&d), d))
+        .collect())
+}
+
 /// A device whose name is `want` (ignoring case), else one whose name
 /// contains it. `unique`: several partial matches are an error instead of
 /// taking the first, e.g. "BlackHole" with both "BlackHole 2ch" and
@@ -55,8 +100,7 @@ fn find(host: &cpal::Host, name: Option<&str>, input: bool) -> tolmachuk_core::R
 fn find_named(host: &cpal::Host, want: &str, input: bool, unique: bool) -> tolmachuk_core::Result<cpal::Device> {
     let want = want.trim().to_lowercase();
     let mut partial = Vec::new();
-    for d in host.devices()?.filter(|d| if input { d.supports_input() } else { d.supports_output() }) {
-        let label = device_label(&d);
+    for (label, d) in candidates(host, input)? {
         if label.to_lowercase() == want {
             return Ok(d);
         }
@@ -92,6 +136,9 @@ fn run_device<T: Send + 'static>(
                 while !stop_t.load(Ordering::SeqCst) && alive_t.load(Ordering::SeqCst) {
                     std::thread::sleep(Duration::from_millis(50));
                 }
+                // cpal's PipeWire streams report their own end as a lost
+                // device: `err_fn` ignores what comes after this
+                alive_t.store(false, Ordering::SeqCst);
                 drop(stream);
             }
             Err(e) => {
@@ -111,6 +158,14 @@ fn run_device<T: Send + 'static>(
 
 fn err_fn(alive: Arc<AtomicBool>) -> impl FnMut(cpal::Error) + Send + 'static {
     move |e| {
+        if !alive.load(Ordering::SeqCst) {
+            return;
+        }
+        // the stream has moved to the new default device by itself
+        if matches!(e.kind(), cpal::ErrorKind::DeviceChanged) {
+            tracing::info!("audio device: {e}");
+            return;
+        }
         tracing::warn!("audio device error: {e}");
         if matches!(e.kind(), cpal::ErrorKind::DeviceNotAvailable) {
             alive.store(false, Ordering::SeqCst);

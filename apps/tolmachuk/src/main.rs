@@ -24,6 +24,8 @@ mod i18n;
 mod routing;
 mod strings;
 mod transcript;
+// Linux has no tray icon yet: what draws and names it is unused there.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code, unused_imports))]
 mod tray;
 
 use flow::{Close, Slot, Step};

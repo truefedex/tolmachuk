@@ -30,6 +30,12 @@ png = "0.18"
 # The tray icon (Windows) / menu bar icon (macOS).
 tray-icon = { version = "0.27", default-features = false }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Not used directly: Slint finds fonts with it. The feature loads libfontconfig
+# at run time (every desktop has it), so the build needs no libfontconfig-dev.
+# Keep the version the same as Slint's (`cargo tree -i fontique`).
+fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+
 [target.'cfg(windows)'.dependencies]
 # The window to the front when a second start asks for it.
 raw-window-handle = "0.6"

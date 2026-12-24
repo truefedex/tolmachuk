@@ -12,7 +12,9 @@ default = []
 # Physical devices on every desktop OS (ALSA/PipeWire on Linux, WASAPI, CoreAudio).
 cpal = ["dep:cpal"]
 # Virtual microphone / virtual speaker through native PipeWire streams (Linux).
-pipewire = ["dep:pipewire"]
+# Physical devices go through PipeWire too then (cpal falls back to ALSA when
+# it is not running): ALSA lists dozens of PCMs with the same names.
+pipewire = ["dep:pipewire", "dep:serde_json", "cpal?/pipewire"]
 # Windows `virtual_mic`: feeds our TolmachukVAD driver (drivers/windows/tolmachuk-vad) over IOCTL.
 windows-vmic = ["dep:windows"]
 
@@ -26,6 +28,7 @@ cpal = { version = "0.18", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 pipewire = { version = "0.10", optional = true }
+serde_json = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", optional = true, features = [

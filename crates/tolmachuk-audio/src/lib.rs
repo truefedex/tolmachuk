@@ -5,7 +5,7 @@
 //!
 //! | endpoint          | Linux                          | Windows / macOS                              |
 //! |-------------------|--------------------------------|----------------------------------------------|
-//! | `default`, `device` | cpal (ALSA / PipeWire-ALSA)  | cpal (WASAPI / CoreAudio)                    |
+//! | `default`, `device` | cpal (PipeWire, else ALSA)     | cpal (WASAPI / CoreAudio)                    |
 //! | `virtual_mic`     | PipeWire stream, class Audio/Source | Windows: own driver `drivers/windows/tolmachuk-vad` over IOCTL (feature `windows-vmic`); macOS: cpal, plays into the output side of a loopback device (`device`; default our plug-in, `drivers/macos/tolmachuk-audio`) |
 //! | `virtual_speaker` | PipeWire stream, class Audio/Sink   | Windows: WASAPI loopback of the driver's "Tolmachuk Virtual Speaker" (feature `cpal`); macOS: cpal, records the input side of a loopback device |
 //! | `wav_file`, `synthetic`, `null` | everywhere          | everywhere                                    |
@@ -25,6 +25,8 @@ mod ring;
 mod device;
 #[cfg(all(feature = "pipewire", target_os = "linux"))]
 mod pipewire_virtual;
+#[cfg(all(feature = "pipewire", feature = "cpal", target_os = "linux"))]
+mod pipewire_nodes;
 #[cfg(all(feature = "windows-vmic", windows))]
 pub mod windows_vmic;
 

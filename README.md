@@ -111,6 +111,7 @@ sudo apt install build-essential cmake clang libclang-dev pkg-config \
     libpipewire-0.3-dev libspa-0.2-dev libasound2-dev
 
 cargo build --release      # the first build also fetches llama.cpp's git history (~450 MB)
+# (libfontconfig, for the simple app, is loaded at run time: no -dev package needed)
 
 # 1. Self-contained check: synthetic speech -> stub ASR/MT/TTS -> WAV file
 ./target/release/tolmachukd dry-run            # writes dry-run-output.wav
@@ -359,7 +360,7 @@ ones take `device = "<loopback device name>"` (default "Tolmachuk Mic" /
 | Energy VAD with adaptive noise floor, resampler | working, simple (to be replaced by Silero VAD) |
 | Echo cancellation (`tolmachuk-aec`: WebRTC AEC3 in pure Rust, reference from the output device callback) | implemented; on a simulated room (80 ms, reflections, clock drift) it removes 34 dB and no phrase starts from the echo, speech over it still does; `tolmachukd echo-test` for real hardware; not yet tried in a live call |
 | PipeWire virtual mic and speaker | working; checked on a headless PipeWire that the nodes appear with the right class |
-| Physical devices (cpal) | working, not tested against real hardware here |
+| Physical devices (cpal; on Linux its PipeWire host, ALSA where PipeWire does not run) | working; on Linux a real microphone and a PipeWire sink picked by name were run live, and both directions at once with the real cascade models through the virtual devices |
 | Config, validation, control socket, CLI | working |
 | Settings GUI | working: sessions, engines, endpoints, VAD, start/stop daemon, live subtitles |
 | llama.cpp translator | implemented (chat template or raw prompt, KV prefix reuse, history); builds and unit tests pass; not yet run on a real GGUF model |
