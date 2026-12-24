@@ -10,7 +10,9 @@
 //!   Need `phonemizer = "espeak-ng"` (the default for `model_type = "vits"`).
 //! * **Kokoro 82M** (Apache-2.0): English, Spanish, French, Italian,
 //!   Portuguese, Hindi, Japanese, Chinese; no Russian/Ukrainian. English works
-//!   from the bundled lexicon, other languages need `phonemizer = "espeak-ng"`.
+//!   from the bundled lexicon, with numbers and words the lexicon lacks added
+//!   by [`crate::english`] (names through espeak-ng when it is installed);
+//!   other languages need `phonemizer = "espeak-ng"`.
 //!
 //! | key | default | meaning |
 //! |-----|---------|---------|
@@ -31,12 +33,15 @@
 //! | `max_sentence_chars` | 200 | longer sentences are cut at commas/spaces |
 //! | `threads`, `provider`, `debug` | min(cores, 4), `"cpu"`, false | ONNX Runtime settings |
 
+use crate::english::{self, Lexicon};
 use crate::espeak::{codepoints, voice_for_lang, Espeak};
 use tolmachuk_core::text::split_sentences;
 use crate::{model_file, model_files, Common};
 use anyhow::{anyhow, bail};
 use parking_lot::Mutex;
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig};
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 use tolmachuk_core::config::EngineConfig;
 use tolmachuk_core::engine::{StreamParams, TtsEngine, TtsSession};
@@ -53,6 +58,9 @@ pub enum Phonemizer {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub phonemizer: Phonemizer,
+    /// Kokoro's English lexicon, for the words it lacks ([`crate::english`]).
+    pub english_lexicon: Option<String>,
+    pub espeak_program: Option<String>,
     pub speaker: i32,
     pub silence_scale: f32,
     pub max_sentence_chars: usize,
@@ -69,6 +77,11 @@ pub fn tts_config(p: &Params) -> tolmachuk_core::Result<(OfflineTtsConfig, Setti
     let model_type = p.str("model_type")?.ok_or_else(|| anyhow!("missing `model_type` (vits, kokoro, matcha, kitten)"))?;
     let tokens = model_file(p, "tokens", true)?;
     let lexicon = model_files(p, "lexicon")?;
+    let english_lexicon = lexicon
+        .as_deref()
+        .filter(|_| model_type == "kokoro")
+        .and_then(|l| l.split(',').find(|f| Path::new(f).file_stem().is_some_and(|n| n.to_string_lossy().ends_with("-en"))))
+        .map(str::to_string);
     let dict_dir = model_file(p, "dict_dir", false)?;
     match model_type {
         "vits" => {
@@ -120,6 +133,8 @@ pub fn tts_config(p: &Params) -> tolmachuk_core::Result<(OfflineTtsConfig, Setti
     }
     let settings = Settings {
         phonemizer,
+        english_lexicon,
+        espeak_program: p.str("espeak_program")?.map(str::to_string),
         speaker: p.int("speaker", 0)?.max(0) as i32,
         silence_scale: p.float("silence_scale", 0.2)? as f32,
         max_sentence_chars: p.int("max_sentence_chars", 200)?.max(0) as usize,
@@ -136,6 +151,7 @@ pub struct SherpaTts {
     rate: u32,
     num_speakers: i32,
     settings: Settings,
+    english: Option<Arc<Lexicon>>,
 }
 
 impl SherpaTts {
@@ -152,7 +168,12 @@ impl SherpaTts {
         if num_speakers > 0 && settings.speaker >= num_speakers {
             bail!("engine {id:?}: `speaker` {} but the model has {num_speakers} speakers", settings.speaker);
         }
+        let english = match (&settings.phonemizer, &settings.english_lexicon) {
+            (Phonemizer::None, Some(f)) => Some(Arc::new(Lexicon::load(Path::new(f))?)),
+            _ => None,
+        };
         Ok(Self {
+            english,
             name: format!("sherpa-tts:{id}"),
             tts: Arc::new(tts),
             lock: Arc::new(Mutex::new(())),
@@ -188,7 +209,15 @@ impl TtsEngine for SherpaTts {
                 Some(Espeak::new(program.as_deref(), &voice)?)
             }
         };
+        let target = params.target_lang.as_str().to_ascii_lowercase();
+        let english = self.english.clone().filter(|_| target.split(['-', '_']).next() == Some("en")).map(|lexicon| {
+            let espeak = Espeak::new(self.settings.espeak_program.as_deref(), "en-us")
+                .map_err(|e| tracing::info!("English names not in the voice's lexicon will be spelled out: {e:#}"))
+                .ok();
+            English { lexicon, espeak, cache: HashMap::new() }
+        });
         Ok(Box::new(SherpaTtsSession {
+            english,
             tts: self.tts.clone(),
             lock: self.lock.clone(),
             espeak,
@@ -199,7 +228,15 @@ impl TtsEngine for SherpaTts {
     }
 }
 
+/// What it takes to say English words the lexicon lacks.
+struct English {
+    lexicon: Arc<Lexicon>,
+    espeak: Option<Espeak>,
+    cache: HashMap<String, String>,
+}
+
 struct SherpaTtsSession {
+    english: Option<English>,
     tts: Arc<OfflineTts>,
     lock: Arc<Mutex<()>>,
     espeak: Option<Espeak>,
@@ -228,6 +265,14 @@ impl TtsSession for SherpaTtsSession {
                 }
                 tracing::trace!(%sentence, %ipa, "phonemized");
                 gen.phoneme_codepoints = Some(vec![codepoints(&ipa)]);
+            } else if let Some(e) = &mut self.english {
+                if let Some(p) = english::phonemes(&sentence, &e.lexicon, e.espeak.as_ref(), &mut e.cache) {
+                    if p.is_empty() {
+                        continue;
+                    }
+                    tracing::trace!(%sentence, phonemes = %p, "words added to the lexicon's");
+                    gen.phoneme_codepoints = Some(vec![codepoints(&p)]);
+                }
             }
             let audio = {
                 let _turn = self.lock.lock();
@@ -343,5 +388,79 @@ mod tests {
         .unwrap();
         assert!(all.len() > tts.sample_rate() as usize, "expected more than a second of audio");
         sherpa_onnx::write("tolmachuk-tts-test.wav", &all, tts.sample_rate() as i32);
+    }
+
+    /// Kokoro says words its lexicon lacks, checked by listening to it:
+    /// `TOLMACHUK_TEST_KOKORO=<kokoro-multi-lang-v1_0> TOLMACHUK_TEST_ONLINE_ASR=<Nemotron dir>`.
+    /// `TOLMACHUK_TEST_TEXT` replaces the phrases (nothing is asserted then);
+    /// `TOLMACHUK_TEST_NO_ESPEAK=1` tests a computer without espeak-ng.
+    #[test]
+    #[ignore]
+    fn real_kokoro_says_every_word() {
+        use tolmachuk_core::audio::LinearResampler;
+        use tolmachuk_core::engine::AsrEngine;
+        let dir = std::env::var("TOLMACHUK_TEST_KOKORO").expect("TOLMACHUK_TEST_KOKORO");
+        let asr_dir = std::env::var("TOLMACHUK_TEST_ONLINE_ASR").expect("TOLMACHUK_TEST_ONLINE_ASR");
+        let espeak = if std::env::var_os("TOLMACHUK_TEST_NO_ESPEAK").is_some() {
+            "espeak_program='/nonexistent/espeak-ng'"
+        } else {
+            ""
+        };
+        let engine = |text: String| -> EngineConfig { toml::from_str(&text).unwrap() };
+        let tts = SherpaTts::from_config(
+            "t",
+            &engine(format!(
+                "role='tts'\nkind='sherpa_tts'\nmodel_type='kokoro'\nmodel_dir='{dir}'\nmodel='model.onnx'\n\
+                 voices='voices.bin'\ntokens='tokens.txt'\nlexicon='lexicon-us-en.txt,lexicon-zh.txt'\nspeaker=3\n{espeak}"
+            )),
+        )
+        .unwrap();
+        let asr = crate::online::OnlineAsr::from_config(
+            "a",
+            &engine(format!(
+                "role='asr'\nkind='sherpa_online'\nmodel_dir='{asr_dir}'\nencoder='encoder.int8.onnx'\n\
+                 decoder='decoder.int8.onnx'\njoiner='joiner.int8.onnx'\ntokens='tokens.txt'"
+            )),
+        )
+        .unwrap();
+        // (what to say, what must be heard)
+        let mut phrases: Vec<(String, Vec<&str>)> = [
+            ("We have a lot of questions.", vec!["questions"]),
+            ("That's what's missing from today's results.", vec!["that's", "what's", "today's", "results"]),
+            ("The meeting starts in twenty minutes.", vec!["minutes"]),
+            ("The company discussed new services and decided to wait.", vec!["discussed", "services"]),
+        ]
+        .map(|(t, w)| (t.to_string(), w))
+        .into();
+        if let Ok(t) = std::env::var("TOLMACHUK_TEST_TEXT") {
+            phrases = t.split('|').map(|t| (t.to_string(), vec![])).collect();
+        }
+        let mut session = tts.start_session(&StreamParams::new("t", "ru", "en")).unwrap();
+        for (i, (text, words)) in phrases.iter().enumerate() {
+            let t0 = std::time::Instant::now();
+            let mut audio = Vec::new();
+            session
+                .synthesize(text, &mut |b| {
+                    audio.extend_from_slice(b);
+                    Ok(())
+                })
+                .unwrap();
+            let ms = t0.elapsed().as_millis();
+            if let Ok(out) = std::env::var("TOLMACHUK_TEST_OUT") {
+                sherpa_onnx::write(&format!("{out}/kokoro-{i}.wav"), &audio, tts.sample_rate() as i32);
+            }
+            let mut heard = asr.start_stream(&StreamParams::new("a", "en", "ru")).unwrap();
+            let mut samples = vec![0.0; 16_000 / 2];
+            LinearResampler::new(tts.sample_rate(), 16_000).process(&audio, &mut samples);
+            samples.extend(vec![0.0; 16_000]);
+            for chunk in samples.chunks(1600) {
+                heard.push_audio(chunk).unwrap();
+            }
+            let heard = heard.end_utterance().unwrap().iter().map(|t| t.text.clone()).collect::<Vec<_>>().join(" ");
+            println!("{text}\n  -> {heard}  ({ms} ms)");
+            for w in words {
+                assert!(normalize_apostrophes(&heard).to_lowercase().contains(w), "{w:?} is not heard in {heard:?}");
+            }
+        }
     }
 }

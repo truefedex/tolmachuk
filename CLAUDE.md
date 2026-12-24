@@ -30,6 +30,7 @@ TOLMACHUK_TEST_AST_MODEL=<model.gguf> TOLMACHUK_TEST_AST_MMPROJ=<mmproj.gguf> TO
 TOLMACHUK_TEST_CT2=$M/quickmt-en-ru cargo test -p tolmachuk-ct2 -- --ignored --nocapture
 TOLMACHUK_TEST_ONLINE_ASR=<dir> TOLMACHUK_TEST_WAV=speech.wav TOLMACHUK_TEST_LANG=ru cargo test -p tolmachuk-sherpa online -- --ignored --nocapture
 TOLMACHUK_TEST_PIPER=<dir> TOLMACHUK_TEST_PIPER_LANG=ru cargo test -p tolmachuk-sherpa real_piper -- --ignored --nocapture
+TOLMACHUK_TEST_KOKORO=<dir> TOLMACHUK_TEST_ONLINE_ASR=<dir> cargo test -p tolmachuk-sherpa real_kokoro -- --ignored --nocapture   # speaks, then recognizes: no word may be lost
 ```
 
 ## Build notes

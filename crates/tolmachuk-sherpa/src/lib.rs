@@ -25,6 +25,7 @@
 //! separate process (see [`espeak`]). Running it as a separate program keeps
 //! GPL code out of the Tolmachuk binary.
 
+mod english;
 pub mod espeak;
 pub mod offline;
 pub mod online;

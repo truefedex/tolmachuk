@@ -226,6 +226,15 @@ Found with real weights (same on every platform):
   own code adds it, as we do) do not change it. en → ru short phrases were
   fine. Longer sentences translate well in both directions.
 
+* **Kokoro's lexicon lacks many words, and sherpa-onnx skips those without
+  a sound**: every number ("10:30", "250"), names, abbreviations ("API"),
+  and plain forms such as "minutes", "that's", "results". `tolmachukd` fills
+  the gaps for English (`crates/tolmachuk-sherpa/src/english.rs`): numbers as
+  words, endings (-s, -'s, -ed, -ing) on words of the lexicon, abbreviations
+  letter by letter, everything else through `espeak-ng`. espeak-ng stays
+  optional for English: without it unknown names are spelled out. Checked by
+  recognizing Kokoro's speech with Nemotron (`real_kokoro_says_every_word`).
+
 TranslateGemma 4B Q4_K_M on the same Mac (`mt_gemma`, chat template):
 
 | | quickmt | TranslateGemma, Metal | TranslateGemma, CPU |
