@@ -8,7 +8,8 @@
 # Runs by hand (Actions › Release › Run workflow), which keeps the packages as
 # the run's artifacts, and for a tag v*, which also puts them into one draft
 # release once both builds are done, with the source of the espeak-ng the
-# .dmg holds.
+# .dmg holds. The release's description is docs/releases/<tag>.md
+# (docs/releases/v0.1.0.md), which the tagged commit must hold.
 name: Release
 
 on:
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   version:
-    name: Tag and version agree
+    name: Tag, version and description agree
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +35,12 @@ jobs:
           VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
           if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
             echo "::error::tag $GITHUB_REF_NAME, but the workspace version in Cargo.toml is $VERSION"
+            exit 1
+          fi
+          # with an empty description GitHub shows the commit's message instead
+          NOTES="docs/releases/$GITHUB_REF_NAME.md"
+          if ! grep -q '[^[:space:]]' "$NOTES"; then
+            echo "::error::$NOTES is missing or empty: write the release's description there"
             exit 1
           fi
 
@@ -208,6 +215,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      # for the description; first, because it empties the folder
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -218,7 +228,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes ""
+          NOTES="docs/releases/$GITHUB_REF_NAME.md"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
+          fi
           # espeak-ng's source goes with the .dmg that holds the program (GPL-3.0 §6)
           gh release upload "$GITHUB_REF_NAME" dist/*.dmg dist/espeak-ng-*.tar.gz dist/*.deb dist/*.rpm --clobber
