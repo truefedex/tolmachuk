@@ -1,0 +1,210 @@
+# Builds the release packages, each on its own machine at the same time:
+#   macOS (Apple Silicon): Tolmachuk.app in a .dmg, signed with Developer ID
+#     and notarized when the repository's secrets allow it
+#     (docs/macos-signing.md says which). Without them the .dmg is signed ad
+#     hoc: it opens only on the Mac that removes its quarantine.
+#   Linux (x86_64): a .deb and an .rpm (scripts/linux/package.sh).
+#
+# Runs by hand (Actions › Release › Run workflow), which keeps the packages as
+# the run's artifacts, and for a tag v*, which also puts them into one draft
+# release once both builds are done, with the source of the espeak-ng the
+# .dmg holds.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    name: Tag and version agree
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but the workspace version in Cargo.toml is $VERSION"
+            exit 1
+          fi
+
+  macos:
+    name: macOS .dmg (arm64)
+    needs: version
+    runs-on: macos-15 # Apple Silicon
+    timeout-minutes: 150
+    env:
+      CARGO_TERM_COLOR: always
+      # llama-cpp-rs brings llama.cpp as a git submodule: git's own client
+      # fetches it faster than cargo's
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build tools
+        run: brew install cmake pkg-config
+
+      # llama.cpp and CTranslate2 take most of a first build
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-arm64-release
+          cache-on-failure: true
+
+      - name: Signing keychain
+        id: keychain
+        env:
+          P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$P12_BASE64" ]; then
+            echo "::warning::no MACOS_CERTIFICATE_P12 secret: the .dmg is signed ad hoc and not notarized"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          # the intermediate certificate, in case the .p12 and the machine lack it
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" || true
+          # codesign may use the key without asking
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -n 1)"
+          if [ -z "$IDENTITY" ]; then
+            echo "::error::the certificate in MACOS_CERTIFICATE_P12 holds no Developer ID Application identity"
+            exit 1
+          fi
+          echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
+          echo "keychain=$KEYCHAIN" >> "$GITHUB_OUTPUT"
+
+      - name: Build, sign, notarize
+        env:
+          TOLMACHUK_SIGN_ID: ${{ steps.keychain.outputs.identity }}
+          TOLMACHUK_NOTARY_APPLE_ID: ${{ steps.keychain.outputs.identity && secrets.APPLE_ID || '' }}
+          TOLMACHUK_NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          TOLMACHUK_NOTARY_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: scripts/macos/package-dmg.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tolmachuk-macos-arm64
+          # the .dmg, and the source of the espeak-ng inside it (GPL-3.0)
+          path: |
+            target/dist/*.dmg
+            target/dist/espeak-ng-*.tar.gz
+          if-no-files-found: error
+
+      - name: Remove the keychain
+        if: always() && steps.keychain.outputs.keychain != ''
+        run: security delete-keychain "${{ steps.keychain.outputs.keychain }}"
+
+  linux:
+    name: Linux .deb and .rpm (x86_64)
+    needs: version
+    # its glibc is the oldest the packages run on: Ubuntu 24.04, Debian 13,
+    # Fedora 40 and newer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # the second line is for Vulkan, the third for the packages
+      - name: Build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake clang libclang-dev pkg-config libpipewire-0.3-dev libspa-0.2-dev libasound2-dev \
+            glslc libvulkan-dev spirv-headers \
+            dpkg-dev rpm
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-x86_64-release
+          cache-on-failure: true
+
+      - name: Build
+        run: scripts/linux/package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tolmachuk-linux-x86_64
+          path: |
+            target/dist/*.deb
+            target/dist/*.rpm
+          if-no-files-found: error
+
+      # On clean systems: the dependencies exist there, the programs start and
+      # find their libraries, the window opens (TOLMACHUK_SHOT: it takes
+      # snapshots of its screens and quits).
+      - name: Install the packages
+        run: |
+          check() { # name, image, command that installs the package, command that installs xvfb-run
+            timeout 900 docker run --rm -v "$PWD/target/dist:/packages:ro" "$2" sh -exc "
+              $3
+              cd /tmp
+              timeout 120 tolmachukd dry-run
+              timeout 60 tolmachukd engines
+              timeout 60 tolmachuk-gui --help
+              $4
+              SLINT_BACKEND=winit-software TOLMACHUK_SHOT=/tmp/shots timeout 180 xvfb-run -a tolmachuk
+              test -s /tmp/shots/setup-1.png" > "$RUNNER_TEMP/$1.log" 2>&1
+          }
+          DEB='apt-get update && apt-get install -y --no-install-recommends /packages/*.deb'
+          DEB_X='apt-get install -y --no-install-recommends xvfb xauth'
+          RPM='dnf install -y --setopt=install_weak_deps=False /packages/*.rpm'
+          RPM_X='dnf install -y --setopt=install_weak_deps=False /usr/bin/xvfb-run'
+          check ubuntu ubuntu:24.04 "$DEB" "$DEB_X" & UBUNTU=$!
+          check debian debian:13 "$DEB" "$DEB_X" & DEBIAN=$!
+          check fedora fedora:latest "$RPM" "$RPM_X" & FEDORA=$!
+          FAILED=0
+          wait "$UBUNTU" || { FAILED=1; echo "::error::the .deb does not work on Ubuntu 24.04"; }
+          wait "$DEBIAN" || { FAILED=1; echo "::error::the .deb does not work on Debian 13"; }
+          wait "$FEDORA" || { FAILED=1; echo "::error::the .rpm does not work on Fedora"; }
+          for f in ubuntu debian fedora; do
+            echo "::group::$f"; cat "$RUNNER_TEMP/$f.log"; echo "::endgroup::"
+          done
+          exit "$FAILED"
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes ""
+          # espeak-ng's source goes with the .dmg that holds the program (GPL-3.0 §6)
+          gh release upload "$GITHUB_REF_NAME" dist/*.dmg dist/espeak-ng-*.tar.gz dist/*.deb dist/*.rpm --clobber

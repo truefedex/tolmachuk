@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32">
+  <!-- the tray icon's drawing (apps/tolmachuk/src/tray.rs) -->
+  <circle cx="16" cy="16" r="15.5" fill="#2a6fdb"/>
+  <path fill="#fff" d="M8 10h16v3H8zM8 15h12v3H8zM8 20h8v3H8z"/>
+</svg>

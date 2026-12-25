@@ -1532,7 +1532,8 @@ comes first.
   holds the program in `Contents/MacOS`, its data in
   `Contents/Resources/espeak-ng-data` (`ESPEAK_DATA_PATH`, set by
   `espeak.rs`), its license and source note in `Contents/Resources/espeak-ng`;
-  the source archive is published with every `.dmg`. Windows and Linux: to do.
+  the source archive is published with every `.dmg`. Linux (2026-12-25): the
+  packages depend on the distribution's `espeak-ng`. Windows: to do.
 - **Installers and packages** with `tolmachuk`, `tolmachukd`, `tolmachuk-gui` and
   the sherpa-onnx and ONNX Runtime libraries:
   - macOS: `Tolmachuk.app` in a `.dmg`, built, signed and notarized by
@@ -1540,7 +1541,9 @@ comes first.
     audio plug-in itself, so there is no `.pkg`. Still to do: an app icon,
     the DMG window's layout;
   - Windows: MSI or MSIX, code-signed for SmartScreen;
-  - Linux, later: .deb or Flatpak.
+  - Linux: a `.deb` and an `.rpm` (x86_64, with Vulkan), built by
+    `scripts/linux/package.sh`. Still to do: package repositories or a
+    Flatpak, so that updates arrive by themselves.
 - **Updates** of the app and, later, of the catalogue (a signed catalogue
   file).
 

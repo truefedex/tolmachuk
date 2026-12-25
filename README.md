@@ -105,6 +105,21 @@ works: the real microphone in, the speakers or headphones out.
 
 ### Linux
 
+Packages for x86_64 are on the [releases page](https://github.com/truefedex/tolmach/releases):
+a `.deb` (Ubuntu 24.04, Debian 13 and newer) and an `.rpm` (Fedora 40 and
+newer). They need a processor with AVX2 and use the GPU through Vulkan.
+
+```sh
+sudo apt install ./tolmachuk_*_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./tolmachuk-*.x86_64.rpm     # Fedora
+```
+
+`scripts/linux/package.sh` builds both (its header says what it needs). A
+package made on your own machine runs on systems with the same glibc or a
+newer one.
+
+From source:
+
 ```sh
 # Build dependencies (Debian/Ubuntu)
 sudo apt install build-essential cmake clang libclang-dev pkg-config \

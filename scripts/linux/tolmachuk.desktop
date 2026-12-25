@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Tolmachuk
+GenericName=Speech Translator
+GenericName[ru]=Переводчик речи
+GenericName[uk]=Перекладач мовлення
+Comment=Talk with someone in another language
+Comment[ru]=Разговор с человеком на другом языке
+Comment[uk]=Розмова з людиною іншою мовою
+Exec=tolmachuk
+Icon=tolmachuk
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=translate;translation;speech;voice;interpreter;
+StartupWMClass=tolmachuk

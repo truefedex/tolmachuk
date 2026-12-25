@@ -163,6 +163,9 @@ fn main() -> Result<(), slint::PlatformError> {
         None
     };
     let ui = AppWindow::new()?;
+    // Linux: the desktop finds the window's name and icon by it, in
+    // scripts/linux/tolmachuk.desktop
+    slint::set_xdg_app_id("tolmachuk")?;
     // the language before any text is set (Slint's needs the window)
     let chosen = AppFile::load(&AppFile::path_beside(&config)).ok().flatten().and_then(|a| a.ui_language);
     i18n::set(app_language(chosen.as_deref()));

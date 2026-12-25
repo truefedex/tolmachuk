@@ -29,10 +29,11 @@ holds.
 
 ## On GitHub
 
-`.github/workflows/macos-dmg.yml` runs the script on an Apple Silicon runner,
-by hand (Actions › macOS DMG › Run workflow) or for a tag `v<version>` (the
-workspace version in `Cargo.toml`), which also uploads the `.dmg` to a draft
-release. Each run keeps the `.dmg` as the artifact `Tolmachuk-macos-arm64`.
+`.github/workflows/release.yml` runs the script on an Apple Silicon runner,
+beside the Linux packages' build, by hand (Actions › Release › Run workflow)
+or for a tag `v<version>` (the workspace version in `Cargo.toml`), which also
+uploads the `.dmg` and the Linux packages to one draft release once both
+builds are done. Each run keeps the `.dmg` as the artifact `Tolmachuk-macos-arm64`.
 Both carry `espeak-ng-<version>.tar.gz` too: the source of the espeak-ng in
 the app, which the GPL asks to publish with it; keep it on every release
 that has a `.dmg`.
