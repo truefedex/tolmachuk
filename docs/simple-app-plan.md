@@ -929,7 +929,8 @@ On launch (`flow::launch`):
   config (`Status.config_path`), a banner says so and offers *Restart with
   my settings*.
 
-Setup: Languages, Directions, Sound, Models, Ready. The Sound step offers
+Setup: a welcome (what the app does, with a picture), then Languages,
+Directions, Sound, Models, Ready. The Sound step offers
 "The call (Tolmachuk virtual …)", "My … (system default)" and the system's
 devices (names containing "tolmachuk" are left out). A chosen device that is
 missing shows as "(not connected)". The Models step lists the packages

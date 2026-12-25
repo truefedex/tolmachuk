@@ -106,6 +106,8 @@ fn resolved(p: &Path) -> PathBuf {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// What the app does, before the first question.
+    Welcome,
     Languages,
     Directions,
     Devices,
@@ -116,14 +118,14 @@ pub enum Step {
 }
 
 impl Step {
-    pub const ALL: [Step; 6] =
-        [Step::Languages, Step::Directions, Step::Devices, Step::Models, Step::Check, Step::Ready];
+    pub const ALL: [Step; 7] =
+        [Step::Welcome, Step::Languages, Step::Directions, Step::Devices, Step::Models, Step::Check, Step::Ready];
 
     pub fn index(self) -> usize {
         Step::ALL.iter().position(|s| *s == self).unwrap_or(0)
     }
     pub fn from_index(i: usize) -> Step {
-        Step::ALL.get(i).copied().unwrap_or(Step::Languages)
+        Step::ALL.get(i).copied().unwrap_or(Step::Welcome)
     }
     pub fn next(self) -> Option<Step> {
         Step::ALL.get(self.index() + 1).copied()
@@ -137,7 +139,7 @@ impl Step {
         match self {
             Step::Languages | Step::Directions | Step::Devices => settings_ok,
             Step::Models => settings_ok && models_ready,
-            Step::Check | Step::Ready => true,
+            Step::Welcome | Step::Check | Step::Ready => true,
         }
     }
 }
@@ -821,7 +823,9 @@ mod tests {
 
     #[test]
     fn steps_go_forward_and_back() {
-        assert_eq!(Step::Languages.back(), None);
+        assert_eq!(Step::Welcome.back(), None);
+        assert_eq!(Step::Welcome.next(), Some(Step::Languages));
+        assert!(Step::Welcome.can_leave(false, false), "nothing is asked yet");
         assert_eq!(Step::Languages.next(), Some(Step::Directions));
         assert_eq!(Step::Ready.next(), None);
         assert_eq!(Step::Models.next(), Some(Step::Check));

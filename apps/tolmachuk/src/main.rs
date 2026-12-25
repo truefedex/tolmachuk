@@ -454,7 +454,7 @@ impl App {
         let state = cs::config_state(Some(&self.app_file), &self.config, self.cat);
         let cfg = Config::load(&self.config).ok();
         match flow::launch(Some(&self.app_file).filter(|a| *a != &AppFile::default()), state, cfg.as_ref(), self.cat) {
-            flow::Launch::Setup => self.start_setup(),
+            flow::Launch::Setup => self.start_setup(Step::Welcome),
             flow::Launch::Adopt(settings) => {
                 self.app_file.settings = Some(*settings);
                 let _ = self.app_file.save(&self.app_path);
@@ -469,14 +469,16 @@ impl App {
         ui.set_devices_note(s::DEVICES_LOADING().into());
     }
 
-    fn start_setup(&mut self) {
+    /// Opens setup at `first`: the welcome for a new user, the languages for
+    /// someone who already has settings.
+    fn start_setup(&mut self, first: Step) {
         self.setup_from_scratch = true;
         if let Some(first) = first_settings(self.cat) {
             self.draft = self.app_file.settings.clone().unwrap_or(first);
         }
         let ui = self.ui();
         ui.set_screen(0);
-        ui.set_step(0);
+        ui.set_step(first.index() as i32);
         self.show_settings();
     }
 
@@ -953,7 +955,7 @@ impl App {
     /// (it is kept as `.bak`); the app's own is written again from scratch.
     fn reset_setup(&mut self) {
         if self.app_file.settings.is_none() {
-            self.start_setup();
+            self.start_setup(Step::Languages);
         } else {
             self.do_apply(false);
             self.show_settings();
@@ -1116,7 +1118,7 @@ impl App {
         ui.set_ui_language(chosen.and_then(|c| i18n::LANGUAGES.iter().position(|(l, _)| *l == c)).map_or(0, |i| i as i32 + 1));
     }
 
-    /// Settings › Language: 0 = the system's, else one of [`i18n::LANGUAGES`].
+    /// The welcome step and Settings › Language: 0 = the system's, else one of [`i18n::LANGUAGES`].
     fn language_changed(&mut self, index: i32) {
         let chosen = usize::try_from(index - 1).ok().and_then(|i| i18n::LANGUAGES.get(i)).map(|(c, _)| c.to_string());
         if chosen == self.app_file.ui_language {
@@ -1494,7 +1496,7 @@ impl App {
 
     fn hand_choice(&mut self, choice: i32) {
         if choice == 0 {
-            self.start_setup();
+            self.start_setup(Step::Languages);
         } else {
             // keep it: remember the choice; Settings are read-only
             if let Ok(text) = std::fs::read_to_string(&self.config) {
@@ -1663,12 +1665,14 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_step(0);
                 app.borrow().update_nav();
             }
+            // setup-0 is the welcome, the others as numbered in the window
             1..=6 => {
-                snap(&format!("setup-{n}.png"));
+                snap(&format!("setup-{}.png", n - 1));
                 ui.set_step(n);
                 app.borrow().update_nav();
             }
             7 => {
+                snap("setup-6.png");
                 app.borrow_mut().show_main();
                 ui.set_screen(1);
                 ui.set_tab(1);
@@ -1836,6 +1840,16 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 app.borrow_mut().language_changed(0);
                 ui.set_ui_language(0);
             }
+            50 => {
+                // the language chosen on the welcome step
+                ui.window().set_size(slint::LogicalSize::new(620.0, 480.0));
+                ui.set_screen(0);
+                ui.set_step(Step::Welcome.index() as i32);
+                app.borrow_mut().language_changed(2);
+                app.borrow().update_nav();
+            }
+            51 => snap("welcome-switched.png"),
+            52 => app.borrow_mut().language_changed(0),
             _ => {
                 let _ = slint::quit_event_loop();
             }

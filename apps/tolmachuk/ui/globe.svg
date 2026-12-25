@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">
+  <!-- beside the app's language on the welcome step: understood in any language -->
+  <g fill="none" stroke="#8a929c" stroke-width="1.5">
+    <circle cx="10" cy="10" r="8"/>
+    <ellipse cx="10" cy="10" rx="3.6" ry="8"/>
+    <path d="M2 10h16M3.4 5.8h13.2M3.4 14.2h13.2"/>
+  </g>
+</svg>

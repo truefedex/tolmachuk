@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="150" viewBox="0 0 480 150">
+  <!-- The welcome step: two people, each speaking their own language, and
+       Tolmachuk (the tray icon's disc) between them. Middle tones without a
+       background, to be seen in the light and in the dark theme. -->
+  <!-- me -->
+  <g fill="#2a6fdb">
+    <circle cx="46" cy="66" r="20"/>
+    <path d="M10 130a36 36 0 0 1 72 0z"/>
+    <path d="M108 32h64a14 14 0 0 1 14 14v36a14 14 0 0 1-14 14h-58l-22 12 2-20V46a14 14 0 0 1 14-14z"/>
+  </g>
+  <!-- them -->
+  <g fill="#e07b39">
+    <circle cx="434" cy="66" r="20"/>
+    <path d="M398 130a36 36 0 0 1 72 0z"/>
+    <path d="M372 32h-64a14 14 0 0 0-14 14v36a14 14 0 0 0 14 14h58l22 12-2-20V46a14 14 0 0 0-14-14z"/>
+  </g>
+  <!-- the same phrase, sounding different -->
+  <g stroke="#fff" stroke-width="5" stroke-linecap="round">
+    <path d="M114 59v10M127 50v28M140 56v16M153 46v36M166 58v12"/>
+    <path d="M314 54v20M327 60v8M340 47v34M353 53v22M366 60v8"/>
+  </g>
+  <!-- both ways -->
+  <g fill="none" stroke="#8a929c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M193 57h14M202 52l5 5-5 5M207 73h-14M198 68l-5 5 5 5"/>
+    <path d="M273 57h14M282 52l5 5-5 5M287 73h-14M278 68l-5 5 5 5"/>
+  </g>
+  <!-- Tolmachuk -->
+  <circle cx="240" cy="64" r="26" fill="#2a6fdb"/>
+  <path fill="#fff" d="M227 54h26v5h-26zM227 62h20v5h-20zM227 70h13v5h-13z"/>
+</svg>

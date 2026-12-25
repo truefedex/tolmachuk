@@ -126,6 +126,63 @@ component Labeled inherits HorizontalLayout {
 
 // ------------------------------------------------------------ pages ----
 
+// Before the first question: what the app does, and the app's own language
+// (the same choice as in Settings).
+component WelcomePage inherits VerticalLayout {
+    in property <[string]> ui-languages;
+    in-out property <int> ui-language;
+    callback language-changed(int);
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Image {
+            source: @image-url("globe.svg");
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            accessible-role: none;
+        }
+        ComboBox {
+            width: 230px;
+            accessible-label: @tr("Language");
+            model: root.ui-languages;
+            current-index <=> root.ui-language;
+            selected => { root.language-changed(self.current-index); }
+        }
+    }
+    VerticalLayout {
+        vertical-stretch: 1;
+        alignment: center;
+        spacing: 18px;
+        Image {
+            source: @image-url("welcome.svg");
+            height: 150px;
+            image-fit: contain;
+            accessible-role: none;
+        }
+        Heading {
+            text: @tr("Talk in your own language");
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: min(520px, root.width);
+                spacing: 12px;
+                Text {
+                    text: @tr("Tolmachuk translates calls out loud as you talk: the other person hears you in their language, and you hear them in yours.");
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                Note {
+                    text: @tr("Everything is translated on this computer, and nothing you say leaves it. The internet is needed only once, to download the models (several GB).");
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
 component LanguagesPage inherits VerticalLayout {
     in property <[string]> my-languages;
     in property <[string]> their-languages;
@@ -745,15 +802,22 @@ export component AppWindow inherits Window {
     if root.screen == 0: VerticalLayout {
         padding: 24px;
         spacing: 16px;
-        HorizontalLayout {
+        // the welcome step (0) is not one of the numbered ones
+        if root.step > 0: HorizontalLayout {
             spacing: 6px;
             for name[i] in [@tr("Languages"), @tr("Directions"), @tr("Sound"), @tr("Models"), @tr("Check"), @tr("Ready")]: Text {
                 text: (i + 1) + ". " + name;
-                color: i == root.step ? Palette.foreground : #999;
-                font-weight: i == root.step ? 700 : 400;
+                color: i + 1 == root.step ? Palette.foreground : #999;
+                font-weight: i + 1 == root.step ? 700 : 400;
             }
         }
-        if root.step == 0: VerticalLayout {
+        if root.step == 0: WelcomePage {
+            vertical-stretch: 1;
+            ui-languages: root.ui-languages;
+            ui-language <=> root.ui-language;
+            language-changed(i) => { root.language-changed(i); }
+        }
+        if root.step == 1: VerticalLayout {
             spacing: 12px;
             Heading { text: @tr("Which languages?"); }
             LanguagesPage {
@@ -765,7 +829,7 @@ export component AppWindow inherits Window {
                 changed => { root.settings-changed(); }
             }
         }
-        if root.step == 1: VerticalLayout {
+        if root.step == 2: VerticalLayout {
             spacing: 12px;
             Heading { text: @tr("What to translate?"); }
             DirectionsPage {
@@ -774,7 +838,7 @@ export component AppWindow inherits Window {
                 changed => { root.settings-changed(); }
             }
         }
-        if root.step == 2: ScrollView {
+        if root.step == 3: ScrollView {
           vertical-stretch: 1;
           VerticalLayout {
             alignment: start;
@@ -806,7 +870,7 @@ export component AppWindow inherits Window {
             }
           }
         }
-        if root.step == 3: ScrollView {
+        if root.step == 4: ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
                 alignment: start;
@@ -833,7 +897,7 @@ export component AppWindow inherits Window {
                 }
             }
         }
-        if root.step == 4: VerticalLayout {
+        if root.step == 5: VerticalLayout {
             spacing: 12px;
             Heading { text: @tr("Computer check"); }
             Text {
@@ -853,7 +917,7 @@ export component AppWindow inherits Window {
                 cancel => { root.cancel-check(); }
             }
         }
-        if root.step == 5: VerticalLayout {
+        if root.step == 6: VerticalLayout {
             spacing: 12px;
             Heading { text: @tr("Ready"); }
             Text {
@@ -862,7 +926,7 @@ export component AppWindow inherits Window {
             }
             Note { text: @tr("Every choice can be changed later in Settings."); }
         }
-        if root.step != 2 && root.step != 3: Rectangle { vertical-stretch: 1; }
+        if root.step != 0 && root.step != 3 && root.step != 4: Rectangle { vertical-stretch: 1; }
         Text {
             text: root.setup-error;
             color: #d0453a;
@@ -876,13 +940,13 @@ export component AppWindow inherits Window {
                 enabled: !root.downloading && !root.checking;
                 clicked => { root.back(); }
             }
-            if root.step == 5: Button {
+            if root.step == 6: Button {
                 text: @tr("Start later");
                 enabled: root.can-next && !root.downloading && !root.checking;
                 clicked => { root.finish-later(); }
             }
             Button {
-                text: root.step == 5 ? @tr("Start translation") : root.step == 4 && root.check-level < 0 ? @tr("Skip") : @tr("Next");
+                text: root.step == 0 ? @tr("Get started") : root.step == 6 ? @tr("Start translation") : root.step == 5 && root.check-level < 0 ? @tr("Skip") : @tr("Next");
                 primary: true;
                 enabled: root.can-next && !root.downloading && !root.checking;
                 clicked => { root.next(); }

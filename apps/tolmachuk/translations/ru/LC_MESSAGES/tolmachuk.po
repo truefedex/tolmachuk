@@ -12,6 +12,18 @@ msgstr ""
 msgid "Source"
 msgstr "Исходный код"
 
+msgid "Talk in your own language"
+msgstr "Говорите на своём языке"
+
+msgid "Tolmachuk translates calls out loud as you talk: the other person hears you in their language, and you hear them in yours."
+msgstr "Tolmachuk переводит звонки вслух прямо во время разговора: собеседник слышит вас на своём языке, а вы его — на своём."
+
+msgid "Everything is translated on this computer, and nothing you say leaves it. The internet is needed only once, to download the models (several GB)."
+msgstr "Всё переводится на этом компьютере, и ничего из вашего разговора его не покидает. Интернет нужен только один раз, чтобы скачать модели (несколько ГБ)."
+
+msgid "Get started"
+msgstr "Начать"
+
 msgid "I speak"
 msgstr "Мой язык"
 
