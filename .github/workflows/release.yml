@@ -61,6 +61,14 @@ jobs:
           key: macos-arm64-release
           cache-on-failure: true
 
+      # rust-cache keeps the build of sherpa-onnx-sys but not the libraries it
+      # downloaded into target/, and cargo would not fetch them again: linking
+      # fails. Its build starts anew instead (a download, nothing to compile).
+      - name: Fetch sherpa-onnx anew
+        run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean --release -p sherpa-onnx-sys
+
       - name: Signing keychain
         id: keychain
         env:
@@ -142,6 +150,12 @@ jobs:
         with:
           key: linux-x86_64-release
           cache-on-failure: true
+
+      # not in the cache: see the macOS job
+      - name: Fetch sherpa-onnx anew
+        run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean --release -p sherpa-onnx-sys
 
       - name: Build
         run: scripts/linux/package.sh
