@@ -1422,15 +1422,16 @@ Tests:
   with a link to its source. Still
   for the installer: the Rust crates' MIT/Apache notices, and eSpeak NG's
   source offer if it is bundled.
-- **App translation**: English, Ukrainian, Russian. Slint's bundled
+- **App translation**: English, Ukrainian, Russian, Czech, Polish,
+  German, French, Spanish. Slint's bundled
   translations from `apps/tolmachuk/translations/<lang>/LC_MESSAGES/tolmachuk.po`
   serve both `@tr` and the Rust texts (`src/i18n.rs`, `tr`/`trf` with named
   placeholders, a decimal comma outside English). The choice is in
   Settings › Language (`app.toml` `ui_language`), else `TOLMACHUK_LANG`, else
-  the system's language. A test checks that every text has both
-  translations with the same placeholders. The uk and ru texts are a
-  machine-written first draft, not yet reviewed. Daemon error texts stay
-  English.
+  the system's language. A test checks that every text has all
+  translations with the same placeholders. The uk, ru, cs, pl, de, fr and es texts
+  are a machine-written first draft, not yet reviewed. Daemon error texts
+  stay English.
 - **Tray icon** on Windows and macOS (`src/tray.rs`, `tray-icon`): Show,
   Stop, Quit; the icon shows when translation runs. Closing the window
   hides it only when translation keeps running, autostart is on, or the
@@ -1464,7 +1465,8 @@ Tests:
   - Libraries: sherpa-onnx, ONNX Runtime, llama.cpp, and espeak-ng with its
     source offer.
   - Slint's `AboutSlint` widget (not required under the GPL, section 6).
-- **App translation.** English first, then Ukrainian and Russian.
+- **App translation.** English first, then Ukrainian, Russian, Czech, Polish,
+  German, French and Spanish.
 - **Menu bar icon on macOS, tray icon on Windows** (`tray-icon` crate), so
   *Keep running* has a visible place; an autostart option (a login item on
   macOS).

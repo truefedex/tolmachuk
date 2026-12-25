@@ -1,0 +1,985 @@
+# French translation of the Tolmachuk app. The English text is the msgid
+# (no context), for both ui/app.slint and src/ (see src/i18n.rs).
+# Machine-written first draft: to be read by a native speaker.
+msgid ""
+msgstr ""
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Source"
+msgstr "Code source"
+
+msgid "Talk in your own language"
+msgstr "Parlez dans votre langue"
+
+msgid "Tolmachuk translates calls out loud as you talk: the other person hears you in their language, and you hear them in yours."
+msgstr "Tolmachuk traduit vos appels à voix haute pendant que vous parlez : l’autre personne vous entend dans sa langue, et vous l’entendez dans la vôtre."
+
+msgid "Everything is translated on this computer, and nothing you say leaves it. The internet is needed only once, to download the models (several GB)."
+msgstr "Tout est traduit sur cet ordinateur, et rien de ce que vous dites n’en sort. Internet ne sert qu’une fois, pour télécharger les modèles (plusieurs Go)."
+
+msgid "Get started"
+msgstr "Commencer"
+
+msgid "I speak"
+msgstr "Je parle"
+
+msgid "They speak"
+msgstr "L’autre personne parle"
+
+msgid "Both ways"
+msgstr "Dans les deux sens"
+
+msgid "Only what I say"
+msgstr "Seulement ce que je dis"
+
+msgid "Only what they say"
+msgstr "Seulement ce que dit l’autre personne"
+
+msgid "What I say"
+msgstr "Ce que je dis"
+
+msgid "Listen to"
+msgstr "Écouter"
+
+msgid "Speak to"
+msgstr "Diffuser vers"
+
+msgid "What they say"
+msgstr "Ce que dit l’autre personne"
+
+msgid "Suppress echo (headphones are not needed)"
+msgstr "Supprimer l’écho (le casque n’est pas nécessaire)"
+
+msgid "Refresh"
+msgstr "Actualiser"
+
+msgid "Installed"
+msgstr "Installé"
+
+msgid "Download"
+msgstr "Télécharger"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Them"
+msgstr "L’autre"
+
+msgid "Me"
+msgstr "Moi"
+
+msgid "Not spoken: the translation fell too far behind"
+msgstr "Non prononcé : la traduction avait pris trop de retard"
+
+msgid "Partly spoken: the translation fell too far behind"
+msgstr "Prononcé en partie : la traduction avait pris trop de retard"
+
+msgid "Stopped"
+msgstr "Arrêté"
+
+msgid "Languages"
+msgstr "Langues"
+
+msgid "Directions"
+msgstr "Sens"
+
+msgid "Sound"
+msgstr "Son"
+
+msgid "Models"
+msgstr "Modèles"
+
+msgid "Check"
+msgstr "Test"
+
+msgid "Ready"
+msgstr "Prêt"
+
+msgid "Which languages?"
+msgstr "Quelles langues ?"
+
+msgid "What to translate?"
+msgstr "Que faut-il traduire ?"
+
+msgid "Where the sound goes"
+msgstr "Où va le son"
+
+msgid "Computer check"
+msgstr "Test de l’ordinateur"
+
+msgid "Tolmachuk loads the models and translates test speech, to see whether this computer is fast enough. It takes about a minute, and you can skip it and run it later from Settings."
+msgstr "Tolmachuk charge les modèles et traduit un enregistrement d’essai pour voir si cet ordinateur est assez rapide. Cela prend environ une minute ; vous pouvez passer cette étape et lancer le test plus tard depuis les Réglages."
+
+msgid "Check now"
+msgstr "Tester maintenant"
+
+msgid "Check again"
+msgstr "Tester à nouveau"
+
+msgid "Everything is set up. Start translation, then join your call."
+msgstr "Tout est configuré. Démarrez la traduction, puis rejoignez votre appel."
+
+msgid "Every choice can be changed later in Settings."
+msgstr "Chaque choix peut être modifié plus tard dans les Réglages."
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Start translation"
+msgstr "Démarrer la traduction"
+
+msgid "Start later"
+msgstr "Démarrer plus tard"
+
+msgid "Skip"
+msgstr "Passer"
+
+msgid "Next"
+msgstr "Suivant"
+
+msgid "A settings file is already there"
+msgstr "Un fichier de réglages existe déjà"
+
+msgid "Tolmachuk found settings made by hand. Set up automatically (your file is kept as config.toml.bak), or keep using it as it is; then languages and devices are changed in Advanced settings."
+msgstr "Tolmachuk a trouvé des réglages faits à la main. Configurez tout automatiquement (votre fichier est conservé sous le nom config.toml.bak) ou continuez à l’utiliser tel quel ; les langues et les appareils se changent alors dans les Réglages avancés."
+
+msgid "Set up automatically"
+msgstr "Configurer automatiquement"
+
+msgid "Keep my settings"
+msgstr "Garder mes réglages"
+
+msgid "Stop translation"
+msgstr "Arrêter la traduction"
+
+msgid "Restart with my settings"
+msgstr "Redémarrer avec mes réglages"
+
+msgid "Conversation"
+msgstr "Conversation"
+
+msgid "Show in:"
+msgstr "Afficher :"
+
+msgid "My language"
+msgstr "Dans ma langue"
+
+msgid "Their language"
+msgstr "Dans la langue de l’autre"
+
+msgid "The conversation appears here once translation runs."
+msgstr "La conversation apparaît ici dès que la traduction est en marche."
+
+msgid "Jump to latest"
+msgstr "Aller au plus récent"
+
+msgid "Both languages"
+msgstr "Dans les deux langues"
+
+msgid "Copy all"
+msgstr "Tout copier"
+
+msgid "Save…"
+msgstr "Enregistrer…"
+
+msgid "Clear"
+msgstr "Effacer"
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "Apply"
+msgstr "Appliquer"
+
+msgid "Reset to automatic setup"
+msgstr "Rétablir la configuration automatique"
+
+msgid "Advanced settings…"
+msgstr "Réglages avancés…"
+
+msgid "Check this computer again"
+msgstr "Tester à nouveau cet ordinateur"
+
+msgid "Models and storage"
+msgstr "Modèles et stockage"
+
+msgid "in use"
+msgstr "utilisé"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Models folder"
+msgstr "Dossier des modèles"
+
+msgid "Change…"
+msgstr "Modifier…"
+
+msgid "Use the default"
+msgstr "Utiliser celui par défaut"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "Tolmachuk in"
+msgstr "Langue de l’application"
+
+msgid "Starting and closing"
+msgstr "Démarrage et fermeture"
+
+msgid "Start Tolmachuk when I sign in"
+msgstr "Démarrer Tolmachuk à l’ouverture de session"
+
+msgid "About"
+msgstr "À propos"
+
+msgid "Offline speech translation. Nothing you say leaves this computer."
+msgstr "Traduction vocale hors ligne. Rien de ce que vous dites ne sort de cet ordinateur."
+
+msgid "Tolmachuk is free. If it is useful to you, you can support its development."
+msgstr "Tolmachuk est gratuit. S’il vous est utile, vous pouvez soutenir son développement."
+
+msgid "Tolmachuk is open source, under the GNU General Public License, version 3 or later: you may use, change and share it. It comes with no warranty."
+msgstr "Tolmachuk est un logiciel libre, sous licence publique générale GNU (GNU General Public License), version 3 ou ultérieure : vous pouvez l’utiliser, le modifier et le partager. Il est fourni sans aucune garantie."
+
+msgid "Support Tolmachuk"
+msgstr "Soutenir Tolmachuk"
+
+msgid "No models installed yet."
+msgstr "Aucun modèle installé pour l’instant."
+
+msgid "Libraries and programs"
+msgstr "Bibliothèques et programmes"
+
+msgid "A download is running"
+msgstr "Un téléchargement est en cours"
+
+msgid "Translation is still running"
+msgstr "La traduction est encore en marche"
+
+msgid "Closing stops the download. It resumes where it stopped the next time."
+msgstr "Fermer arrête le téléchargement. Il reprendra là où il s’est arrêté la prochaine fois."
+
+msgid "If you close the window, translation keeps running in the background and uses memory and some processor time."
+msgstr "Si vous fermez la fenêtre, la traduction continue en arrière-plan et occupe de la mémoire et un peu de temps processeur."
+
+msgid "Don't ask again"
+msgstr "Ne plus demander"
+
+msgid "Stop the download and close"
+msgstr "Arrêter le téléchargement et fermer"
+
+msgid "Stop translation and close"
+msgstr "Arrêter la traduction et fermer"
+
+msgid "Keep running"
+msgstr "Laisser en marche"
+
+msgid "Stop translation to check this computer?"
+msgstr "Arrêter la traduction pour tester cet ordinateur ?"
+
+msgid "The check loads the models on its own and measures how fast they translate. Translation running at the same time would make it slower and the result wrong."
+msgstr "Le test charge lui-même les modèles et mesure la vitesse à laquelle ils traduisent. Une traduction en marche au même moment le ralentirait et fausserait le résultat."
+
+msgid "Stop translation and check"
+msgstr "Arrêter la traduction et tester"
+
+msgid "Clear the conversation?"
+msgstr "Effacer la conversation ?"
+
+msgid "The lines on screen are removed. They cannot be brought back; save them first if you need them."
+msgstr "Les lignes à l’écran sont supprimées et ne peuvent pas être récupérées ; enregistrez-les d’abord si vous en avez besoin."
+
+msgid "Settings were changed elsewhere"
+msgstr "Les réglages ont été modifiés ailleurs"
+
+msgid "The settings file was changed outside Tolmachuk (in Advanced settings or by hand). Keep those changes, or reset them to what Tolmachuk chooses?"
+msgstr "Le fichier de réglages a été modifié en dehors de Tolmachuk (dans les Réglages avancés ou à la main). Garder ces modifications, ou revenir à ce que choisit Tolmachuk ?"
+
+msgid "Keep my changes"
+msgstr "Garder mes modifications"
+
+msgid "Reset"
+msgstr "Rétablir"
+
+msgid "…"
+msgstr "…"
+
+msgid "In the call app's audio settings, choose “{mic}” as the microphone."
+msgstr "Dans les réglages audio de l’application d’appel, choisissez « {mic} » comme microphone."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none: Settings › System › Sound › Volume mixer, set the app's output device to “{speaker}”."
+msgstr "Dans les réglages audio de l’application d’appel, choisissez « {speaker} » comme haut-parleur. Si ce choix n’existe pas : Paramètres › Système › Son › Mélangeur de volume, choisissez « {speaker} » comme périphérique de sortie de l’application."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none, make “{speaker}” the Mac's output while you call (Control Center › Sound), and choose your headphones in Speak to below."
+msgstr "Dans les réglages audio de l’application d’appel, choisissez « {speaker} » comme haut-parleur. Si ce choix n’existe pas, faites de « {speaker} » la sortie du Mac pendant l’appel (Centre de contrôle › Son) et choisissez votre casque ci-dessous, dans « Diffuser vers »."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker."
+msgstr "Dans les réglages audio de l’application d’appel, choisissez « {speaker} » comme haut-parleur."
+
+msgid "what you say"
+msgstr "ce que vous dites"
+
+msgid "what they say"
+msgstr "ce que dit l’autre personne"
+
+msgid "Too slow: this computer cannot keep up with these models."
+msgstr "Trop lent : cet ordinateur n’arrive pas à suivre avec ces modèles."
+
+msgid "The speed could not be measured."
+msgstr "La vitesse n’a pas pu être mesurée."
+
+msgid "Close other programs while you translate."
+msgstr "Fermez les autres programmes pendant la traduction."
+
+msgid "Try a lighter model set."
+msgstr "Essayez des modèles plus légers."
+
+msgid "install espeak-ng from github.com/espeak-ng/espeak-ng/releases and add it to PATH"
+msgstr "installez espeak-ng depuis github.com/espeak-ng/espeak-ng/releases et ajoutez-le au PATH"
+
+msgid "sudo apt install espeak-ng (or your distribution's package)"
+msgstr "sudo apt install espeak-ng (ou le paquet de votre distribution)"
+
+msgid "Loading the translation model"
+msgstr "Chargement du modèle de traduction"
+
+msgid "Loading the voice"
+msgstr "Chargement de la voix"
+
+msgid "Loading speech recognition"
+msgstr "Chargement de la reconnaissance vocale"
+
+msgid "Opening the audio devices"
+msgstr "Ouverture des appareils audio"
+
+msgid "Model files are missing. Download them in Settings › Models and storage, or set up again."
+msgstr "Il manque des fichiers de modèles. Téléchargez-les dans Réglages › Modèles et stockage, ou refaites la configuration."
+
+msgid "The voice needs espeak-ng, which is not installed. macOS: `brew install espeak-ng`; Windows: install espeak-ng and add it to PATH."
+msgstr "La voix a besoin d’espeak-ng, qui n’est pas installé. macOS : `brew install espeak-ng` ; Windows : installez espeak-ng et ajoutez-le au PATH."
+
+msgid "Tolmachuk may not use the microphone. macOS: System Settings › Privacy & Security › Microphone; Windows: Settings › Privacy & security › Microphone."
+msgstr "Tolmachuk n’a pas le droit d’utiliser le microphone. macOS : Réglages Système › Confidentialité et sécurité › Microphone ; Windows : Paramètres › Confidentialité et sécurité › Microphone."
+
+msgid "Tolmachuk's audio device is not installed: install the Tolmachuk audio driver (Windows) or plug-in (macOS), or choose other devices."
+msgstr "L’appareil audio de Tolmachuk n’est pas installé : installez le pilote audio (Windows) ou le module audio (macOS) de Tolmachuk, ou choisissez d’autres appareils."
+
+msgid "An audio device in the settings is missing or used by another program. Plug it in, or choose another device."
+msgstr "Un appareil audio des réglages est absent ou utilisé par un autre programme. Branchez-le ou choisissez-en un autre."
+
+msgid "There is not enough memory for the models. Close other programs, or translate one way only."
+msgstr "Il n’y a pas assez de mémoire pour les modèles. Fermez d’autres programmes, ou traduisez dans un seul sens."
+
+msgid "call apps can neither hear the translation nor send their sound to Tolmachuk"
+msgstr "les applications d’appel ne peuvent ni entendre la traduction ni envoyer leur son à Tolmachuk"
+
+msgid "call apps cannot hear the translation"
+msgstr "les applications d’appel ne peuvent pas entendre la traduction"
+
+msgid "Tolmachuk cannot hear the call"
+msgstr "Tolmachuk ne peut pas entendre l’appel"
+
+msgid "The system's default microphone is Tolmachuk's own device, so Tolmachuk would hear itself. Choose your microphone here."
+msgstr "Le microphone par défaut du système est l’appareil de Tolmachuk lui-même : Tolmachuk s’entendrait donc lui-même. Choisissez votre microphone ici."
+
+msgid "The system's default output is Tolmachuk's own device, so the translation would go back into the call. Choose your speakers or headphones here."
+msgstr "La sortie par défaut du système est l’appareil de Tolmachuk lui-même : la traduction retournerait donc dans l’appel. Choisissez vos haut-parleurs ou votre casque ici."
+
+msgid "Windows made the Tolmachuk microphone its default microphone, so other programs hear nothing. Choose your own in Settings › System › Sound."
+msgstr "Windows a fait du microphone Tolmachuk son microphone par défaut : les autres programmes n’entendent donc rien. Choisissez le vôtre dans Paramètres › Système › Son."
+
+msgid "Windows made the Tolmachuk speaker its default output, so other programs play where nobody hears them. Choose your own in Settings › System › Sound."
+msgstr "Windows a fait du haut-parleur Tolmachuk sa sortie par défaut : personne n’entend donc le son des autres programmes. Choisissez la vôtre dans Paramètres › Système › Son."
+
+msgid "Both directions listen to the same microphone, so each would translate everything said. Translate one direction at a time, or use a second microphone for the other person."
+msgstr "Les deux sens écoutent le même microphone : chacun traduirait donc tout ce qui est dit. Traduisez dans un seul sens à la fois, ou utilisez un second microphone pour l’autre personne."
+
+msgid "What you say: voice"
+msgstr "Ce que vous dites : voix"
+
+msgid "What they say: voice"
+msgstr "Ce que dit l’autre personne : voix"
+
+msgid "What you say: translation model"
+msgstr "Ce que vous dites : modèle de traduction"
+
+msgid "What they say: translation model"
+msgstr "Ce que dit l’autre personne : modèle de traduction"
+
+msgid "Speech translation"
+msgstr "Traduction vocale"
+
+msgid "Voice"
+msgstr "Voix"
+
+msgid "Speech recognition"
+msgstr "Reconnaissance vocale"
+
+msgid "Text translation"
+msgstr "Traduction de texte"
+
+msgid "GB"
+msgstr "Go"
+
+msgid "B"
+msgstr "o"
+
+msgid "KB"
+msgstr "Ko"
+
+msgid "MB"
+msgstr "Mo"
+
+msgid "TB"
+msgstr "To"
+
+msgid "Keep Tolmachuk in the menu bar when I close the window"
+msgstr "Garder Tolmachuk dans la barre des menus quand je ferme la fenêtre"
+
+msgid "Keep Tolmachuk in the tray when I close the window"
+msgstr "Garder Tolmachuk dans la zone de notification quand je ferme la fenêtre"
+
+msgid "It starts in the menu bar, without a window."
+msgstr "Il démarre dans la barre des menus, sans fenêtre."
+
+msgid "It starts in the tray, by the clock, without a window."
+msgstr "Il démarre dans la zone de notification, près de l’horloge, sans fenêtre."
+
+msgid "It opens its window."
+msgstr "Il ouvre sa fenêtre."
+
+msgid "Translating {session} with both directions at once…"
+msgstr "Traduction ({session}), les deux sens à la fois…"
+
+msgid "Translating {session}…"
+msgstr "Traduction ({session})…"
+
+msgid "The check did not finish: {error}"
+msgstr "Le test n’est pas allé au bout : {error}"
+
+msgid "{n} s"
+msgstr "{n} s"
+
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. With both directions at once it may fall behind when people talk for long."
+msgstr "Assez rapide pour un seul sens à la fois : vous entendez la traduction environ {delay} après la fin de la parole. Avec les deux sens à la fois, elle peut prendre du retard quand on parle longtemps."
+
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. Both directions at once are too slow."
+msgstr "Assez rapide pour un seul sens à la fois : vous entendez la traduction environ {delay} après la fin de la parole. Les deux sens à la fois sont trop lents."
+
+msgid "Fast enough: you hear the translation about {delay} after the speaker stops."
+msgstr "Assez rapide : vous entendez la traduction environ {delay} après la fin de la parole."
+
+msgid "Borderline: you hear the translation about {delay} after the speaker stops, and it may fall behind when people talk for long."
+msgstr "Limite : vous entendez la traduction environ {delay} après la fin de la parole, et elle peut prendre du retard quand on parle longtemps."
+
+msgid "Translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
+msgstr "La traduction ({session}) prend {percent} % de la durée de la parole : elle a de plus en plus de retard."
+
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
+msgstr "Avec les deux sens à la fois, la traduction ({session}) prend {percent} % de la durée de la parole : elle a de plus en plus de retard."
+
+msgid "Translating {session} takes {percent}% of the time it is spoken in: little to spare."
+msgstr "La traduction ({session}) prend {percent} % de la durée de la parole : il reste peu de marge."
+
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: little to spare."
+msgstr "Avec les deux sens à la fois, la traduction ({session}) prend {percent} % de la durée de la parole : il reste peu de marge."
+
+msgid "The translation of {session} comes {delay} after speech ends."
+msgstr "La traduction ({session}) arrive {delay} après la fin de la parole."
+
+msgid "{session} was not measured: {problem}."
+msgstr "Non mesuré ({session}) : {problem}."
+
+msgid "Translate in one direction only: in Directions, choose “{choice}”. On its own that direction is fast enough."
+msgstr "Traduisez dans un seul sens : dans « Sens », choisissez « {choice} ». Seul, ce sens est assez rapide."
+
+msgid "Translate one direction at a time: in Directions, choose “{mine}” or “{theirs}”."
+msgstr "Traduisez dans un seul sens à la fois : dans « Sens », choisissez « {mine} » ou « {theirs} »."
+
+msgid "Not enough disk space: {need} needed, {free} free."
+msgstr "Pas assez d’espace disque : {need} nécessaires, {free} libres."
+
+msgid "These models need about {need} of memory, and this computer has {total}. They may not start, or be very slow."
+msgstr "Ces modèles ont besoin d’environ {need} de mémoire, et cet ordinateur en a {total}. Ils risquent de ne pas démarrer ou d’être très lents."
+
+msgid "These models need about {need} of memory, and {free} is free now. Close other programs before you translate."
+msgstr "Ces modèles ont besoin d’environ {need} de mémoire, et {free} sont libres en ce moment. Fermez d’autres programmes avant de traduire."
+
+msgid "The voices need {program}, which is not installed: {how}."
+msgstr "Les voix utilisent {program}, qui n’est pas installé : {how}."
+
+msgid "No language can be translated with {language} yet."
+msgstr "Aucune langue ne peut encore être traduite avec « {language} »."
+
+msgid "For {language}: {count} languages, none of them tested yet"
+msgstr "Avec « {language} » : {count} langues, aucune encore testée"
+
+msgid "For {language}: {list}"
+msgstr "Avec « {language} » : {list}"
+
+msgid "{tested}; {count} more, not tested yet"
+msgstr "{tested} ; {count} de plus, pas encore testées"
+
+msgid "{list} and {count} more"
+msgstr "{list} et {count} de plus"
+
+msgid "The Tolmachuk audio plug-in is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Le module audio de Tolmachuk n’est pas installé, donc {what}. Installez-le ({source}), puis cliquez sur « Actualiser ». En attendant, Tolmachuk fonctionne pour une conversation en personne : choisissez ici un microphone et vos haut-parleurs."
+
+msgid "The Tolmachuk audio driver is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Le pilote audio de Tolmachuk n’est pas installé, donc {what}. Installez-le ({source}), puis cliquez sur « Actualiser ». En attendant, Tolmachuk fonctionne pour une conversation en personne : choisissez ici un microphone et vos haut-parleurs."
+
+msgid "Tolmachuk's audio driver cannot be used: {problem}"
+msgstr "Le pilote audio de Tolmachuk ne peut pas être utilisé : {problem}"
+
+msgid "Tolmachuk's devices appear while it translates: start translation, then choose “{mic}” in the call app."
+msgstr "Les appareils de Tolmachuk apparaissent pendant qu’il traduit : démarrez la traduction, puis choisissez « {mic} » dans l’application d’appel."
+
+msgid "{name} (default)"
+msgstr "{name} (par défaut)"
+
+msgid "Tolmachuk needs these models ({total} to download). They stay on this computer."
+msgstr "Tolmachuk a besoin de ces modèles ({total} à télécharger). Ils restent sur cet ordinateur."
+
+msgid "about {size} of memory"
+msgstr "environ {size} de mémoire"
+
+msgid "Also used: {folders}."
+msgstr "Également utilisés : {folders}."
+
+msgid "Not copied: {error}"
+msgstr "Non copié : {error}"
+
+msgid "Saved to {path}"
+msgstr "Enregistré dans {path}"
+
+msgid "Not saved: {error}"
+msgstr "Non enregistré : {error}"
+
+msgid "Free disk space: {free}"
+msgstr "Espace disque libre : {free}"
+
+msgid "Downloading: {done} of {total}"
+msgstr "Téléchargement : {done} sur {total}"
+
+msgid "To quit, choose “{quit}” in its menu in the menu bar."
+msgstr "Pour quitter, choisissez « {quit} » dans son menu de la barre des menus."
+
+msgid "To quit, choose “{quit}” in the menu of its tray icon."
+msgstr "Pour quitter, choisissez « {quit} » dans le menu de son icône de la zone de notification."
+
+msgid "Loading models…"
+msgstr "Chargement des modèles…"
+
+msgid "Translating"
+msgstr "Traduction en cours"
+
+msgid "Stopping…"
+msgstr "Arrêt en cours…"
+
+msgid "Failed"
+msgstr "Échec"
+
+msgid "Restarting with the new settings…"
+msgstr "Redémarrage avec les nouveaux réglages…"
+
+msgid "Echo suppression is off: use headphones, or your speakers would be translated again."
+msgstr "La suppression de l’écho est désactivée : utilisez un casque, sinon le son de vos haut-parleurs serait traduit à nouveau."
+
+msgid "Tolmachuk removes the echo of your speakers from your microphone. Headphones still give the cleanest sound."
+msgstr "Tolmachuk retire de votre microphone l’écho de vos haut-parleurs. Le casque donne toujours le son le plus net."
+
+msgid "Looking for audio devices…"
+msgstr "Recherche des appareils audio…"
+
+msgid "My microphone (system default)"
+msgstr "Mon microphone (par défaut du système)"
+
+msgid "My speakers or headphones (system default)"
+msgstr "Mes haut-parleurs ou mon casque (par défaut du système)"
+
+msgid "The call (Tolmachuk virtual microphone)"
+msgstr "L’appel (microphone virtuel Tolmachuk)"
+
+msgid "The call (Tolmachuk virtual speaker)"
+msgstr "L’appel (haut-parleur virtuel Tolmachuk)"
+
+msgid "All models are installed."
+msgstr "Tous les modèles sont installés."
+
+msgid "not spoken"
+msgstr "non prononcé"
+
+msgid "partly spoken"
+msgstr "prononcé en partie"
+
+msgid "not translated"
+msgstr "non traduit"
+
+msgid "Copied."
+msgstr "Copié."
+
+msgid "Text"
+msgstr "Texte"
+
+msgid "Download the models first, then apply."
+msgstr "Téléchargez d’abord les modèles, puis appliquez."
+
+msgid "Download stopped. It resumes where it stopped next time."
+msgstr "Téléchargement arrêté. Il reprendra là où il s’est arrêté la prochaine fois."
+
+msgid "Downloaded."
+msgstr "Téléchargé."
+
+msgid "Reading the model list…"
+msgstr "Lecture de la liste des modèles…"
+
+msgid "Translation is running with settings from somewhere else (Advanced settings or the command line)."
+msgstr "La traduction est en marche avec des réglages venus d’ailleurs (Réglages avancés ou ligne de commande)."
+
+msgid "Translation is running, started from somewhere else."
+msgstr "La traduction est en marche, démarrée depuis un autre endroit."
+
+msgid "These settings were customized in Advanced settings. Use Reset to automatic setup to change them here."
+msgstr "Ces réglages ont été personnalisés dans les Réglages avancés. Pour les modifier ici, utilisez « Rétablir la configuration automatique »."
+
+msgid "Settings saved."
+msgstr "Réglages enregistrés."
+
+msgid "Loading the models…"
+msgstr "Chargement des modèles…"
+
+msgid "Check stopped."
+msgstr "Test arrêté."
+
+msgid "Not checked yet."
+msgstr "Pas encore testé."
+
+msgid "The first time, macOS asks to let Tolmachuk use the microphone. If you said no: System Settings › Privacy & Security › Microphone, turn Tolmachuk on."
+msgstr "La première fois, macOS demande si Tolmachuk peut utiliser le microphone. Si vous avez refusé : Réglages Système › Confidentialité et sécurité › Microphone, activez Tolmachuk."
+
+msgid "What you say"
+msgstr "Ce que vous dites"
+
+msgid "Quiet"
+msgstr "Silence"
+
+msgid "We hear you"
+msgstr "Nous vous entendons"
+
+msgid "The call's sound reaches Tolmachuk"
+msgstr "Le son de l’appel arrive à Tolmachuk"
+
+msgid "We hear them"
+msgstr "Nous entendons l’autre personne"
+
+msgid "Tolmachuk uses these models. They stay on this computer."
+msgstr "Tolmachuk utilise ces modèles. Ils restent sur cet ordinateur."
+
+msgid "New downloads go to this folder. Models downloaded before stay where they are and are still used."
+msgstr "Les nouveaux téléchargements vont dans ce dossier. Les modèles déjà téléchargés restent où ils sont et servent toujours."
+
+msgid "Set by TOLMACHUK_MODELS for this run."
+msgstr "Défini par TOLMACHUK_MODELS pour cette exécution."
+
+msgid "Show Tolmachuk"
+msgstr "Afficher Tolmachuk"
+
+msgid "Quit Tolmachuk"
+msgstr "Quitter Tolmachuk"
+
+msgid "Tolmachuk"
+msgstr "Tolmachuk"
+
+msgid "Tolmachuk: translating"
+msgstr "Tolmachuk : traduction en cours"
+
+msgid "As the system"
+msgstr "Comme le système"
+
+msgid "Not tested yet: the translation and the voice for these languages may be poor or fail."
+msgstr "Pas encore testé : pour ces langues, la traduction et la voix peuvent être mauvaises ou ne pas fonctionner."
+
+msgid "Runs the speech translation model."
+msgstr "Fait tourner le modèle de traduction vocale."
+
+msgid "Removes the echo of the speakers from the microphone (WebRTC's echo canceller)."
+msgstr "Retire du microphone l’écho des haut-parleurs (annulation d’écho de WebRTC)."
+
+msgid "Runs the voices."
+msgstr "Fait tourner les voix."
+
+msgid "Used by sherpa-onnx."
+msgstr "Utilisé par sherpa-onnx."
+
+msgid "Runs text translation models."
+msgstr "Fait tourner les modèles de traduction de texte."
+
+msgid "Used by CTranslate2."
+msgstr "Utilisé par CTranslate2."
+
+msgid "The user interface."
+msgstr "L’interface utilisateur."
+
+msgid "Not part of Tolmachuk: Tolmachuk runs the copy installed on this computer, as a separate program, to pronounce text for some voices."
+msgstr "Ne fait pas partie de Tolmachuk : Tolmachuk lance la copie installée sur cet ordinateur, comme programme séparé, pour déterminer la prononciation du texte de certaines voix."
+
+msgid "The Tolmachuk audio driver is based on it."
+msgstr "Le pilote audio de Tolmachuk s’appuie dessus."
+
+msgid "Afrikaans"
+msgstr "afrikaans"
+
+msgid "Albanian"
+msgstr "albanais"
+
+msgid "Arabic"
+msgstr "arabe"
+
+msgid "Armenian"
+msgstr "arménien"
+
+msgid "Azerbaijani"
+msgstr "azéri"
+
+msgid "Basque"
+msgstr "basque"
+
+msgid "Belarusian"
+msgstr "biélorusse"
+
+msgid "Bengali"
+msgstr "bengali"
+
+msgid "Bosnian"
+msgstr "bosnien"
+
+msgid "Bulgarian"
+msgstr "bulgare"
+
+msgid "Catalan"
+msgstr "catalan"
+
+msgid "Chinese"
+msgstr "chinois"
+
+msgid "Croatian"
+msgstr "croate"
+
+msgid "Czech"
+msgstr "tchèque"
+
+msgid "Danish"
+msgstr "danois"
+
+msgid "Dutch"
+msgstr "néerlandais"
+
+msgid "English"
+msgstr "anglais"
+
+msgid "Estonian"
+msgstr "estonien"
+
+msgid "Filipino"
+msgstr "filipino"
+
+msgid "Finnish"
+msgstr "finnois"
+
+msgid "French"
+msgstr "français"
+
+msgid "Galician"
+msgstr "galicien"
+
+msgid "Georgian"
+msgstr "géorgien"
+
+msgid "German"
+msgstr "allemand"
+
+msgid "Greek"
+msgstr "grec"
+
+msgid "Gujarati"
+msgstr "gujarati"
+
+msgid "Hebrew"
+msgstr "hébreu"
+
+msgid "Hindi"
+msgstr "hindi"
+
+msgid "Hungarian"
+msgstr "hongrois"
+
+msgid "Icelandic"
+msgstr "islandais"
+
+msgid "Indonesian"
+msgstr "indonésien"
+
+msgid "Irish"
+msgstr "irlandais"
+
+msgid "Italian"
+msgstr "italien"
+
+msgid "Japanese"
+msgstr "japonais"
+
+msgid "Kannada"
+msgstr "kannada"
+
+msgid "Kazakh"
+msgstr "kazakh"
+
+msgid "Korean"
+msgstr "coréen"
+
+msgid "Kurdish"
+msgstr "kurde"
+
+msgid "Latvian"
+msgstr "letton"
+
+msgid "Lithuanian"
+msgstr "lituanien"
+
+msgid "Luxembourgish"
+msgstr "luxembourgeois"
+
+msgid "Macedonian"
+msgstr "macédonien"
+
+msgid "Malay"
+msgstr "malais"
+
+msgid "Malayalam"
+msgstr "malayalam"
+
+msgid "Maltese"
+msgstr "maltais"
+
+msgid "Marathi"
+msgstr "marathi"
+
+msgid "Nepali"
+msgstr "népalais"
+
+msgid "Norwegian Bokmål"
+msgstr "norvégien (bokmål)"
+
+msgid "Norwegian Nynorsk"
+msgstr "norvégien (nynorsk)"
+
+msgid "Persian"
+msgstr "persan"
+
+msgid "Polish"
+msgstr "polonais"
+
+msgid "Portuguese"
+msgstr "portugais"
+
+msgid "Punjabi"
+msgstr "pendjabi"
+
+msgid "Romanian"
+msgstr "roumain"
+
+msgid "Russian"
+msgstr "russe"
+
+msgid "Serbian"
+msgstr "serbe"
+
+msgid "Slovak"
+msgstr "slovaque"
+
+msgid "Slovenian"
+msgstr "slovène"
+
+msgid "Spanish"
+msgstr "espagnol"
+
+msgid "Swahili"
+msgstr "swahili"
+
+msgid "Swedish"
+msgstr "suédois"
+
+msgid "Tamil"
+msgstr "tamoul"
+
+msgid "Telugu"
+msgstr "télougou"
+
+msgid "Thai"
+msgstr "thaï"
+
+msgid "Turkish"
+msgstr "turc"
+
+msgid "Ukrainian"
+msgstr "ukrainien"
+
+msgid "Urdu"
+msgstr "ourdou"
+
+msgid "Uzbek"
+msgstr "ouzbek"
+
+msgid "Vietnamese"
+msgstr "vietnamien"
+
+msgid "Welsh"
+msgstr "gallois"
+
+msgid "The Tolmachuk audio plug-in is not installed, so {what}. Press “{button}”: macOS asks for an administrator's password, and the sound stops for a moment. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Le module audio de Tolmachuk n’est pas installé, donc {what}. Cliquez sur « {button} » : macOS demande le mot de passe d’un administrateur, et le son se coupe un instant. En attendant, Tolmachuk fonctionne pour une conversation en personne : choisissez ici un microphone et vos haut-parleurs."
+
+msgid "Install audio devices"
+msgstr "Installer les appareils audio"
+
+msgid "Update audio devices"
+msgstr "Mettre à jour les appareils audio"
+
+msgid "Remove audio devices"
+msgstr "Supprimer les appareils audio"
+
+msgid "Waiting for macOS…"
+msgstr "En attente de macOS…"
+
+msgid "This Tolmachuk comes with a newer audio plug-in. Update it: macOS asks for an administrator's password, and the sound stops for a moment."
+msgstr "Ce Tolmachuk contient un module audio plus récent. Mettez-le à jour : macOS demande le mot de passe d’un administrateur, et le son se coupe un instant."
+
+msgid "Stop translation first: installing the audio devices restarts the Mac's sound."
+msgstr "Arrêtez d’abord la traduction : l’installation des appareils audio redémarre le son du Mac."
+
+msgid "The audio devices are installed: “{mic}” and “{speaker}”."
+msgstr "Les appareils audio sont installés : « {mic} » et « {speaker} »."
+
+msgid "The audio devices are removed."
+msgstr "Les appareils audio sont supprimés."
+
+msgid "The audio devices were not installed: {error}"
+msgstr "Les appareils audio n’ont pas été installés : {error}"
+
+msgid "The audio devices were not removed: {error}"
+msgstr "Les appareils audio n’ont pas été supprimés : {error}"
+
+msgid "Tolmachuk wants to install its audio devices, “{mic}” and “{speaker}”."
+msgstr "Tolmachuk veut installer ses appareils audio, « {mic} » et « {speaker} »."
+
+msgid "Tolmachuk wants to remove its audio devices."
+msgstr "Tolmachuk veut supprimer ses appareils audio."
+
+msgid "Comes with Tolmachuk as a separate program, not part of Tolmachuk's code, to pronounce text for some voices. Its license, and where its source is, are in Tolmachuk.app › Contents › Resources › espeak-ng."
+msgstr "Fourni avec Tolmachuk comme programme séparé, qui ne fait pas partie du code de Tolmachuk, pour déterminer la prononciation du texte de certaines voix. Sa licence et l’endroit où trouver son code source sont indiqués dans Tolmachuk.app › Contents › Resources › espeak-ng."

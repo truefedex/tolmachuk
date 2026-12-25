@@ -36,7 +36,7 @@ pub struct AppFile {
     /// stays and is used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models_dir: Option<PathBuf>,
-    /// The app's language ("en", "uk", "ru"); `None` = the system's.
+    /// The app's language ("en", "uk", "ru", "cs", "pl", "de", "fr", "es"); `None` = the system's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_language: Option<String>,
     /// Closing the window keeps the app in the tray (menu bar), even with

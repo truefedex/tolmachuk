@@ -1,6 +1,7 @@
-//! The app's language. English is written in the code; Ukrainian and Russian
-//! come from `translations/<lang>/LC_MESSAGES/tolmachuk.po`, one file per
-//! language for both sides:
+//! The app's language. English is written in the code; Ukrainian, Russian,
+//! Czech, Polish, German, French and Spanish come from
+//! `translations/<lang>/LC_MESSAGES/tolmachuk.po`, one file per language for
+//! both sides:
 //!
 //! * `@tr("…")` in `ui/app.slint`: Slint bundles the files when it compiles
 //!   (`build.rs`) and [`set`] selects one;
@@ -16,15 +17,29 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 /// The languages of the app: code, name in that language.
-pub const LANGUAGES: &[(&str, &str)] = &[("en", "English"), ("uk", "Українська"), ("ru", "Русский")];
+pub const LANGUAGES: &[(&str, &str)] = &[
+    ("en", "English"),
+    ("uk", "Українська"),
+    ("ru", "Русский"),
+    ("cs", "Čeština"),
+    ("pl", "Polski"),
+    ("de", "Deutsch"),
+    ("fr", "Français"),
+    ("es", "Español"),
+];
 
-/// The environment variable that picks the language (`en`, `uk`, `ru`),
-/// over the app's setting and the system's language.
+/// The environment variable that picks the language (`en`, `uk`, `ru`, `cs`,
+/// `pl`, `de`, `fr`, `es`), over the app's setting and the system's language.
 pub const LANG_ENV: &str = "TOLMACHUK_LANG";
 
 const FILES: &[(&str, &str)] = &[
     ("uk", include_str!("../translations/uk/LC_MESSAGES/tolmachuk.po")),
     ("ru", include_str!("../translations/ru/LC_MESSAGES/tolmachuk.po")),
+    ("cs", include_str!("../translations/cs/LC_MESSAGES/tolmachuk.po")),
+    ("pl", include_str!("../translations/pl/LC_MESSAGES/tolmachuk.po")),
+    ("de", include_str!("../translations/de/LC_MESSAGES/tolmachuk.po")),
+    ("fr", include_str!("../translations/fr/LC_MESSAGES/tolmachuk.po")),
+    ("es", include_str!("../translations/es/LC_MESSAGES/tolmachuk.po")),
 ];
 
 /// msgid → msgstr, per language of [`FILES`].
@@ -76,7 +91,7 @@ fn fill(text: &str, args: &[(&str, &str)]) -> String {
 }
 
 /// A number with `decimals` places, with the current language's decimal
-/// mark ("2.9" in English, "2,9" in Ukrainian and Russian).
+/// mark ("2.9" in English, "2,9" in the others).
 pub fn number(v: f64, decimals: usize) -> String {
     let s = format!("{v:.decimals$}");
     if current() == "en" {
@@ -189,7 +204,12 @@ pub(crate) mod tests {
         assert_eq!(pick(None, None, None), "en");
         assert_eq!(pick(None, None, Some("uk-UA")), "uk");
         assert_eq!(pick(None, None, Some("ru_RU.UTF-8")), "ru");
-        assert_eq!(pick(None, None, Some("de-DE")), "en");
+        assert_eq!(pick(None, None, Some("cs-CZ")), "cs");
+        assert_eq!(pick(None, None, Some("pl_PL.UTF-8")), "pl");
+        assert_eq!(pick(None, None, Some("de-DE")), "de");
+        assert_eq!(pick(None, None, Some("fr-FR")), "fr");
+        assert_eq!(pick(None, None, Some("es-MX")), "es");
+        assert_eq!(pick(None, None, Some("ja-JP")), "en");
         assert_eq!(pick(None, Some("ru"), Some("uk-UA")), "ru");
         assert_eq!(pick(Some("uk"), Some("ru"), Some("en-US")), "uk");
         assert_eq!(pick(Some("xx"), Some("ru"), None), "ru");
@@ -293,7 +313,8 @@ pub(crate) mod tests {
             for t in &texts {
                 assert_eq!(placeholders(t), placeholders(&cat[t]), "{lang}: placeholders of {t:?}");
             }
-            assert!(file.contains("Plural-Forms: nplurals=3;"), "{lang}: Plural-Forms");
+            let forms = if ["de", "fr", "es"].contains(lang) { 2 } else { 3 };
+            assert!(file.contains(&format!("Plural-Forms: nplurals={forms};")), "{lang}: Plural-Forms");
         }
     }
 }

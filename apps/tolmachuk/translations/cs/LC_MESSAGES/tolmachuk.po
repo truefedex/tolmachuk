@@ -1,0 +1,985 @@
+# Czech translation of the Tolmachuk app. The English text is the msgid
+# (no context), for both ui/app.slint and src/ (see src/i18n.rs).
+# Machine-written first draft: to be read by a native speaker.
+msgid ""
+msgstr ""
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n>=2 && n<=4 ? 1 : 2);\n"
+
+msgid "Source"
+msgstr "Zdrojový kód"
+
+msgid "Talk in your own language"
+msgstr "Mluvte svým jazykem"
+
+msgid "Tolmachuk translates calls out loud as you talk: the other person hears you in their language, and you hear them in yours."
+msgstr "Tolmachuk překládá hovory nahlas, zatímco mluvíte: druhá strana vás slyší ve svém jazyce a vy ji slyšíte ve svém."
+
+msgid "Everything is translated on this computer, and nothing you say leaves it. The internet is needed only once, to download the models (several GB)."
+msgstr "Všechno se překládá v tomto počítači a nic z toho, co řeknete, ho neopustí. Internet je potřeba jen jednou, ke stažení modelů (několik GB)."
+
+msgid "Get started"
+msgstr "Začít"
+
+msgid "I speak"
+msgstr "Mluvím jazykem"
+
+msgid "They speak"
+msgstr "Druhá strana mluví"
+
+msgid "Both ways"
+msgstr "Oběma směry"
+
+msgid "Only what I say"
+msgstr "Jen to, co říkám já"
+
+msgid "Only what they say"
+msgstr "Jen to, co říká druhá strana"
+
+msgid "What I say"
+msgstr "Co říkám já"
+
+msgid "Listen to"
+msgstr "Poslouchat"
+
+msgid "Speak to"
+msgstr "Přehrávat do"
+
+msgid "What they say"
+msgstr "Co říká druhá strana"
+
+msgid "Suppress echo (headphones are not needed)"
+msgstr "Potlačit ozvěnu (sluchátka nejsou nutná)"
+
+msgid "Refresh"
+msgstr "Obnovit"
+
+msgid "Installed"
+msgstr "Nainstalováno"
+
+msgid "Download"
+msgstr "Stáhnout"
+
+msgid "Cancel"
+msgstr "Zrušit"
+
+msgid "Them"
+msgstr "Druhá strana"
+
+msgid "Me"
+msgstr "Já"
+
+msgid "Not spoken: the translation fell too far behind"
+msgstr "Nepřečteno: překlad se příliš opozdil"
+
+msgid "Partly spoken: the translation fell too far behind"
+msgstr "Přečteno jen zčásti: překlad se příliš opozdil"
+
+msgid "Stopped"
+msgstr "Zastaveno"
+
+msgid "Languages"
+msgstr "Jazyky"
+
+msgid "Directions"
+msgstr "Směry"
+
+msgid "Sound"
+msgstr "Zvuk"
+
+msgid "Models"
+msgstr "Modely"
+
+msgid "Check"
+msgstr "Kontrola"
+
+msgid "Ready"
+msgstr "Hotovo"
+
+msgid "Which languages?"
+msgstr "Které jazyky?"
+
+msgid "What to translate?"
+msgstr "Co překládat?"
+
+msgid "Where the sound goes"
+msgstr "Kudy jde zvuk"
+
+msgid "Computer check"
+msgstr "Kontrola počítače"
+
+msgid "Tolmachuk loads the models and translates test speech, to see whether this computer is fast enough. It takes about a minute, and you can skip it and run it later from Settings."
+msgstr "Tolmachuk načte modely a přeloží zkušební řeč, aby zjistil, zda je tento počítač dost rychlý. Trvá to asi minutu; kontrolu můžete přeskočit a spustit později v Nastavení."
+
+msgid "Check now"
+msgstr "Zkontrolovat"
+
+msgid "Check again"
+msgstr "Zkontrolovat znovu"
+
+msgid "Everything is set up. Start translation, then join your call."
+msgstr "Vše je nastaveno. Spusťte překlad a pak se připojte k hovoru."
+
+msgid "Every choice can be changed later in Settings."
+msgstr "Každou volbu můžete později změnit v Nastavení."
+
+msgid "Back"
+msgstr "Zpět"
+
+msgid "Start translation"
+msgstr "Spustit překlad"
+
+msgid "Start later"
+msgstr "Spustit později"
+
+msgid "Skip"
+msgstr "Přeskočit"
+
+msgid "Next"
+msgstr "Další"
+
+msgid "A settings file is already there"
+msgstr "Soubor s nastavením už existuje"
+
+msgid "Tolmachuk found settings made by hand. Set up automatically (your file is kept as config.toml.bak), or keep using it as it is; then languages and devices are changed in Advanced settings."
+msgstr "Tolmachuk našel ručně vytvořené nastavení. Nastavte vše automaticky (váš soubor zůstane uložen jako config.toml.bak), nebo ho používejte tak, jak je; jazyky a zařízení se pak mění v Pokročilém nastavení."
+
+msgid "Set up automatically"
+msgstr "Nastavit automaticky"
+
+msgid "Keep my settings"
+msgstr "Ponechat moje nastavení"
+
+msgid "Stop translation"
+msgstr "Zastavit překlad"
+
+msgid "Restart with my settings"
+msgstr "Restartovat s mým nastavením"
+
+msgid "Conversation"
+msgstr "Rozhovor"
+
+msgid "Show in:"
+msgstr "Zobrazit:"
+
+msgid "My language"
+msgstr "V mém jazyce"
+
+msgid "Their language"
+msgstr "V jazyce druhé strany"
+
+msgid "The conversation appears here once translation runs."
+msgstr "Jakmile se spustí překlad, objeví se rozhovor zde."
+
+msgid "Jump to latest"
+msgstr "Na nejnovější"
+
+msgid "Both languages"
+msgstr "V obou jazycích"
+
+msgid "Copy all"
+msgstr "Kopírovat vše"
+
+msgid "Save…"
+msgstr "Uložit…"
+
+msgid "Clear"
+msgstr "Vymazat"
+
+msgid "Settings"
+msgstr "Nastavení"
+
+msgid "Apply"
+msgstr "Použít"
+
+msgid "Reset to automatic setup"
+msgstr "Obnovit automatické nastavení"
+
+msgid "Advanced settings…"
+msgstr "Pokročilé nastavení…"
+
+msgid "Check this computer again"
+msgstr "Znovu zkontrolovat počítač"
+
+msgid "Models and storage"
+msgstr "Modely a úložiště"
+
+msgid "in use"
+msgstr "používá se"
+
+msgid "Delete"
+msgstr "Smazat"
+
+msgid "Models folder"
+msgstr "Složka s modely"
+
+msgid "Change…"
+msgstr "Změnit…"
+
+msgid "Use the default"
+msgstr "Použít výchozí"
+
+msgid "Language"
+msgstr "Jazyk"
+
+msgid "Tolmachuk in"
+msgstr "Jazyk aplikace"
+
+msgid "Starting and closing"
+msgstr "Spouštění a zavírání"
+
+msgid "Start Tolmachuk when I sign in"
+msgstr "Spouštět Tolmachuk při přihlášení"
+
+msgid "About"
+msgstr "O aplikaci"
+
+msgid "Offline speech translation. Nothing you say leaves this computer."
+msgstr "Překlad řeči bez internetu. Nic z toho, co řeknete, neopustí tento počítač."
+
+msgid "Tolmachuk is free. If it is useful to you, you can support its development."
+msgstr "Tolmachuk je zdarma. Pokud je vám užitečný, můžete podpořit jeho vývoj."
+
+msgid "Tolmachuk is open source, under the GNU General Public License, version 3 or later: you may use, change and share it. It comes with no warranty."
+msgstr "Tolmachuk je software s otevřeným zdrojovým kódem pod licencí GNU General Public License verze 3 nebo novější: smíte ho používat, měnit a sdílet. Je poskytován bez záruky."
+
+msgid "Support Tolmachuk"
+msgstr "Podpořit Tolmachuk"
+
+msgid "No models installed yet."
+msgstr "Zatím nejsou nainstalovány žádné modely."
+
+msgid "Libraries and programs"
+msgstr "Knihovny a programy"
+
+msgid "A download is running"
+msgstr "Probíhá stahování"
+
+msgid "Translation is still running"
+msgstr "Překlad stále běží"
+
+msgid "Closing stops the download. It resumes where it stopped the next time."
+msgstr "Zavřením se stahování zastaví. Příště bude pokračovat tam, kde skončilo."
+
+msgid "If you close the window, translation keeps running in the background and uses memory and some processor time."
+msgstr "Když okno zavřete, překlad poběží dál na pozadí a bude využívat paměť a trochu času procesoru."
+
+msgid "Don't ask again"
+msgstr "Příště se neptat"
+
+msgid "Stop the download and close"
+msgstr "Zastavit stahování a zavřít"
+
+msgid "Stop translation and close"
+msgstr "Zastavit překlad a zavřít"
+
+msgid "Keep running"
+msgstr "Nechat běžet"
+
+msgid "Stop translation to check this computer?"
+msgstr "Zastavit překlad kvůli kontrole počítače?"
+
+msgid "The check loads the models on its own and measures how fast they translate. Translation running at the same time would make it slower and the result wrong."
+msgstr "Kontrola si modely načítá sama a měří, jak rychle překládají. Současně běžící překlad by ji zpomalil a výsledek by byl nesprávný."
+
+msgid "Stop translation and check"
+msgstr "Zastavit překlad a zkontrolovat"
+
+msgid "Clear the conversation?"
+msgstr "Vymazat rozhovor?"
+
+msgid "The lines on screen are removed. They cannot be brought back; save them first if you need them."
+msgstr "Řádky na obrazovce se odstraní a nepůjde je vrátit zpět; pokud je potřebujete, nejdřív je uložte."
+
+msgid "Settings were changed elsewhere"
+msgstr "Nastavení bylo změněno jinde"
+
+msgid "The settings file was changed outside Tolmachuk (in Advanced settings or by hand). Keep those changes, or reset them to what Tolmachuk chooses?"
+msgstr "Soubor s nastavením byl změněn mimo Tolmachuk (v Pokročilém nastavení nebo ručně). Ponechat tyto změny, nebo obnovit to, co zvolí Tolmachuk?"
+
+msgid "Keep my changes"
+msgstr "Ponechat moje změny"
+
+msgid "Reset"
+msgstr "Obnovit výchozí"
+
+msgid "…"
+msgstr "…"
+
+msgid "In the call app's audio settings, choose “{mic}” as the microphone."
+msgstr "V nastavení zvuku aplikace pro hovory zvolte jako mikrofon „{mic}“."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none: Settings › System › Sound › Volume mixer, set the app's output device to “{speaker}”."
+msgstr "V nastavení zvuku aplikace pro hovory zvolte jako reproduktor „{speaker}“. Pokud tam taková volba není: Nastavení › Systém › Zvuk › Směšovač hlasitosti, nastavte pro aplikaci výstupní zařízení „{speaker}“."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker. If it has none, make “{speaker}” the Mac's output while you call (Control Center › Sound), and choose your headphones in Speak to below."
+msgstr "V nastavení zvuku aplikace pro hovory zvolte jako reproduktor „{speaker}“. Pokud tam taková volba není, nastavte „{speaker}“ po dobu hovoru jako výstup Macu (Ovládací centrum › Zvuk) a svá sluchátka zvolte níže v poli „Přehrávat do“."
+
+msgid "In the call app's audio settings, choose “{speaker}” as the speaker."
+msgstr "V nastavení zvuku aplikace pro hovory zvolte jako reproduktor „{speaker}“."
+
+msgid "what you say"
+msgstr "vaše řeč"
+
+msgid "what they say"
+msgstr "řeč druhé strany"
+
+msgid "Too slow: this computer cannot keep up with these models."
+msgstr "Příliš pomalé: tento počítač s těmito modely nestíhá."
+
+msgid "The speed could not be measured."
+msgstr "Rychlost se nepodařilo změřit."
+
+msgid "Close other programs while you translate."
+msgstr "Během překladu zavřete ostatní programy."
+
+msgid "Try a lighter model set."
+msgstr "Zkuste lehčí sadu modelů."
+
+msgid "install espeak-ng from github.com/espeak-ng/espeak-ng/releases and add it to PATH"
+msgstr "nainstalujte espeak-ng z github.com/espeak-ng/espeak-ng/releases a přidejte ho do PATH"
+
+msgid "sudo apt install espeak-ng (or your distribution's package)"
+msgstr "sudo apt install espeak-ng (nebo balíček vaší distribuce)"
+
+msgid "Loading the translation model"
+msgstr "Načítání modelu překladu"
+
+msgid "Loading the voice"
+msgstr "Načítání hlasu"
+
+msgid "Loading speech recognition"
+msgstr "Načítání rozpoznávání řeči"
+
+msgid "Opening the audio devices"
+msgstr "Otevírání zvukových zařízení"
+
+msgid "Model files are missing. Download them in Settings › Models and storage, or set up again."
+msgstr "Chybí soubory modelů. Stáhněte je v Nastavení › Modely a úložiště, nebo proveďte nastavení znovu."
+
+msgid "The voice needs espeak-ng, which is not installed. macOS: `brew install espeak-ng`; Windows: install espeak-ng and add it to PATH."
+msgstr "Hlas potřebuje espeak-ng, který není nainstalován. macOS: `brew install espeak-ng`; Windows: nainstalujte espeak-ng a přidejte ho do PATH."
+
+msgid "Tolmachuk may not use the microphone. macOS: System Settings › Privacy & Security › Microphone; Windows: Settings › Privacy & security › Microphone."
+msgstr "Tolmachuk nemá povolen přístup k mikrofonu. macOS: Nastavení systému › Soukromí a zabezpečení › Mikrofon; Windows: Nastavení › Soukromí a zabezpečení › Mikrofon."
+
+msgid "Tolmachuk's audio device is not installed: install the Tolmachuk audio driver (Windows) or plug-in (macOS), or choose other devices."
+msgstr "Zvukové zařízení Tolmachuk není nainstalováno: nainstalujte zvukový ovladač Tolmachuk (Windows) nebo zásuvný modul (macOS), případně zvolte jiná zařízení."
+
+msgid "An audio device in the settings is missing or used by another program. Plug it in, or choose another device."
+msgstr "Některé zvukové zařízení z nastavení chybí nebo ho používá jiný program. Připojte ho, nebo zvolte jiné."
+
+msgid "There is not enough memory for the models. Close other programs, or translate one way only."
+msgstr "Pro modely není dost paměti. Zavřete ostatní programy, nebo překládejte jen jedním směrem."
+
+msgid "call apps can neither hear the translation nor send their sound to Tolmachuk"
+msgstr "aplikace pro hovory neslyší překlad ani nemohou posílat svůj zvuk do aplikace Tolmachuk"
+
+msgid "call apps cannot hear the translation"
+msgstr "aplikace pro hovory neslyší překlad"
+
+msgid "Tolmachuk cannot hear the call"
+msgstr "Tolmachuk neslyší hovor"
+
+msgid "The system's default microphone is Tolmachuk's own device, so Tolmachuk would hear itself. Choose your microphone here."
+msgstr "Výchozí mikrofon systému je vlastní zařízení aplikace Tolmachuk, takže by Tolmachuk slyšel sám sebe. Zvolte zde svůj mikrofon."
+
+msgid "The system's default output is Tolmachuk's own device, so the translation would go back into the call. Choose your speakers or headphones here."
+msgstr "Výchozí výstup systému je vlastní zařízení aplikace Tolmachuk, takže by se překlad vracel do hovoru. Zvolte zde své reproduktory nebo sluchátka."
+
+msgid "Windows made the Tolmachuk microphone its default microphone, so other programs hear nothing. Choose your own in Settings › System › Sound."
+msgstr "Systém Windows nastavil mikrofon Tolmachuk jako výchozí, takže ostatní programy nic neslyší. Zvolte svůj v Nastavení › Systém › Zvuk."
+
+msgid "Windows made the Tolmachuk speaker its default output, so other programs play where nobody hears them. Choose your own in Settings › System › Sound."
+msgstr "Systém Windows nastavil reproduktor Tolmachuk jako výchozí výstup, takže ostatní programy hrají tam, kde je nikdo neslyší. Zvolte svůj v Nastavení › Systém › Zvuk."
+
+msgid "Both directions listen to the same microphone, so each would translate everything said. Translate one direction at a time, or use a second microphone for the other person."
+msgstr "Oba směry poslouchají stejný mikrofon, takže by každý překládal všechno, co zazní. Překládejte vždy jen jedním směrem, nebo dejte druhé straně vlastní mikrofon."
+
+msgid "What you say: voice"
+msgstr "Vaše řeč: hlas"
+
+msgid "What they say: voice"
+msgstr "Řeč druhé strany: hlas"
+
+msgid "What you say: translation model"
+msgstr "Vaše řeč: model překladu"
+
+msgid "What they say: translation model"
+msgstr "Řeč druhé strany: model překladu"
+
+msgid "Speech translation"
+msgstr "Překlad řeči"
+
+msgid "Voice"
+msgstr "Hlas"
+
+msgid "Speech recognition"
+msgstr "Rozpoznávání řeči"
+
+msgid "Text translation"
+msgstr "Překlad textu"
+
+msgid "GB"
+msgstr "GB"
+
+msgid "B"
+msgstr "B"
+
+msgid "KB"
+msgstr "kB"
+
+msgid "MB"
+msgstr "MB"
+
+msgid "TB"
+msgstr "TB"
+
+msgid "Keep Tolmachuk in the menu bar when I close the window"
+msgstr "Po zavření okna ponechat Tolmachuk v řádku nabídek"
+
+msgid "Keep Tolmachuk in the tray when I close the window"
+msgstr "Po zavření okna ponechat Tolmachuk v oznamovací oblasti"
+
+msgid "It starts in the menu bar, without a window."
+msgstr "Spustí se v řádku nabídek, bez okna."
+
+msgid "It starts in the tray, by the clock, without a window."
+msgstr "Spustí se v oznamovací oblasti vedle hodin, bez okna."
+
+msgid "It opens its window."
+msgstr "Otevře své okno."
+
+msgid "Translating {session} with both directions at once…"
+msgstr "Překlad ({session}), oba směry současně…"
+
+msgid "Translating {session}…"
+msgstr "Překlad ({session})…"
+
+msgid "The check did not finish: {error}"
+msgstr "Kontrola se nedokončila: {error}"
+
+msgid "{n} s"
+msgstr "{n} s"
+
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. With both directions at once it may fall behind when people talk for long."
+msgstr "Dost rychlé pro jeden směr: překlad uslyšíte asi {delay} poté, co mluvčí domluví. S oběma směry současně se může opožďovat, když se mluví dlouho."
+
+msgid "Fast enough for one direction at a time: you hear the translation about {delay} after the speaker stops. Both directions at once are too slow."
+msgstr "Dost rychlé pro jeden směr: překlad uslyšíte asi {delay} poté, co mluvčí domluví. Oba směry současně jsou příliš pomalé."
+
+msgid "Fast enough: you hear the translation about {delay} after the speaker stops."
+msgstr "Dost rychlé: překlad uslyšíte asi {delay} poté, co mluvčí domluví."
+
+msgid "Borderline: you hear the translation about {delay} after the speaker stops, and it may fall behind when people talk for long."
+msgstr "Na hranici: překlad uslyšíte asi {delay} poté, co mluvčí domluví, a může se opožďovat, když se mluví dlouho."
+
+msgid "Translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
+msgstr "Překlad ({session}) trvá {percent} % délky řeči: opožďuje se čím dál víc."
+
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: it falls further and further behind."
+msgstr "S oběma směry současně trvá překlad ({session}) {percent} % délky řeči: opožďuje se čím dál víc."
+
+msgid "Translating {session} takes {percent}% of the time it is spoken in: little to spare."
+msgstr "Překlad ({session}) trvá {percent} % délky řeči: rezerva je malá."
+
+msgid "With both directions at once, translating {session} takes {percent}% of the time it is spoken in: little to spare."
+msgstr "S oběma směry současně trvá překlad ({session}) {percent} % délky řeči: rezerva je malá."
+
+msgid "The translation of {session} comes {delay} after speech ends."
+msgstr "Překlad ({session}) zazní {delay} po konci řeči."
+
+msgid "{session} was not measured: {problem}."
+msgstr "{session}: nezměřeno ({problem})."
+
+msgid "Translate in one direction only: in Directions, choose “{choice}”. On its own that direction is fast enough."
+msgstr "Překládejte jen jedním směrem: v části „Směry“ zvolte „{choice}“. Samotný je tento směr dost rychlý."
+
+msgid "Translate one direction at a time: in Directions, choose “{mine}” or “{theirs}”."
+msgstr "Překládejte vždy jen jedním směrem: v části „Směry“ zvolte „{mine}“ nebo „{theirs}“."
+
+msgid "Not enough disk space: {need} needed, {free} free."
+msgstr "Nedostatek místa na disku: potřeba {need}, volno {free}."
+
+msgid "These models need about {need} of memory, and this computer has {total}. They may not start, or be very slow."
+msgstr "Tyto modely potřebují asi {need} paměti a tento počítač má {total}. Nemusí se spustit, nebo mohou být velmi pomalé."
+
+msgid "These models need about {need} of memory, and {free} is free now. Close other programs before you translate."
+msgstr "Tyto modely potřebují asi {need} paměti a teď je volno {free}. Než začnete překládat, zavřete ostatní programy."
+
+msgid "The voices need {program}, which is not installed: {how}."
+msgstr "Hlasy potřebují {program}, který není nainstalován: {how}."
+
+msgid "No language can be translated with {language} yet."
+msgstr "S jazykem {language} zatím nelze překládat žádný jiný jazyk."
+
+msgid "For {language}: {count} languages, none of them tested yet"
+msgstr "Pro jazyk {language}: počet jazyků {count}, žádný zatím nevyzkoušený"
+
+msgid "For {language}: {list}"
+msgstr "Pro jazyk {language}: {list}"
+
+msgid "{tested}; {count} more, not tested yet"
+msgstr "{tested}; další zatím nevyzkoušené: {count}"
+
+msgid "{list} and {count} more"
+msgstr "{list} a další ({count})"
+
+msgid "The Tolmachuk audio plug-in is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Zvukový zásuvný modul Tolmachuk není nainstalován, takže {what}. Nainstalujte ho ({source}) a stiskněte „Obnovit“. Do té doby Tolmachuk funguje při osobním rozhovoru: zvolte zde mikrofon a své reproduktory."
+
+msgid "The Tolmachuk audio driver is not installed, so {what}. Install it ({source}), then press Refresh. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Zvukový ovladač Tolmachuk není nainstalován, takže {what}. Nainstalujte ho ({source}) a stiskněte „Obnovit“. Do té doby Tolmachuk funguje při osobním rozhovoru: zvolte zde mikrofon a své reproduktory."
+
+msgid "Tolmachuk's audio driver cannot be used: {problem}"
+msgstr "Zvukový ovladač Tolmachuk nelze použít: {problem}"
+
+msgid "Tolmachuk's devices appear while it translates: start translation, then choose “{mic}” in the call app."
+msgstr "Zařízení Tolmachuk se objeví, až když překládá: spusťte překlad a pak v aplikaci pro hovory zvolte „{mic}“."
+
+msgid "{name} (default)"
+msgstr "{name} (výchozí)"
+
+msgid "Tolmachuk needs these models ({total} to download). They stay on this computer."
+msgstr "Tolmachuk potřebuje tyto modely (ke stažení {total}). Zůstanou v tomto počítači."
+
+msgid "about {size} of memory"
+msgstr "asi {size} paměti"
+
+msgid "Also used: {folders}."
+msgstr "Používá se také: {folders}."
+
+msgid "Not copied: {error}"
+msgstr "Nezkopírováno: {error}"
+
+msgid "Saved to {path}"
+msgstr "Uloženo do {path}"
+
+msgid "Not saved: {error}"
+msgstr "Neuloženo: {error}"
+
+msgid "Free disk space: {free}"
+msgstr "Volné místo na disku: {free}"
+
+msgid "Downloading: {done} of {total}"
+msgstr "Stahování: {done} z {total}"
+
+msgid "To quit, choose “{quit}” in its menu in the menu bar."
+msgstr "Aplikaci ukončíte volbou „{quit}“ v její nabídce v řádku nabídek."
+
+msgid "To quit, choose “{quit}” in the menu of its tray icon."
+msgstr "Aplikaci ukončíte volbou „{quit}“ v nabídce její ikony v oznamovací oblasti."
+
+msgid "Loading models…"
+msgstr "Načítání modelů…"
+
+msgid "Translating"
+msgstr "Překládá se"
+
+msgid "Stopping…"
+msgstr "Zastavování…"
+
+msgid "Failed"
+msgstr "Chyba"
+
+msgid "Restarting with the new settings…"
+msgstr "Restartování s novým nastavením…"
+
+msgid "Echo suppression is off: use headphones, or your speakers would be translated again."
+msgstr "Potlačení ozvěny je vypnuto: použijte sluchátka, jinak by se zvuk z reproduktorů překládal znovu."
+
+msgid "Tolmachuk removes the echo of your speakers from your microphone. Headphones still give the cleanest sound."
+msgstr "Tolmachuk odstraňuje ozvěnu reproduktorů z vašeho mikrofonu. Nejčistší zvuk ale stále dávají sluchátka."
+
+msgid "Looking for audio devices…"
+msgstr "Hledání zvukových zařízení…"
+
+msgid "My microphone (system default)"
+msgstr "Můj mikrofon (výchozí v systému)"
+
+msgid "My speakers or headphones (system default)"
+msgstr "Moje reproduktory nebo sluchátka (výchozí v systému)"
+
+msgid "The call (Tolmachuk virtual microphone)"
+msgstr "Hovor (virtuální mikrofon Tolmachuk)"
+
+msgid "The call (Tolmachuk virtual speaker)"
+msgstr "Hovor (virtuální reproduktor Tolmachuk)"
+
+msgid "All models are installed."
+msgstr "Všechny modely jsou nainstalovány."
+
+msgid "not spoken"
+msgstr "nepřečteno"
+
+msgid "partly spoken"
+msgstr "přečteno zčásti"
+
+msgid "not translated"
+msgstr "nepřeloženo"
+
+msgid "Copied."
+msgstr "Zkopírováno."
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Download the models first, then apply."
+msgstr "Nejdřív stáhněte modely, pak změny použijte."
+
+msgid "Download stopped. It resumes where it stopped next time."
+msgstr "Stahování zastaveno. Příště bude pokračovat tam, kde skončilo."
+
+msgid "Downloaded."
+msgstr "Staženo."
+
+msgid "Reading the model list…"
+msgstr "Čtení seznamu modelů…"
+
+msgid "Translation is running with settings from somewhere else (Advanced settings or the command line)."
+msgstr "Překlad běží s nastavením odjinud (z Pokročilého nastavení nebo z příkazového řádku)."
+
+msgid "Translation is running, started from somewhere else."
+msgstr "Překlad běží, byl spuštěn odjinud."
+
+msgid "These settings were customized in Advanced settings. Use Reset to automatic setup to change them here."
+msgstr "Toto nastavení bylo upraveno v Pokročilém nastavení. Chcete-li ho měnit zde, použijte „Obnovit automatické nastavení“."
+
+msgid "Settings saved."
+msgstr "Nastavení uloženo."
+
+msgid "Loading the models…"
+msgstr "Načítání modelů…"
+
+msgid "Check stopped."
+msgstr "Kontrola zastavena."
+
+msgid "Not checked yet."
+msgstr "Zatím nezkontrolováno."
+
+msgid "The first time, macOS asks to let Tolmachuk use the microphone. If you said no: System Settings › Privacy & Security › Microphone, turn Tolmachuk on."
+msgstr "Napoprvé se macOS zeptá, zda smí Tolmachuk používat mikrofon. Pokud jste to odmítli: Nastavení systému › Soukromí a zabezpečení › Mikrofon, zapněte Tolmachuk."
+
+msgid "What you say"
+msgstr "Co říkáte vy"
+
+msgid "Quiet"
+msgstr "Ticho"
+
+msgid "We hear you"
+msgstr "Slyšíme vás"
+
+msgid "The call's sound reaches Tolmachuk"
+msgstr "Zvuk hovoru dochází do aplikace Tolmachuk"
+
+msgid "We hear them"
+msgstr "Druhou stranu slyšíme"
+
+msgid "Tolmachuk uses these models. They stay on this computer."
+msgstr "Tolmachuk používá tyto modely. Zůstávají v tomto počítači."
+
+msgid "New downloads go to this folder. Models downloaded before stay where they are and are still used."
+msgstr "Nově stažené modely se ukládají do této složky. Dříve stažené zůstávají na svém místě a dál se používají."
+
+msgid "Set by TOLMACHUK_MODELS for this run."
+msgstr "Pro toto spuštění nastaveno proměnnou TOLMACHUK_MODELS."
+
+msgid "Show Tolmachuk"
+msgstr "Zobrazit Tolmachuk"
+
+msgid "Quit Tolmachuk"
+msgstr "Ukončit Tolmachuk"
+
+msgid "Tolmachuk"
+msgstr "Tolmachuk"
+
+msgid "Tolmachuk: translating"
+msgstr "Tolmachuk: překládá"
+
+msgid "As the system"
+msgstr "Podle systému"
+
+msgid "Not tested yet: the translation and the voice for these languages may be poor or fail."
+msgstr "Zatím nevyzkoušeno: překlad a hlas pro tyto jazyky mohou být špatné nebo nemusí fungovat."
+
+msgid "Runs the speech translation model."
+msgstr "Spouští model překladu řeči."
+
+msgid "Removes the echo of the speakers from the microphone (WebRTC's echo canceller)."
+msgstr "Odstraňuje ozvěnu reproduktorů z mikrofonu (potlačení ozvěny z WebRTC)."
+
+msgid "Runs the voices."
+msgstr "Spouští hlasy."
+
+msgid "Used by sherpa-onnx."
+msgstr "Používá ho sherpa-onnx."
+
+msgid "Runs text translation models."
+msgstr "Spouští modely pro překlad textu."
+
+msgid "Used by CTranslate2."
+msgstr "Používá ho CTranslate2."
+
+msgid "The user interface."
+msgstr "Uživatelské rozhraní."
+
+msgid "Not part of Tolmachuk: Tolmachuk runs the copy installed on this computer, as a separate program, to pronounce text for some voices."
+msgstr "Není součástí aplikace Tolmachuk: Tolmachuk spouští kopii nainstalovanou v tomto počítači jako samostatný program, aby u některých hlasů určil výslovnost textu."
+
+msgid "The Tolmachuk audio driver is based on it."
+msgstr "Je na něm založen zvukový ovladač Tolmachuk."
+
+msgid "Afrikaans"
+msgstr "afrikánština"
+
+msgid "Albanian"
+msgstr "albánština"
+
+msgid "Arabic"
+msgstr "arabština"
+
+msgid "Armenian"
+msgstr "arménština"
+
+msgid "Azerbaijani"
+msgstr "ázerbájdžánština"
+
+msgid "Basque"
+msgstr "baskičtina"
+
+msgid "Belarusian"
+msgstr "běloruština"
+
+msgid "Bengali"
+msgstr "bengálština"
+
+msgid "Bosnian"
+msgstr "bosenština"
+
+msgid "Bulgarian"
+msgstr "bulharština"
+
+msgid "Catalan"
+msgstr "katalánština"
+
+msgid "Chinese"
+msgstr "čínština"
+
+msgid "Croatian"
+msgstr "chorvatština"
+
+msgid "Czech"
+msgstr "čeština"
+
+msgid "Danish"
+msgstr "dánština"
+
+msgid "Dutch"
+msgstr "nizozemština"
+
+msgid "English"
+msgstr "angličtina"
+
+msgid "Estonian"
+msgstr "estonština"
+
+msgid "Filipino"
+msgstr "filipínština"
+
+msgid "Finnish"
+msgstr "finština"
+
+msgid "French"
+msgstr "francouzština"
+
+msgid "Galician"
+msgstr "galicijština"
+
+msgid "Georgian"
+msgstr "gruzínština"
+
+msgid "German"
+msgstr "němčina"
+
+msgid "Greek"
+msgstr "řečtina"
+
+msgid "Gujarati"
+msgstr "gudžarátština"
+
+msgid "Hebrew"
+msgstr "hebrejština"
+
+msgid "Hindi"
+msgstr "hindština"
+
+msgid "Hungarian"
+msgstr "maďarština"
+
+msgid "Icelandic"
+msgstr "islandština"
+
+msgid "Indonesian"
+msgstr "indonéština"
+
+msgid "Irish"
+msgstr "irština"
+
+msgid "Italian"
+msgstr "italština"
+
+msgid "Japanese"
+msgstr "japonština"
+
+msgid "Kannada"
+msgstr "kannadština"
+
+msgid "Kazakh"
+msgstr "kazaština"
+
+msgid "Korean"
+msgstr "korejština"
+
+msgid "Kurdish"
+msgstr "kurdština"
+
+msgid "Latvian"
+msgstr "lotyština"
+
+msgid "Lithuanian"
+msgstr "litevština"
+
+msgid "Luxembourgish"
+msgstr "lucemburština"
+
+msgid "Macedonian"
+msgstr "makedonština"
+
+msgid "Malay"
+msgstr "malajština"
+
+msgid "Malayalam"
+msgstr "malajálamština"
+
+msgid "Maltese"
+msgstr "maltština"
+
+msgid "Marathi"
+msgstr "maráthština"
+
+msgid "Nepali"
+msgstr "nepálština"
+
+msgid "Norwegian Bokmål"
+msgstr "norština (bokmål)"
+
+msgid "Norwegian Nynorsk"
+msgstr "norština (nynorsk)"
+
+msgid "Persian"
+msgstr "perština"
+
+msgid "Polish"
+msgstr "polština"
+
+msgid "Portuguese"
+msgstr "portugalština"
+
+msgid "Punjabi"
+msgstr "paňdžábština"
+
+msgid "Romanian"
+msgstr "rumunština"
+
+msgid "Russian"
+msgstr "ruština"
+
+msgid "Serbian"
+msgstr "srbština"
+
+msgid "Slovak"
+msgstr "slovenština"
+
+msgid "Slovenian"
+msgstr "slovinština"
+
+msgid "Spanish"
+msgstr "španělština"
+
+msgid "Swahili"
+msgstr "svahilština"
+
+msgid "Swedish"
+msgstr "švédština"
+
+msgid "Tamil"
+msgstr "tamilština"
+
+msgid "Telugu"
+msgstr "telugština"
+
+msgid "Thai"
+msgstr "thajština"
+
+msgid "Turkish"
+msgstr "turečtina"
+
+msgid "Ukrainian"
+msgstr "ukrajinština"
+
+msgid "Urdu"
+msgstr "urdština"
+
+msgid "Uzbek"
+msgstr "uzbečtina"
+
+msgid "Vietnamese"
+msgstr "vietnamština"
+
+msgid "Welsh"
+msgstr "velština"
+
+msgid "The Tolmachuk audio plug-in is not installed, so {what}. Press “{button}”: macOS asks for an administrator's password, and the sound stops for a moment. Until then Tolmachuk works in person: choose a microphone and your speakers here."
+msgstr "Zvukový zásuvný modul Tolmachuk není nainstalován, takže {what}. Stiskněte „{button}“: macOS požádá o heslo správce a zvuk na okamžik vypadne. Do té doby Tolmachuk funguje při osobním rozhovoru: zvolte zde mikrofon a své reproduktory."
+
+msgid "Install audio devices"
+msgstr "Nainstalovat zvuková zařízení"
+
+msgid "Update audio devices"
+msgstr "Aktualizovat zvuková zařízení"
+
+msgid "Remove audio devices"
+msgstr "Odebrat zvuková zařízení"
+
+msgid "Waiting for macOS…"
+msgstr "Čeká se na macOS…"
+
+msgid "This Tolmachuk comes with a newer audio plug-in. Update it: macOS asks for an administrator's password, and the sound stops for a moment."
+msgstr "Tento Tolmachuk obsahuje novější zvukový zásuvný modul. Aktualizujte ho: macOS požádá o heslo správce a zvuk na okamžik vypadne."
+
+msgid "Stop translation first: installing the audio devices restarts the Mac's sound."
+msgstr "Nejdřív zastavte překlad: instalace zvukových zařízení restartuje zvuk Macu."
+
+msgid "The audio devices are installed: “{mic}” and “{speaker}”."
+msgstr "Zvuková zařízení jsou nainstalována: „{mic}“ a „{speaker}“."
+
+msgid "The audio devices are removed."
+msgstr "Zvuková zařízení jsou odebrána."
+
+msgid "The audio devices were not installed: {error}"
+msgstr "Zvuková zařízení se nepodařilo nainstalovat: {error}"
+
+msgid "The audio devices were not removed: {error}"
+msgstr "Zvuková zařízení se nepodařilo odebrat: {error}"
+
+msgid "Tolmachuk wants to install its audio devices, “{mic}” and “{speaker}”."
+msgstr "Tolmachuk chce nainstalovat svá zvuková zařízení „{mic}“ a „{speaker}“."
+
+msgid "Tolmachuk wants to remove its audio devices."
+msgstr "Tolmachuk chce odebrat svá zvuková zařízení."
+
+msgid "Comes with Tolmachuk as a separate program, not part of Tolmachuk's code, to pronounce text for some voices. Its license, and where its source is, are in Tolmachuk.app › Contents › Resources › espeak-ng."
+msgstr "Dodává se s aplikací Tolmachuk jako samostatný program, který není součástí jejího kódu, aby u některých hlasů určil výslovnost textu. Jeho licence a informace o tom, kde je jeho zdrojový kód, jsou v Tolmachuk.app › Contents › Resources › espeak-ng."
