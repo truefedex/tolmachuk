@@ -10,7 +10,7 @@ use tolmachuk_client::text::Os;
 use tolmachuk_core::config::{Config, Direction, EngineRole, Endpoint};
 use tolmachuk_core::control::{DeviceList, Phase, Status};
 use tolmachuk_core::lang::Lang;
-use tolmachuk_core::models::{Catalogue, Directions, RecommendOptions};
+use tolmachuk_core::models::{Catalogue, ChainPlan, Directions, RecommendOptions};
 use tolmachuk_core::setup::{read_back, AppSettings, Route};
 
 // ------------------------------------------------------------- launch ----
@@ -217,7 +217,8 @@ fn partner_for(cat: &Catalogue, mine: &Lang) -> Option<Lang> {
 }
 
 /// After the languages change: keep the partner and directions if they
-/// still work, else the first that do.
+/// still work, else the first that do. The chosen packages stay wherever
+/// they still fit.
 pub fn fix_choice(cat: &Catalogue, s: &mut AppSettings) {
     if !partners(cat, &s.my_language).contains(&s.their_language) {
         if let Some(l) = partner_for(cat, &s.my_language) {
@@ -230,10 +231,42 @@ pub fn fix_choice(cat: &Catalogue, s: &mut AppSettings) {
             s.directions = *d;
         }
     }
-    // chosen packages stay while they still fit the languages and directions
     if s.packages.is_some() && s.chains(cat).is_err() {
-        s.packages = None;
+        carry_packages(cat, s);
     }
+}
+
+/// Moves the chosen packages to languages or directions they were not chosen
+/// for: the translation model stays where it translates the new pair (that of
+/// the same direction first), a voice where its language is still spoken. The
+/// rest is what the recommender picks.
+fn carry_packages(cat: &Catalogue, s: &mut AppSettings) {
+    let Some(old) = s.packages.take() else { return };
+    let Ok(mut chains) = s.chains(cat) else { return };
+    for c in chains.iter_mut().filter(|c| c.ast.is_some()) {
+        let fits = |role: EngineRole, id: &String| {
+            cat.alternatives(role, &c.source, &c.target).iter().any(|p| p.role == role && p.id == *id)
+        };
+        let same = old.iter().filter(|o| o.direction == c.direction);
+        let other = old.iter().filter(|o| o.direction != c.direction);
+        let ast = same.chain(other).filter_map(|o| o.ast.as_ref()).find(|id| fits(EngineRole::Ast, id)).cloned();
+        let tts = old
+            .iter()
+            .filter(|o| o.target.same_language(&c.target))
+            .filter_map(|o| o.tts.as_ref())
+            .find(|id| fits(EngineRole::Tts, id))
+            .cloned();
+        c.ast = ast.or(c.ast.take());
+        c.tts = tts.or(c.tts.take());
+    }
+    keep_packages(cat, s, chains);
+}
+
+/// Makes `chains` the chosen packages; what the recommender picks anyway is
+/// no choice to keep.
+fn keep_packages(cat: &Catalogue, s: &mut AppSettings, chains: Vec<ChainPlan>) {
+    let recommended = cat.recommend(&s.my_language, &s.their_language, s.directions, &RecommendOptions::OFFERED).ok();
+    s.packages = if recommended.is_some_and(|r| r.chains == chains) { None } else { Some(chains) };
 }
 
 /// A place of a direction with more than one package to choose from.
@@ -289,9 +322,7 @@ pub fn choose_package(cat: &Catalogue, st: &mut AppSettings, direction: Directio
             _ => {}
         }
     }
-    let recommended = cat.recommend(&st.my_language, &st.their_language, st.directions, &RecommendOptions::OFFERED).ok();
-    // back to what the recommender picks: no choice to keep
-    st.packages = if recommended.is_some_and(|r| r.chains == chains) { None } else { Some(chains) };
+    keep_packages(cat, st, chains);
 }
 
 // -------------------------------------------------------------- apply ----
@@ -913,14 +944,39 @@ mod tests {
         Slot::InSpeak.set(&mut s, Endpoint::Device { name: "x".into() });
         fix_choice(cat(), &mut s);
         assert!(s.packages.is_some());
-        // another direction set: what was chosen no longer fits, so it goes
-        s.directions = Directions::MineOnly;
-        fix_choice(cat(), &mut s);
-        assert_eq!(s.packages, None);
         // choosing the recommended one again keeps no choice
         let mut s = settings();
         choose_package(cat(), &mut s, Direction::Outgoing, EngineRole::Ast, "ast-gemma-4-e4b");
         choose_package(cat(), &mut s, Direction::Incoming, EngineRole::Ast, "ast-gemma-4-e2b");
+        assert_eq!(s.packages, None);
+    }
+
+    #[test]
+    fn a_chosen_model_stays_when_languages_or_directions_change() {
+        let models = |s: &AppSettings| -> Vec<String> { s.chains(cat()).unwrap().into_iter().filter_map(|c| c.ast).collect() };
+        let e4b = "ast-gemma-4-e4b";
+        let mut s = settings(); // ru ⇄ en
+        choose_package(cat(), &mut s, Direction::Outgoing, EngineRole::Ast, e4b);
+        // one direction, the other one, both again
+        for (d, n) in [(Directions::MineOnly, 1), (Directions::TheirsOnly, 1), (Directions::Both, 2)] {
+            s.directions = d;
+            fix_choice(cat(), &mut s);
+            assert_eq!(models(&s), vec![e4b; n], "{d:?}");
+        }
+        // every language on either side, next to one partner (all pairs take long)
+        for l in my_languages(cat()) {
+            let partner = Lang::new(if l.as_str() == "en" { "ru" } else { "en" });
+            for (mine, theirs) in [(l.clone(), partner.clone()), (partner, l)] {
+                (s.my_language, s.their_language) = (mine.clone(), theirs.clone());
+                fix_choice(cat(), &mut s);
+                assert_eq!((&s.my_language, &s.their_language), (&mine, &theirs));
+                assert!(models(&s).iter().all(|m| m == e4b), "{mine} {theirs}: {:?}", s.packages);
+            }
+        }
+        // the recommended model is still no choice
+        let mut s = settings();
+        s.their_language = Lang::new("uk");
+        fix_choice(cat(), &mut s);
         assert_eq!(s.packages, None);
     }
 
