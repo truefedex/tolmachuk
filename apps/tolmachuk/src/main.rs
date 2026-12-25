@@ -221,6 +221,11 @@ fn app_language(chosen: Option<&str>) -> &'static str {
     i18n::pick(env.as_deref(), chosen, i18n::system_language().as_deref())
 }
 
+/// The settings the setup starts with, for the system's language.
+fn first_settings(cat: &Catalogue) -> Option<AppSettings> {
+    flow::first_settings(cat, i18n::system_language().as_deref())
+}
+
 /// `tolmachuk [-c|--config PATH] [--hidden]`; `--hidden` (autostart) starts
 /// in the tray, where there is one.
 fn parse_args() -> (PathBuf, bool) {
@@ -399,7 +404,7 @@ impl App {
             config,
             log,
             app_file: AppFile::default(),
-            draft: flow::first_settings(cat).unwrap_or_else(|| AppSettings::new(Lang::new("en"), Lang::new("en"), Directions::Both)),
+            draft: first_settings(cat).unwrap_or_else(|| AppSettings::new(Lang::new("en"), Lang::new("en"), Directions::Both)),
             my_langs: Vec::new(),
             partners: Vec::new(),
             choices: Vec::new(),
@@ -466,7 +471,7 @@ impl App {
 
     fn start_setup(&mut self) {
         self.setup_from_scratch = true;
-        if let Some(first) = flow::first_settings(self.cat) {
+        if let Some(first) = first_settings(self.cat) {
             self.draft = self.app_file.settings.clone().unwrap_or(first);
         }
         let ui = self.ui();
@@ -1592,7 +1597,7 @@ fn sample_lines() -> Vec<ConvLine> {
         l.direction = Some(if me { Direction::Outgoing } else { Direction::Incoming });
         l.utterance = i;
         l.time_ms = now - 60_000 + i * 7_000;
-        (l.source_lang, l.target_lang) = if me { (Lang::new("ru"), Lang::new("en")) } else { (Lang::new("en"), Lang::new("ru")) };
+        (l.source_lang, l.target_lang) = if me { (Lang::new("uk"), Lang::new("en")) } else { (Lang::new("en"), Lang::new("uk")) };
         l.source = source.into();
         l.translation = translation.into();
         l.source_final = true;
@@ -1600,14 +1605,14 @@ fn sample_lines() -> Vec<ConvLine> {
         l.spoken = !translation.is_empty();
         l
     };
-    let mut skipped = mk(3, false, "And the second thing is the delivery date.", "И второе — это дата доставки.");
+    let mut skipped = mk(3, false, "And the second thing is the delivery date.", "І друге — це дата доставки.");
     (skipped.spoken, skipped.skipped) = (false, true);
     vec![
-        mk(0, true, "Добрый день! Вы меня слышите?", "Good afternoon! Can you hear me?"),
-        mk(1, false, "Yes, perfectly. Shall we start with the contract?", "Да, отлично. Начнём с договора?"),
-        mk(2, true, "Да, давайте. У меня есть два вопроса по оплате.", "Yes, let's. I have two questions about the payment."),
+        mk(0, true, "Добрий день! Ви мене чуєте?", "Good afternoon! Can you hear me?"),
+        mk(1, false, "Yes, perfectly. Shall we start with the contract?", "Так, чудово. Почнемо з договору?"),
+        mk(2, true, "Так, давайте. У мене є два питання щодо оплати.", "Yes, let's. I have two questions about the payment."),
         skipped,
-        mk(4, true, "Хорошо, дата нас устраивает.", ""),
+        mk(4, true, "Добре, дата нас влаштовує.", ""),
     ]
 }
 
@@ -1624,8 +1629,8 @@ fn sample_report(level: Level) -> SelftestReport {
     let d = |session: &str, out: bool| DirectionResult {
         session: session.into(),
         direction: Some(if out { Direction::Outgoing } else { Direction::Incoming }),
-        source_lang: Lang::new(if out { "ru" } else { "en" }),
-        target_lang: Lang::new(if out { "en" } else { "ru" }),
+        source_lang: Lang::new(if out { "uk" } else { "en" }),
+        target_lang: Lang::new(if out { "en" } else { "uk" }),
         chain: "ast".into(),
         problem: None,
         alone: Some(t(alone)),
@@ -1676,7 +1681,7 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_tab(0);
                 ui.set_translating(true);
                 ui.set_state_kind(2);
-                ui.set_state_text("Translating · Russian ⇄ English".into());
+                ui.set_state_text("Translating · Ukrainian ⇄ English".into());
                 let lines = sample_lines();
                 sync_rows(&app.borrow().lines, line_items(&lines.iter().collect::<Vec<_>>(), Show::Mine));
             }
@@ -1761,7 +1766,7 @@ fn shots(ui: &AppWindow, app: &Rc<RefCell<App>>, dir: PathBuf) -> Timer {
                 ui.set_tab(0);
                 ui.set_translating(true);
                 ui.set_state_kind(2);
-                ui.set_state_text("Translating · Russian ⇄ English".into());
+                ui.set_state_text("Translating · Ukrainian ⇄ English".into());
                 ui.set_hint_text(SharedString::new());
                 let item = |label: &str, db: f32, hears: &str| {
                     let (fill, heard) = flow::meter(Some(db));

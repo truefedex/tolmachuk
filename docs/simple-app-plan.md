@@ -40,7 +40,10 @@ those packages.
 A short setup with Back and Next buttons. Every choice can be changed later in
 Settings.
 
-1. **Languages.** "I speak [Russian ▾]", "They speak [English ▾]".
+1. **Languages.** "I speak [Ukrainian ▾]", "They speak [English ▾]".
+   - "I speak" starts with the system's language; with Ukrainian when that is
+     English or not offered. "They speak" starts with English, or with
+     Ukrainian for someone who speaks English.
    - The lists show only languages with a tested model set.
    - The second list shows only partners of the first.
    - An unsupported combination cannot be picked. The list says what exists

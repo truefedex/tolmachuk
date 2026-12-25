@@ -176,35 +176,38 @@ pub fn partners(cat: &Catalogue, mine: &Lang) -> Vec<Lang> {
     v
 }
 
-/// The first settings offered: the first language, and English for them
-/// if it can be (else the first partner).
-pub fn first_settings(cat: &Catalogue) -> Option<AppSettings> {
-    // a tested pair both ways first: the lists are by name, untested ones
-    // included
+/// The language offered where the system's cannot decide: "I speak" on an
+/// English system, "They speak" for someone who speaks English.
+const FALLBACK_LANGUAGE: &str = "uk";
+
+/// The first settings offered. "I speak" is the system's language
+/// (`system`, e.g. "de-DE"); [`FALLBACK_LANGUAGE`] when that is English (the
+/// usual partner), unknown or not in the catalogue. Never the first of a
+/// list by name: that would choose a language nobody asked for.
+pub fn first_settings(cat: &Catalogue, system: Option<&str>) -> Option<AppSettings> {
     let langs = my_languages(cat);
-    let tested_both = |mine: &Lang| {
-        partner_for(cat, mine).filter(|theirs| {
-            cat.directions_for(mine, theirs, &RecommendOptions::default()).contains(&Directions::Both)
-        })
-    };
-    if let Some((mine, theirs)) =
-        langs.iter().filter(|l| l.as_str() != "en").find_map(|l| tested_both(l).map(|t| (l.clone(), t)))
-    {
-        return Some(AppSettings::new(mine, theirs, Directions::Both));
-    }
-    let mine = langs.iter().find(|l| l.as_str() != "en").or(langs.first())?.clone();
+    let find = |l: Lang| langs.iter().find(|x| x.same_language(&l));
+    let mine = system
+        .map(Lang::new)
+        .filter(|l| l.base() != "en")
+        .and_then(find)
+        .or_else(|| find(Lang::new(FALLBACK_LANGUAGE)))
+        .or(langs.first())?
+        .clone();
     let theirs = partner_for(cat, &mine)?;
     let dirs = cat.directions_for(&mine, &theirs, &RecommendOptions::OFFERED);
     Some(AppSettings::new(mine, theirs, dirs.first().copied().unwrap_or_default()))
 }
 
-/// The partner to start with: English, else the first pair tested both
-/// ways, else one way, else the first.
+/// The partner to start with: English, else [`FALLBACK_LANGUAGE`] (also
+/// untested: the note under the lists says so), else the first pair tested
+/// both ways, else one way, else the first.
 fn partner_for(cat: &Catalogue, mine: &Lang) -> Option<Lang> {
     let ps = partners(cat, mine);
     let both = |l: &&Lang| cat.works(mine, l, Directions::Both, &RecommendOptions::default());
     ps.iter()
         .find(|l| l.as_str() == "en")
+        .or_else(|| ps.iter().find(|l| l.as_str() == FALLBACK_LANGUAGE))
         .or_else(|| ps.iter().find(both))
         .or_else(|| ps.iter().find(|l| pair_tested(cat, mine, l)))
         .or(ps.first())
@@ -833,22 +836,45 @@ mod tests {
     }
 
     #[test]
+    fn the_first_languages_follow_the_system() {
+        let pair = |system: Option<&str>| {
+            let s = first_settings(cat(), system).unwrap();
+            assert_eq!(s.directions, Directions::Both, "{system:?}");
+            (s.my_language.to_string(), s.their_language.to_string())
+        };
+        let to_en = |mine: &str| (mine.to_string(), "en".to_string());
+        assert_eq!(pair(Some("uk-UA")), to_en("uk"));
+        assert_eq!(pair(Some("de-DE")), to_en("de"));
+        assert_eq!(pair(Some("pl_PL")), to_en("pl"));
+        assert_eq!(pair(Some("ru-RU")), to_en("ru"), "only because the system is Russian");
+        // English, unknown or not offered: Ukrainian
+        for system in [Some("en-US"), Some("en"), Some("C"), Some("eo"), Some(""), None] {
+            assert_eq!(pair(system), to_en("uk"), "{system:?}");
+        }
+        // nor is Russian chosen for the other side
+        for mine in my_languages(cat()) {
+            let theirs = partner_for(cat(), &mine).unwrap();
+            assert_eq!(theirs.as_str(), if mine.as_str() == "en" { "uk" } else { "en" }, "{mine}");
+        }
+    }
+
+    #[test]
     fn language_choices_stay_valid() {
-        let first = first_settings(cat()).unwrap();
-        assert!(cat().recommend(&first.my_language, &first.their_language, first.directions, &Default::default()).is_ok());
+        let first = first_settings(cat(), None).unwrap();
+        assert!(first.chains(cat()).is_ok());
         assert!(partners(cat(), &Lang::new("ru")).contains(&Lang::new("en")));
         // English for both is fixed to another partner
         let mut s = AppSettings::new(Lang::new("en"), Lang::new("en"), Directions::Both);
         fix_choice(cat(), &mut s);
         assert_ne!(s.their_language, s.my_language);
-        assert!(cat().recommend(&s.my_language, &s.their_language, s.directions, &Default::default()).is_ok());
+        assert!(s.chains(cat()).is_ok());
         // untested languages are offered and keep a partner
         assert!(my_languages(cat()).contains(&Lang::new("de")));
         let mut de = AppSettings::new(Lang::new("de"), Lang::new("de"), Directions::Both);
         fix_choice(cat(), &mut de);
         assert_eq!(de.their_language, Lang::new("en"));
         assert!(!settings_tested(cat(), &de));
-        assert!(settings_tested(cat(), &first));
+        assert!(settings_tested(cat(), &settings()));
     }
 
     #[test]

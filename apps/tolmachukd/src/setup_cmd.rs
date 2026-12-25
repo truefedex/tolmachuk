@@ -13,7 +13,7 @@ use tolmachuk_models::Installer;
 
 #[derive(Args)]
 pub struct SetupArgs {
-    /// My language, e.g. ru.
+    /// My language, e.g. uk.
     #[arg(long)]
     mine: String,
     /// Theirs, e.g. en.
