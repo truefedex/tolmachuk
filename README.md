@@ -105,7 +105,7 @@ works: the real microphone in, the speakers or headphones out.
 
 ### Linux
 
-Packages for x86_64 are on the [releases page](https://github.com/truefedex/tolmach/releases):
+Packages for x86_64 are on the [releases page](https://github.com/truefedex/tolmachuk/releases):
 a `.deb` (Ubuntu 24.04, Debian 13 and newer) and an `.rpm` (Fedora 40 and
 newer). They need a processor with AVX2 and use the GPU through Vulkan.
 

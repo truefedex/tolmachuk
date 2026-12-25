@@ -56,7 +56,7 @@ PKG_VERSION="${VERSION//-/\~}"
 REL="$ROOT/target/release"
 BINARIES="tolmachuk tolmachukd tolmachuk-gui"
 LIBS="libsherpa-onnx-c-api.so libonnxruntime.so"
-URL="https://github.com/truefedex/tolmach"
+URL="https://github.com/truefedex/tolmachuk"
 MAINTAINER="Fedir Tsapana <truefedex@users.noreply.github.com>"
 SUMMARY="Offline real-time speech-to-speech translator"
 
